@@ -1,0 +1,1324 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html" class="on" aria-current="page">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="escalabilidad-auto-scaling-contenedores-serverless-y-desacoplamiento">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</h1>
+<h2 id="1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</h2>
+<p>Este capítulo desarrolla el task statement 3.2, &quot;Implement solutions that are scalable to meet business requirements&quot;, del dominio 3 (Resilient Cloud Solutions, 15% del examen).</p>
+<p>Conocimientos que pide el exam guide:</p>
+<ul>
+<li>Métricas adecuadas para servicios que escalan.</li>
+<li>Arquitecturas distribuidas y con bajo acoplamiento.</li>
+<li>Arquitecturas serverless.</li>
+<li>Plataformas de contenedores.</li>
+</ul>
+<p>Habilidades que pide:</p>
+<ul>
+<li>Identificar y corregir problemas de escalado.</li>
+<li>Implementar auto scaling, load balancing y caching apropiados.</li>
+<li>Desplegar aplicaciones basadas en contenedores (ECS, EKS).</li>
+<li>Desplegar cargas en varias Regions para escalar globalmente.</li>
+<li>Configurar aplicaciones serverless (API Gateway, Lambda, Fargate).</li>
+</ul>
+<p>Casi todas las preguntas se resuelven con tres decisiones: <strong>qué métrica</strong> representa la carga, <strong>qué mecanismo</strong> reacciona a ella y <strong>qué pasa durante la transición</strong> (arranque, drenaje, interrupciones Spot, throttling aguas abajo). El distractor típico usa la métrica equivocada, como CPU en un worker limitado por una cola.</p>
+<h3 id="elegir-la-metrica">Elegir la métrica</h3>
+<p>Una buena métrica de target tracking cumple dos condiciones: refleja la utilización y baja de forma proporcional al añadir capacidad.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Carga</th>
+<th>Métrica útil</th>
+<th>Métrica engañosa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Web limitada por CPU</td>
+<td><code>ASGAverageCPUUtilization</code></td>
+<td><code>Latency</code>: no baja proporcionalmente</td>
+</tr>
+<tr>
+<td>Web con peticiones homogéneas</td>
+<td><code>ALBRequestCountPerTarget</code></td>
+<td><code>RequestCount</code> total: no cambia al añadir targets</td>
+</tr>
+<tr>
+<td>Worker de cola</td>
+<td>Backlog por instancia o tarea</td>
+<td><code>ApproximateNumberOfMessagesVisible</code> a secas</td>
+</tr>
+<tr>
+<td>Memoria en EC2</td>
+<td>Métrica propia del CloudWatch agent</td>
+<td>No existe métrica de memoria nativa</td>
+</tr>
+<tr>
+<td>Lambda con provisioned concurrency</td>
+<td><code>LambdaProvisionedConcurrencyUtilization</code></td>
+<td><code>Invocations</code></td>
+</tr>
+<tr>
+<td>Kinesis</td>
+<td><code>IteratorAgeMilliseconds</code>, throughput por shard</td>
+<td>CPU del consumidor</td>
+</tr>
+</tbody></table></div>
+<h2 id="2-amazon-ec2-auto-scaling">2. Amazon EC2 Auto Scaling</h2>
+<h3 id="2-1-componentes">2.1 Componentes</h3>
+<ul>
+<li><strong>Launch template</strong>: AMI, tipo de instancia, security groups, instance profile, user data. Tiene versiones. Las launch configurations son el mecanismo antiguo: sin versiones ni soporte de funciones nuevas.</li>
+<li><strong>Auto Scaling group (ASG)</strong>: <code>MinSize</code>, <code>MaxSize</code>, <code>DesiredCapacity</code>, subnets, health checks, target groups.</li>
+<li><strong>Scaling policies</strong>: modifican <code>DesiredCapacity</code>. El ASG siempre intenta que la capacidad real iguale la deseada.</li>
+</ul>
+<p>El ASG equilibra entre AZ. Si una AZ falla, lanza en las demás; cuando vuelve, <strong>AZRebalance</strong> redistribuye lanzando primero y terminando después, por lo que puede superar el máximo temporalmente.</p>
+<h3 id="2-2-politicas-de-escalado">2.2 Políticas de escalado</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Política</th>
+<th>Cómo funciona</th>
+<th>Cuándo elegirla</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Target tracking</td>
+<td>Mantiene una métrica cerca de un valor; crea y gestiona las alarmas</td>
+<td>Opción por defecto</td>
+</tr>
+<tr>
+<td>Step scaling</td>
+<td>Ajustes distintos según cuánto se supera la alarma</td>
+<td>Necesitas una reacción más agresiva a desviaciones grandes</td>
+</tr>
+<tr>
+<td>Simple scaling</td>
+<td>Un ajuste y espera el cooldown</td>
+<td>Heredado; casi nunca es la respuesta</td>
+</tr>
+<tr>
+<td>Scheduled</td>
+<td>Cambia min, max o desired a una hora</td>
+<td>Patrón conocido: &quot;every weekday at 9 AM&quot;</td>
+</tr>
+<tr>
+<td>Predictive</td>
+<td>Machine learning sobre el histórico</td>
+<td>Patrón cíclico y arranque lento</td>
+</tr>
+</tbody></table></div>
+<p><strong>Target tracking.</strong> Métricas predefinidas: <code>ASGAverageCPUUtilization</code>, <code>ASGAverageNetworkIn</code>, <code>ASGAverageNetworkOut</code> y <code>ALBRequestCountPerTarget</code> (esta exige <code>ResourceLabel</code> con el ALB y el target group). También acepta métricas propias y metric math. No edites ni borres sus alarmas. Con <code>DisableScaleIn: true</code> solo escala hacia fuera.</p>
+<p>Con varias políticas, el ASG <strong>escala hacia fuera si cualquiera lo pide</strong> y <strong>reduce solo si todas lo permiten</strong>. Prioriza la disponibilidad. Con step y target tracking a la vez, gana la que da mayor capacidad.</p>
+<p><strong>Step scaling</strong> evalúa la alarma de forma continua, incluso con instancias calentando. No usa cooldown, sino instance warmup.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;AdjustmentType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PercentChangeInCapacity&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;PolicyType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;StepScaling&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;MinAdjustmentMagnitude&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;StepAdjustments&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;MetricIntervalLowerBound&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span>  <span class="hljs-attr">&quot;MetricIntervalUpperBound&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ScalingAdjustment&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;MetricIntervalLowerBound&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;MetricIntervalUpperBound&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ScalingAdjustment&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;MetricIntervalLowerBound&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ScalingAdjustment&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">50</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Los límites son relativos al umbral de la alarma. Con umbral de 60%, el primer escalón cubre de 60 a 75%.</p>
+<p><strong>Predictive scaling.</strong> Necesita al menos 24 horas de datos y analiza hasta 14 días. Genera una previsión horaria para 48 horas y la actualiza cada 6. Modos: <code>ForecastOnly</code> para validar y <code>ForecastAndScale</code>. Solo escala hacia fuera, así que se combina con target tracking. <code>SchedulingBufferTime</code> lanza las instancias con antelación para cubrir el arranque.</p>
+<p><strong>Scheduled scaling.</strong> Se define en UTC salvo que indiques <code>TimeZone</code>. Fija min, max o desired; las políticas dinámicas siguen actuando dentro de esos límites. Error frecuente: subir solo <code>DesiredCapacity</code>, y que target tracking lo baje enseguida. Sube <code>MinSize</code>.</p>
+<h3 id="2-3-warmup-y-cooldown">2.3 Warmup y cooldown</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Default instance warmup</th>
+<th>Default cooldown</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Aplica a</td>
+<td>Target tracking, step, predictive, instance refresh</td>
+<td>Solo simple scaling</td>
+</tr>
+<tr>
+<td>Efecto</td>
+<td>La instancia nueva no cuenta en la métrica agregada hasta calentar</td>
+<td>Bloquea otra actividad de escalado</td>
+</tr>
+<tr>
+<td>Valor</td>
+<td>Sin definir por defecto; AWS recomienda fijarlo</td>
+<td>300 s</td>
+</tr>
+</tbody></table></div>
+<p>Sin warmup, una instancia que arranca con 100% de CPU por la inicialización provoca más escalado del necesario. Una instancia que aún no recibe tráfico baja la media y lo frena. Fija <code>DefaultInstanceWarmup</code> con el tiempo real hasta que la métrica se estabiliza.</p>
+<h3 id="2-4-lifecycle-hooks">2.4 Lifecycle hooks</h3>
+<p>Pausan la instancia para ejecutar acciones propias.</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph O[&quot;Scale out&quot;]
+    direction TB
+    A[&quot;Pending&quot;] --&gt; B[&quot;Pending:Wait&lt;br/&gt;instalar software,&lt;br/&gt;registrar en un inventario&quot;]:::key --&gt; C[&quot;Pending:Proceed&quot;] --&gt; D[&quot;InService&quot;]:::ok
+  end
+  subgraph I[&quot;Scale in&quot;]
+    direction TB
+    E[&quot;InService&quot;]:::ok --&gt; F[&quot;Terminating&quot;] --&gt; G[&quot;Terminating:Wait&lt;br/&gt;drenar, subir logs a S3&quot;]:::key --&gt; H[&quot;Terminating:Proceed&quot;] --&gt; J[&quot;Terminated&quot;]
+  end
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329</pre></div>
+<ul>
+<li>Transiciones: <code>autoscaling:EC2_INSTANCE_LAUNCHING</code> y <code>autoscaling:EC2_INSTANCE_TERMINATING</code>.</li>
+<li><code>HeartbeatTimeout</code>: 3.600 s por defecto. Se prolonga con <code>RecordLifecycleActionHeartbeat</code>. El tiempo total máximo es 48 horas o 100 veces el heartbeat, lo que sea menor.</li>
+<li><code>DefaultResult</code>: <code>CONTINUE</code> o <code>ABANDON</code> si expira. En un lanzamiento, <code>ABANDON</code> termina la instancia y el ASG lanza otra. En una terminación, ambos terminan; <code>ABANDON</code> cancela los demás hooks.</li>
+<li>La instancia se registra en el load balancer <strong>después</strong> de completar el hook de lanzamiento.</li>
+<li>Notificación por EventBridge (recomendado), SNS o SQS. EventBridge puede invocar Lambda o un runbook de Systems Manager.</li>
+<li>Los hooks de terminación son best effort. No sustituyen a exportar logs de forma continua.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">UploadLogsHook:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AutoScaling::LifecycleHook</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AutoScalingGroupName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">WebAsg</span>
+      <span class="hljs-attr">LifecycleTransition:</span> <span class="hljs-string">autoscaling:EC2_INSTANCE_TERMINATING</span>
+      <span class="hljs-attr">HeartbeatTimeout:</span> <span class="hljs-number">300</span>
+      <span class="hljs-attr">DefaultResult:</span> <span class="hljs-string">CONTINUE</span>
+  <span class="hljs-attr">LogsRule:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Events::Rule</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">EventPattern:</span>
+        <span class="hljs-attr">source:</span> [<span class="hljs-string">aws.autoscaling</span>]
+        <span class="hljs-attr">detail-type:</span> [<span class="hljs-string">&quot;EC2 Instance-terminate Lifecycle Action&quot;</span>]
+        <span class="hljs-attr">detail:</span>
+          <span class="hljs-attr">AutoScalingGroupName:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">WebAsg</span>]
+      <span class="hljs-attr">Targets:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">run-automation</span>
+          <span class="hljs-attr">Arn:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:automation-definition/UploadLogs:$DEFAULT</span>
+          <span class="hljs-attr">RoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">EventsRole.Arn</span>
+          <span class="hljs-attr">InputTransformer:</span>
+            <span class="hljs-attr">InputPathsMap:</span>
+              <span class="hljs-attr">instance:</span> <span class="hljs-string">$.detail.EC2InstanceId</span>
+              <span class="hljs-attr">token:</span> <span class="hljs-string">$.detail.LifecycleActionToken</span>
+            <span class="hljs-attr">InputTemplate:</span> <span class="hljs-string">&#x27;{&quot;InstanceId&quot;:[&quot;&lt;instance&gt;&quot;],&quot;Token&quot;:[&quot;&lt;token&gt;&quot;]}&#x27;</span></code></pre>
+<pre><code class="hljs"><span class="hljs-comment"># El script de la instancia confirma que terminó</span>
+aws autoscaling complete-lifecycle-action \
+  <span class="hljs-attr">--auto-scaling-group-name</span> web-asg \
+  <span class="hljs-attr">--lifecycle-hook-name</span> upload-logs \
+  <span class="hljs-attr">--instance-id</span> i-0123456789abcdef0 \
+  <span class="hljs-attr">--lifecycle-action-result</span> CONTINUE</code></pre>
+<p>La instancia necesita <code>autoscaling:CompleteLifecycleAction</code>. Si falta, el síntoma es que cada instancia pasa el heartbeat completo en <code>Wait</code>.</p>
+<h3 id="2-5-warm-pools">2.5 Warm pools</h3>
+<p>Grupo de instancias ya inicializadas que esperan en <code>Stopped</code>, <code>Hibernated</code> o <code>Running</code>. Al escalar, el ASG usa primero el warm pool. Es la respuesta cuando la aplicación tarda muchos minutos en arrancar y el cliente no quiere pagar instancias activas de más: en <code>Stopped</code> solo pagas EBS y direcciones IP asociadas.</p>
+<ul>
+<li>Tamaño por defecto: <code>MaxSize</code> menos la capacidad deseada. Se limita con <code>MaxGroupPreparedCapacity</code> y <code>MinSize</code>.</li>
+<li><code>ReuseOnScaleIn</code> devuelve instancias al pool en vez de terminarlas.</li>
+<li>El lifecycle hook de lanzamiento actúa al entrar en el pool y al salir. Úsalo para asegurar que la inicialización terminó: Auto Scaling no espera al user data.</li>
+<li>No admite Spot. Estado actual: la documentación permite mixed instances solo con On-Demand y sin pesos; antes no se permitían en absoluto.</li>
+</ul>
+<h3 id="2-6-mixed-instances-y-spot">2.6 Mixed instances y Spot</h3>
+<pre><code class="hljs">  <span class="hljs-attr">WorkerAsg:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AutoScaling::AutoScalingGroup</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">MinSize:</span> <span class="hljs-string">&quot;3&quot;</span>
+      <span class="hljs-attr">MaxSize:</span> <span class="hljs-string">&quot;60&quot;</span>
+      <span class="hljs-attr">VPCZoneIdentifier:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PrivateSubnetIds</span>
+      <span class="hljs-attr">CapacityRebalance:</span> <span class="hljs-literal">true</span>            <span class="hljs-comment"># reemplaza ante riesgo de interrupción</span>
+      <span class="hljs-attr">DefaultInstanceWarmup:</span> <span class="hljs-number">120</span>
+      <span class="hljs-attr">MixedInstancesPolicy:</span>
+        <span class="hljs-attr">InstancesDistribution:</span>
+          <span class="hljs-attr">OnDemandBaseCapacity:</span> <span class="hljs-number">3</span>        <span class="hljs-comment"># mínimo garantizado</span>
+          <span class="hljs-attr">OnDemandPercentageAboveBaseCapacity:</span> <span class="hljs-number">20</span>
+          <span class="hljs-attr">SpotAllocationStrategy:</span> <span class="hljs-string">price-capacity-optimized</span>
+        <span class="hljs-attr">LaunchTemplate:</span>
+          <span class="hljs-attr">LaunchTemplateSpecification:</span>
+            <span class="hljs-attr">LaunchTemplateId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">WorkerTemplate</span>
+            <span class="hljs-attr">Version:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">WorkerTemplate.LatestVersionNumber</span>
+          <span class="hljs-attr">Overrides:</span>                     <span class="hljs-comment"># más tipos = más pools Spot</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">m6i.large</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">m6a.large</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">m7i.large</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">m5.large</span></code></pre>
+<p>Estrategias Spot:</p>
+<ul>
+<li><code>price-capacity-optimized</code>: recomendada. Pools con más capacidad y, entre ellos, menor precio.</li>
+<li><code>capacity-optimized</code>: minimiza interrupciones.</li>
+<li><code>capacity-optimized-prioritized</code>: respeta tu orden en lo posible.</li>
+<li><code>lowest-price</code>: más interrupciones; no recomendada.</li>
+</ul>
+<p>Una instancia Spot recibe un aviso de interrupción <strong>dos minutos</strong> antes, por EventBridge y por instance metadata. La <strong>rebalance recommendation</strong> puede llegar antes. Con <code>CapacityRebalance</code>, el ASG lanza el reemplazo antes de terminar la instancia en riesgo.</p>
+<p>En lugar de una lista de tipos puedes usar <strong>attribute-based instance type selection</strong> (<code>InstanceRequirements</code>): declaras vCPU y memoria, y los tipos nuevos entran solos.</p>
+<h3 id="2-7-termination-policies-y-proteccion">2.7 Termination policies y protección</h3>
+<p>Primero se elige la AZ más desequilibrada. Después, dentro de ella, la política. La <code>Default</code> termina la instancia con la configuración más antigua y, si hay empate, la más próxima a la siguiente hora de facturación. Otras: <code>OldestInstance</code>, <code>NewestInstance</code>, <code>OldestLaunchTemplate</code>, <code>OldestLaunchConfiguration</code>, <code>ClosestToNextInstanceHour</code>, <code>AllocationStrategy</code>, o una función Lambda propia.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Evita</th>
+<th>No evita</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Scale-in protection</td>
+<td>Terminación por scale-in</td>
+<td>Reemplazo por unhealthy, terminación manual, interrupción Spot</td>
+</tr>
+<tr>
+<td>Standby</td>
+<td>Tráfico y health checks mientras diagnosticas</td>
+<td>Sigue facturando</td>
+</tr>
+<tr>
+<td>Termination protection de EC2</td>
+<td>Terminación por la API de EC2</td>
+<td>Terminación por el ASG</td>
+</tr>
+<tr>
+<td>Suspender <code>ReplaceUnhealthy</code></td>
+<td>Que se terminen instancias unhealthy</td>
+<td>Otros procesos</td>
+</tr>
+</tbody></table></div>
+<p>Un worker que procesa trabajos largos puede activarse scale-in protection al tomar un mensaje y quitársela al terminar. Es la respuesta a &quot;jobs are interrupted during scale-in&quot;.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Investigar una instancia sin perderla</span>
+aws autoscaling enter-standby \
+  <span class="hljs-attr">--auto-scaling-group-name</span> web-asg \
+  <span class="hljs-attr">--instance-ids</span> i-0123456789abcdef0 \
+  <span class="hljs-attr">--should-decrement-desired-capacity</span></code></pre>
+<p>Sin <code>--should-decrement-desired-capacity</code>, usa <code>--no-should-decrement-desired-capacity</code> y el ASG lanza un sustituto.</p>
+<h3 id="2-8-health-checks-y-procesos">2.8 Health checks y procesos</h3>
+<p>Tipos: <code>EC2</code> (siempre activo), <code>ELB</code>, <code>VPC_LATTICE</code>, <code>EBS</code> y personalizados con <code>SetInstanceHealth</code>. <code>HealthCheckGracePeriod</code> da tiempo al arranque. Si es menor que el arranque real y el tipo es <code>ELB</code>, el ASG entra en un bucle: lanza, marca unhealthy, termina.</p>
+<p>Procesos que se pueden suspender: <code>Launch</code>, <code>Terminate</code>, <code>AddToLoadBalancer</code>, <code>AlarmNotification</code>, <code>AZRebalance</code>, <code>HealthCheck</code>, <code>InstanceRefresh</code>, <code>ReplaceUnhealthy</code>, <code>ScheduledActions</code>. Efectos útiles:</p>
+<ul>
+<li>Suspender <code>Terminate</code> impide reducir, pero el grupo puede crecer un 10% por encima del máximo en un rebalanceo.</li>
+<li>Suspender <code>AddToLoadBalancer</code> deja instancias sin registrar, y <strong>no se registran solas al reanudar</strong>: hay que hacerlo a mano.</li>
+<li>Suspender <code>AlarmNotification</code> durante un despliegue evita escalados.</li>
+<li>AWS puede suspender procesos administrativamente si el grupo lleva más de 24 horas fallando al lanzar.</li>
+</ul>
+<h3 id="2-9-instance-maintenance-policy-e-instance-refresh">2.9 Instance maintenance policy e instance refresh</h3>
+<p>La <strong>instance maintenance policy</strong> fija los porcentajes mínimo (0–100) y máximo (100–200) de capacidad sana durante reemplazos.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Opción</th>
+<th>Min / Max</th>
+<th>Efecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Launch before terminating</td>
+<td>100 / &gt;100</td>
+<td>Prioriza disponibilidad; cuesta más un rato</td>
+</tr>
+<tr>
+<td>Terminate and launch</td>
+<td>&lt;100 / 100</td>
+<td>Prioriza coste</td>
+</tr>
+<tr>
+<td>Custom</td>
+<td>A medida</td>
+<td>Equilibrio</td>
+</tr>
+</tbody></table></div>
+<p><strong>Instance refresh</strong> reemplaza instancias de forma gradual tras cambiar el launch template. Admite checkpoints, alarmas que detienen el proceso, <code>SkipMatching</code> y auto rollback. Este último exige declarar la desired configuration y no usar <code>$Latest</code> ni <code>$Default</code>. El detalle del despliegue está en el capítulo de estrategias de despliegue.</p>
+<h3 id="2-10-escalar-workers-por-backlog-de-sqs">2.10 Escalar workers por backlog de SQS</h3>
+<p>El número de mensajes no baja proporcionalmente al número de instancias, así que se usa el <strong>backlog por instancia</strong>:</p>
+<pre><code class="hljs">backlog por instancia = ApproximateNumberOfMessages / instancias InService
+backlog aceptable     = latencia máxima aceptable / tiempo medio por mensaje
+
+Ejemplo
+  Latencia aceptable: 10 s     Tiempo por mensaje: 0,1 s
+  Backlog aceptable = 100
+  Cola = 1.500 mensajes, 10 instancias -&gt; 150 por instancia
+  150 &gt; 100 -&gt; hacen falta 15 instancias, es decir, 5 más</code></pre>
+<p>Se implementa con metric math en target tracking, sin publicar métricas propias:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;TargetValue&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;CustomizedMetricSpecification&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Metrics&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;m1&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Label&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Mensajes visibles&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;MetricStat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;Metric&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;Namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS/SQS&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;MetricName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ApproximateNumberOfMessagesVisible&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;Dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;QueueName&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+          <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;Stat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Sum&quot;</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;ReturnData&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;m2&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Label&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Instancias en servicio&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;MetricStat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;Metric&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;Namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS/AutoScaling&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;MetricName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;GroupInServiceInstances&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;Dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AutoScalingGroupName&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;workers&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+          <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;Stat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Average&quot;</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;ReturnData&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;e1&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Label&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Backlog por instancia&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Expression&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;m1 / m2&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ReturnData&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><code>GroupInServiceInstances</code> requiere activar las métricas de grupo. Con cero instancias la división no da dato: mantén un mínimo de una, o añade una step policy para el arranque desde cero.</p>
+<h2 id="3-application-auto-scaling">3. Application Auto Scaling</h2>
+<p>Escala recursos que no son instancias EC2:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Recurso</th>
+<th>Dimensión</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ECS service</td>
+<td><code>ecs:service:DesiredCount</code></td>
+</tr>
+<tr>
+<td>DynamoDB table o GSI</td>
+<td><code>dynamodb:table:ReadCapacityUnits</code>, <code>…:WriteCapacityUnits</code></td>
+</tr>
+<tr>
+<td>Aurora Replicas</td>
+<td><code>rds:cluster:ReadReplicaCount</code></td>
+</tr>
+<tr>
+<td>Lambda provisioned concurrency</td>
+<td><code>lambda:function:ProvisionedConcurrency</code></td>
+</tr>
+<tr>
+<td>ElastiCache</td>
+<td>Shards o réplicas</td>
+</tr>
+<tr>
+<td>Spot Fleet, EMR, SageMaker, MSK storage, Keyspaces</td>
+<td>Varias</td>
+</tr>
+</tbody></table></div>
+<p>Se registra un <strong>scalable target</strong> con mínimo y máximo, y se le asocian políticas target tracking, step, scheduled o, en ECS, predictive.</p>
+<pre><code class="hljs">aws application-autoscaling register-scalable-target \
+  <span class="hljs-attr">--service-namespace</span> ecs \
+  <span class="hljs-attr">--resource-id</span> service/prod/api \
+  <span class="hljs-attr">--scalable-dimension</span> ecs:service:DesiredCount \
+  <span class="hljs-attr">--min-capacity</span> 3 <span class="hljs-attr">--max-capacity</span> 50
+
+aws application-autoscaling put-scaling-policy \
+  <span class="hljs-attr">--service-namespace</span> ecs \
+  <span class="hljs-attr">--resource-id</span> service/prod/api \
+  <span class="hljs-attr">--scalable-dimension</span> ecs:service:DesiredCount \
+  <span class="hljs-attr">--policy-name</span> cpu60 \
+  <span class="hljs-attr">--policy-type</span> TargetTrackingScaling \
+  <span class="hljs-attr">--target-tracking-scaling-policy-configuration</span> <span class="hljs-string">&#x27;{
+    &quot;TargetValue&quot;: 60,
+    &quot;PredefinedMetricSpecification&quot;: {
+      &quot;PredefinedMetricType&quot;: &quot;ECSServiceAverageCPUUtilization&quot;
+    },
+    &quot;ScaleOutCooldown&quot;: 30,
+    &quot;ScaleInCooldown&quot;: 300
+  }&#x27;</span></code></pre>
+<p>No confundas los tres nombres: <strong>EC2 Auto Scaling</strong> (instancias), <strong>Application Auto Scaling</strong> (el resto) y <strong>AWS Auto Scaling</strong> (scaling plans que coordinan ambos).</p>
+<h2 id="4-amazon-ecs">4. Amazon ECS</h2>
+<h3 id="4-1-dos-niveles-de-escalado">4.1 Dos niveles de escalado</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Más peticiones&quot;] --&gt; B[&quot;Service Auto Scaling&lt;br/&gt;sube DesiredCount&quot;] --&gt; C[&quot;Las tareas nuevas no caben:&lt;br/&gt;PROVISIONING&quot;]:::bad --&gt; D[&quot;El capacity provider sube&lt;br/&gt;CapacityProviderReservation&quot;]:::key --&gt; E[&quot;El ASG lanza instancias&quot;] --&gt; F[&quot;Las tareas pasan a RUNNING&quot;]:::ok
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>Con Fargate, el segundo nivel desaparece. Si el enunciado dice &quot;tasks remain in PROVISIONING/PENDING while CPU of the service is high&quot;, el problema está en la capacidad del cluster, no en la política del servicio.</p>
+<p>Service Auto Scaling usa <code>ECSServiceAverageCPUUtilization</code>, <code>ECSServiceAverageMemoryUtilization</code> o <code>ALBRequestCountPerTarget</code>. Durante un despliegue se desactiva el scale-in y sigue activo el scale-out.</p>
+<h3 id="4-2-capacity-providers-y-managed-scaling">4.2 Capacity providers y managed scaling</h3>
+<p>Un capacity provider une un ASG al cluster. <strong>Managed scaling</strong> crea una política target tracking sobre:</p>
+<pre><code class="hljs">CapacityProviderReservation = instancias necesarias / instancias en marcha x 100</code></pre>
+<p>Con <code>targetCapacity: 100</code> se ajusta lo justo. Con 80 queda un 20% libre para que las tareas nuevas arranquen sin esperar. No cambies a mano esa política ni la capacidad deseada.</p>
+<ul>
+<li><strong>Managed termination protection</strong>: evita terminar instancias con tareas. Requiere managed scaling y scale-in protection activada en el ASG.</li>
+<li><strong>Managed draining</strong>: pone la instancia en <code>DRAINING</code> y mueve las tareas antes de terminarla.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">SpotProvider:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ECS::CapacityProvider</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AutoScalingGroupProvider:</span>
+        <span class="hljs-attr">AutoScalingGroupArn:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">EcsAsg</span>
+        <span class="hljs-attr">ManagedScaling:</span>
+          <span class="hljs-attr">Status:</span> <span class="hljs-string">ENABLED</span>
+          <span class="hljs-attr">TargetCapacity:</span> <span class="hljs-number">80</span>
+        <span class="hljs-attr">ManagedTerminationProtection:</span> <span class="hljs-string">ENABLED</span>
+        <span class="hljs-attr">ManagedDraining:</span> <span class="hljs-string">ENABLED</span></code></pre>
+<p><strong>Capacity provider strategy</strong>: <code>base</code> son las primeras tareas en ese proveedor (solo uno puede tenerlo) y <code>weight</code> reparte el resto. No se puede mezclar Fargate con proveedores ASG en la misma estrategia.</p>
+<pre><code class="hljs">      <span class="hljs-attr">CapacityProviderStrategy:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">CapacityProvider:</span> <span class="hljs-string">FARGATE</span>
+          <span class="hljs-attr">Base:</span> <span class="hljs-number">2</span>          <span class="hljs-comment"># dos tareas siempre en On-Demand</span>
+          <span class="hljs-attr">Weight:</span> <span class="hljs-number">1</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">CapacityProvider:</span> <span class="hljs-string">FARGATE_SPOT</span>
+          <span class="hljs-attr">Weight:</span> <span class="hljs-number">4</span>        <span class="hljs-comment"># del resto, 4 de cada 5 en Spot</span></code></pre>
+<p><strong>Fargate Spot</strong> avisa con dos minutos: evento de cambio de estado y <code>SIGTERM</code>. <code>stopTimeout</code> es 30 s por defecto y 120 s como máximo. ECS no sustituye por On-Demand si falta Spot: de ahí la <code>base</code> en <code>FARGATE</code>.</p>
+<h3 id="4-3-placement-y-equilibrio-entre-az">4.3 Placement y equilibrio entre AZ</h3>
+<p>Solo en launch type EC2:</p>
+<ul>
+<li><strong>Strategies</strong>: <code>spread</code> (reparte por <code>attribute:ecs.availability-zone</code> o <code>instanceId</code>), <code>binpack</code> (llena por <code>cpu</code> o <code>memory</code>, ahorra) y <code>random</code>.</li>
+<li><strong>Constraints</strong>: <code>distinctInstance</code> y <code>memberOf</code> con expresiones del cluster query language.</li>
+</ul>
+<p>En Fargate no existen; reparte entre las AZ de las subnets que indiques. <strong>AZ rebalancing</strong> corrige desequilibrios tras un incidente; con estrategias, exige que la primera sea <code>spread</code> por AZ. Los servicios creados tras septiembre de 2025 lo tienen activado por defecto.</p>
+<h3 id="4-4-networking">4.4 Networking</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Modo</th>
+<th>Características</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>awsvpc</code></td>
+<td>Una ENI y un security group por tarea. Obligatorio en Fargate. Target group de tipo <code>ip</code></td>
+</tr>
+<tr>
+<td><code>bridge</code></td>
+<td>Puertos dinámicos en el host. Target group de tipo <code>instance</code></td>
+</tr>
+<tr>
+<td><code>host</code></td>
+<td>Puerto directo del host; una tarea por puerto</td>
+</tr>
+</tbody></table></div>
+<p>En EC2, <code>awsvpc</code> consume ENIs de la instancia. <strong>ENI trunking</strong> (<code>awsvpcTrunking</code>) aumenta el número de tareas por instancia. Las tareas Fargate en subnets privadas necesitan NAT o VPC endpoints: <code>ecr.api</code>, <code>ecr.dkr</code>, S3 gateway y <code>logs</code>. Falta alguno y ves <code>CannotPullContainerError</code> o <code>ResourceInitializationError</code>.</p>
+<p>Service Connect o Cloud Map resuelven la comunicación entre servicios.</p>
+<h3 id="4-5-roles">4.5 Roles</h3>
+<ul>
+<li><strong>Task execution role</strong>: lo usa el agente para descargar la imagen, leer secretos e inyectarlos, y escribir logs.</li>
+<li><strong>Task role</strong>: lo usa tu código.</li>
+<li><strong>Container instance role</strong>: el instance profile de EC2.</li>
+</ul>
+<p>Pregunta clásica: la tarea no arranca al leer un secreto. Falta permiso en el execution role. Si arranca pero recibe <code>AccessDenied</code> de S3, falta en el task role.</p>
+<h2 id="5-amazon-eks">5. Amazon EKS</h2>
+<h3 id="5-1-capas-de-escalado">5.1 Capas de escalado</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Qué escala</th>
+<th>Señal</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>HPA (Horizontal Pod Autoscaler)</td>
+<td>Número de pods</td>
+<td>CPU o memoria frente a <code>requests</code>; métricas propias o externas con un adaptador</td>
+</tr>
+<tr>
+<td>VPA (Vertical Pod Autoscaler)</td>
+<td><code>requests</code> y <code>limits</code> del pod</td>
+<td>Uso histórico</td>
+</tr>
+<tr>
+<td>Cluster Autoscaler</td>
+<td><code>DesiredCapacity</code> de los ASG</td>
+<td>Pods <code>Pending</code> por falta de recursos</td>
+</tr>
+<tr>
+<td>Karpenter</td>
+<td>Lanza instancias EC2 directamente</td>
+<td>Pods <code>Pending</code> y sus requisitos</td>
+</tr>
+<tr>
+<td>EKS Auto Mode</td>
+<td>Karpenter y componentes gestionados por AWS</td>
+<td>Igual que Karpenter</td>
+</tr>
+<tr>
+<td>KEDA (open source)</td>
+<td>Pods según eventos, incluso a cero</td>
+<td>Longitud de cola, lag</td>
+</tr>
+</tbody></table></div>
+<p>HPA necesita <strong>Metrics Server</strong> (no viene instalado en un cluster estándar) y <code>requests</code> definidos. Sin ellos, <code>kubectl get hpa</code> muestra <code>&lt;unknown&gt;</code>. No uses HPA y VPA sobre la misma métrica de CPU o memoria: se contradicen.</p>
+<pre><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">autoscaling/v2</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">HorizontalPodAutoscaler</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">scaleTargetRef:</span>
+    <span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+    <span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+    <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+  <span class="hljs-attr">minReplicas:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">maxReplicas:</span> <span class="hljs-number">60</span>
+  <span class="hljs-attr">metrics:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">type:</span> <span class="hljs-string">Resource</span>
+      <span class="hljs-attr">resource:</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">cpu</span>
+        <span class="hljs-attr">target:</span>
+          <span class="hljs-attr">type:</span> <span class="hljs-string">Utilization</span>
+          <span class="hljs-attr">averageUtilization:</span> <span class="hljs-number">60</span>     <span class="hljs-comment"># porcentaje de requests.cpu</span>
+  <span class="hljs-attr">behavior:</span>
+    <span class="hljs-attr">scaleDown:</span>
+      <span class="hljs-attr">stabilizationWindowSeconds:</span> <span class="hljs-number">300</span>   <span class="hljs-comment"># evita oscilaciones</span></code></pre>
+<h3 id="5-2-cluster-autoscaler-karpenter-y-auto-mode">5.2 Cluster Autoscaler, Karpenter y Auto Mode</h3>
+<p><strong>Cluster Autoscaler</strong> cambia la capacidad deseada de node groups existentes, dentro de su mínimo y máximo. Todos los tipos de un mismo node group deben tener CPU y memoria parecidas. Con volúmenes EBS conviene un node group por AZ, porque el volumen está atado a su zona.</p>
+<p><strong>Karpenter</strong> no usa node groups: lee los requisitos de los pods pendientes, elige el tipo de instancia y la lanza. También consolida nodos infrautilizados, sustituye los que se desvían de su configuración (<em>drift</em>) y caduca los antiguos.</p>
+<pre><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">karpenter.sh/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">NodePool</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">general</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">nodeClassRef:</span>
+        <span class="hljs-attr">group:</span> <span class="hljs-string">karpenter.k8s.aws</span>
+        <span class="hljs-attr">kind:</span> <span class="hljs-string">EC2NodeClass</span>
+        <span class="hljs-attr">name:</span> <span class="hljs-string">default</span>
+      <span class="hljs-attr">requirements:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">karpenter.sh/capacity-type</span>
+          <span class="hljs-attr">operator:</span> <span class="hljs-string">In</span>
+          <span class="hljs-attr">values:</span> [<span class="hljs-string">&quot;spot&quot;</span>, <span class="hljs-string">&quot;on-demand&quot;</span>]
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">key:</span> <span class="hljs-string">karpenter.k8s.aws/instance-category</span>
+          <span class="hljs-attr">operator:</span> <span class="hljs-string">In</span>
+          <span class="hljs-attr">values:</span> [<span class="hljs-string">&quot;c&quot;</span>, <span class="hljs-string">&quot;m&quot;</span>, <span class="hljs-string">&quot;r&quot;</span>]
+      <span class="hljs-attr">expireAfter:</span> <span class="hljs-string">720h</span>
+  <span class="hljs-attr">disruption:</span>
+    <span class="hljs-attr">consolidationPolicy:</span> <span class="hljs-string">WhenEmptyOrUnderutilized</span>
+    <span class="hljs-attr">consolidateAfter:</span> <span class="hljs-string">1m</span>
+    <span class="hljs-attr">budgets:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">nodes:</span> <span class="hljs-string">&quot;10%&quot;</span>            <span class="hljs-comment"># límite de nodos interrumpidos a la vez</span>
+  <span class="hljs-attr">limits:</span>
+    <span class="hljs-attr">cpu:</span> <span class="hljs-string">&quot;1000&quot;</span>                 <span class="hljs-comment"># tope de gasto</span></code></pre>
+<p><strong>EKS Auto Mode</strong> gestiona cómputo (Karpenter), red, almacenamiento de bloques y load balancing. Los nodos usan Bottlerocket, viven 21 días como máximo y se cobra un cargo de gestión por instancia. Elige Auto Mode cuando se pide el menor esfuerzo operativo; Karpenter propio cuando se necesita AMI a medida.</p>
+<p><strong>Fargate profiles</strong>: seleccionan pods por namespace y labels. Un pod por microVM. Solo subnets privadas; sin DaemonSets, contenedores privilegiados, GPU ni <code>HostPort</code>; targets de tipo <code>ip</code>. Los agentes que corren como DaemonSet deben pasar a sidecar.</p>
+<h3 id="5-3-disponibilidad-de-los-pods">5.3 Disponibilidad de los pods</h3>
+<ul>
+<li><strong>Readiness probe</strong>: decide si el pod recibe tráfico. Si falla, sale de los endpoints.</li>
+<li><strong>Liveness probe</strong>: reinicia el contenedor. No la hagas depender de la base de datos: reiniciaría toda la flota.</li>
+<li><strong>Startup probe</strong>: suspende las otras dos mientras la aplicación arranca.</li>
+<li><strong>PodDisruptionBudget</strong>: limita interrupciones <em>voluntarias</em> (drain, upgrade, consolidación). No protege de la caída de un nodo. Un PDB imposible (<code>minAvailable</code> igual a las réplicas) bloquea los upgrades de node groups.</li>
+<li><strong>Topology spread constraints</strong> por <code>topology.kubernetes.io/zone</code>: reparto entre AZ.</li>
+<li><strong>Terminación</strong>: Kubernetes envía <code>SIGTERM</code> y espera <code>terminationGracePeriodSeconds</code> (30 s). Un <code>preStop</code> con una espera corta permite que el load balancer deje de enviar tráfico antes de parar.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">policy/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">PodDisruptionBudget</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">api</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">maxUnavailable:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span>
+      <span class="hljs-attr">app:</span> <span class="hljs-string">api</span></code></pre>
+<h3 id="5-4-irsa-y-eks-pod-identity">5.4 IRSA y EKS Pod Identity</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>IRSA</th>
+<th>EKS Pod Identity</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Base</td>
+<td>OIDC provider por cluster y <code>sts:AssumeRoleWithWebIdentity</code></td>
+<td>Agente DaemonSet y principal <code>pods.eks.amazonaws.com</code></td>
+</tr>
+<tr>
+<td>Trust policy</td>
+<td>Incluye el OIDC del cluster; se edita por cada cluster</td>
+<td>La misma para todos los clusters</td>
+</tr>
+<tr>
+<td>Configuración</td>
+<td>Annotation en el ServiceAccount</td>
+<td>Pod identity association por la API de EKS</td>
+</tr>
+<tr>
+<td>ABAC</td>
+<td>No aporta session tags</td>
+<td>Session tags de cluster, namespace y service account</td>
+</tr>
+<tr>
+<td>Cross-account</td>
+<td>Directo</td>
+<td>Encadenando roles</td>
+</tr>
+<tr>
+<td>Fargate</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pods.eks.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;sts:AssumeRole&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:TagSession&quot;</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Los dos evitan que los pods hereden el role del nodo. &quot;Least privilege per pod&quot; apunta siempre a uno de ellos, nunca a ampliar el node role.</p>
+<h2 id="6-aws-lambda">6. AWS Lambda</h2>
+<h3 id="6-1-concurrencia">6.1 Concurrencia</h3>
+<pre><code class="hljs">Concurrencia = peticiones por segundo x duración media en segundos
+200 rps x 0,5 s = 100 entornos</code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Qué hace</th>
+<th>Coste</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unreserved</td>
+<td>Bolsa común de la cuenta y Region: 1.000 por defecto, ampliable</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Reserved concurrency</td>
+<td>Garantiza <strong>y limita</strong> la función. Con 0 la detiene</td>
+<td>Gratis</td>
+</tr>
+<tr>
+<td>Provisioned concurrency</td>
+<td>Entornos ya inicializados: elimina cold starts</td>
+<td>Se paga mientras esté configurada</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Debes dejar al menos 100 sin reservar.</li>
+<li>Provisioned se configura en una <strong>versión o alias</strong>, no en <code>$LATEST</code>, y no puede superar la reserved.</li>
+<li>Cada función escala hasta 1.000 entornos adicionales cada 10 segundos.</li>
+<li>Application Auto Scaling ajusta la provisioned concurrency por horario o por <code>LambdaProvisionedConcurrencyUtilization</code>.</li>
+<li>Al superar el límite hay throttling: error 429 y métrica <code>Throttles</code>.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Invocación</th>
+<th>Qué ocurre ante throttling o error</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Síncrona (API Gateway, ALB, SDK)</td>
+<td>El error vuelve al cliente, que debe reintentar</td>
+</tr>
+<tr>
+<td>Asíncrona (S3, SNS, EventBridge)</td>
+<td>Lambda la encola. Errores de la función: dos reintentos. Throttling: reintenta hasta 6 horas. Después, DLQ u on-failure destination</td>
+</tr>
+<tr>
+<td>Event source mapping (SQS, Kinesis, DynamoDB Streams)</td>
+<td>El mensaje vuelve a la cola o se reintenta el lote</td>
+</tr>
+</tbody></table></div>
+<p><strong>SnapStart</strong> toma una instantánea del entorno inicializado al publicar una versión y restaura desde ella. Runtimes: Java 11 o superior, Python 3.12 o superior y .NET 8 o superior. No es compatible con provisioned concurrency, EFS ni más de 512 MB de almacenamiento efímero. Cuidado con el estado único creado en la inicialización (semillas aleatorias, conexiones, credenciales): se clona en todos los entornos. En los runtimes gestionados de Java no tiene cargo adicional; en los demás se paga por mantener la instantánea en caché y por cada restauración.</p>
+<p>Elige <strong>SnapStart</strong> para cold starts en Java a bajo coste, y <strong>provisioned concurrency</strong> cuando se exige latencia de dos dígitos de milisegundos de forma constante.</p>
+<h3 id="6-2-sqs-como-origen">6.2 SQS como origen</h3>
+<ul>
+<li>Visibility timeout de la cola: al menos <strong>seis veces</strong> el timeout de la función.</li>
+<li><code>maxReceiveCount</code> de al menos 5 antes de la DLQ. <strong>La DLQ se configura en la cola de origen</strong>, no en la función.</li>
+<li><code>ReportBatchItemFailures</code>: devuelve solo los mensajes fallidos. Sin él, un error repite todo el lote.</li>
+<li><strong>Maximum concurrency</strong> del event source mapping (mínimo 2): limita cuántas invocaciones simultáneas genera esa cola. Usar reserved concurrency para limitar provoca throttling, y los mensajes acaban en la DLQ sin haberse procesado.</li>
+<li>Empieza con 5 invocaciones concurrentes, crece 300 por minuto y llega a 1.250. El <em>provisioned mode</em> reserva pollers para picos bruscos, y no se combina con maximum concurrency.</li>
+<li>Lote máximo: 10.000 en standard (más de 10 exige ventana de al menos 1 s) y 10 en FIFO.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Transform:</span> <span class="hljs-string">AWS::Serverless-2016-10-31</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">OrdersDlq:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SQS::Queue</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">MessageRetentionPeriod:</span> <span class="hljs-number">1209600</span>      <span class="hljs-comment"># 14 días; mayor que la cola origen</span>
+  <span class="hljs-attr">Orders:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SQS::Queue</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">VisibilityTimeout:</span> <span class="hljs-number">180</span>               <span class="hljs-comment"># 6 x 30 s</span>
+      <span class="hljs-attr">RedrivePolicy:</span>
+        <span class="hljs-attr">deadLetterTargetArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">OrdersDlq.Arn</span>
+        <span class="hljs-attr">maxReceiveCount:</span> <span class="hljs-number">5</span>
+  <span class="hljs-attr">Worker:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Runtime:</span> <span class="hljs-string">python3.13</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">app.handler</span>
+      <span class="hljs-attr">CodeUri:</span> <span class="hljs-string">src/</span>
+      <span class="hljs-attr">Timeout:</span> <span class="hljs-number">30</span>
+      <span class="hljs-attr">Events:</span>
+        <span class="hljs-attr">Queue:</span>
+          <span class="hljs-attr">Type:</span> <span class="hljs-string">SQS</span>
+          <span class="hljs-attr">Properties:</span>
+            <span class="hljs-attr">Queue:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">Orders.Arn</span>
+            <span class="hljs-attr">BatchSize:</span> <span class="hljs-number">10</span>
+            <span class="hljs-attr">FunctionResponseTypes:</span> [<span class="hljs-string">ReportBatchItemFailures</span>]
+            <span class="hljs-attr">ScalingConfig:</span>
+              <span class="hljs-attr">MaximumConcurrency:</span> <span class="hljs-number">20</span>       <span class="hljs-comment"># protege la base de datos</span></code></pre>
+<pre><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    failures = []
+    <span class="hljs-keyword">for</span> record <span class="hljs-keyword">in</span> event[<span class="hljs-string">&quot;Records&quot;</span>]:
+        <span class="hljs-keyword">try</span>:
+            process(record[<span class="hljs-string">&quot;body&quot;</span>])          <span class="hljs-comment"># debe ser idempotente</span>
+        <span class="hljs-keyword">except</span> Exception:
+            failures.<span class="hljs-title function_ invoke__">append</span>({<span class="hljs-string">&quot;itemIdentifier&quot;</span>: record[<span class="hljs-string">&quot;messageId&quot;</span>]})
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;batchItemFailures&quot;</span>: failures}   <span class="hljs-comment"># lista vacía = todo correcto</span></code></pre>
+<h3 id="6-3-kinesis-y-dynamodb-streams-como-origen">6.3 Kinesis y DynamoDB Streams como origen</h3>
+<p>Por defecto hay una invocación concurrente por shard, y un lote que falla <strong>bloquea el shard</strong> para mantener el orden, hasta que los registros caducan. Controles:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Parámetro</th>
+<th>Efecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ParallelizationFactor</code> (1–10)</td>
+<td>Varios lotes concurrentes por shard, manteniendo el orden por partition key</td>
+</tr>
+<tr>
+<td><code>BisectBatchOnFunctionError</code></td>
+<td>Divide el lote para aislar el registro defectuoso</td>
+</tr>
+<tr>
+<td><code>MaximumRetryAttempts</code></td>
+<td>Límite de reintentos</td>
+</tr>
+<tr>
+<td><code>MaximumRecordAgeInSeconds</code></td>
+<td>Descarta registros antiguos</td>
+</tr>
+<tr>
+<td><code>DestinationConfig.OnFailure</code></td>
+<td>Envía metadatos del lote descartado a SQS o SNS, entre otros destinos</td>
+</tr>
+</tbody></table></div>
+<p>Síntoma: <code>IteratorAge</code> sube sin parar. Si hay errores, es un poison pill: bisect, reintentos limitados y on-failure destination. Si no los hay, falta capacidad: más shards, más paralelismo, más memoria, o enhanced fan-out si varios consumidores compiten.</p>
+<h2 id="7-amazon-api-gateway">7. Amazon API Gateway</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>REST API</th>
+<th>HTTP API</th>
+<th>WebSocket API</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Coste</td>
+<td>Mayor</td>
+<td>Menor</td>
+<td>Por mensaje y conexión</td>
+</tr>
+<tr>
+<td>Caché de respuestas</td>
+<td>Sí</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>API keys y usage plans</td>
+<td>Sí</td>
+<td>No</td>
+<td>Sí, con límites</td>
+</tr>
+<tr>
+<td>Canary release</td>
+<td>Sí</td>
+<td>No</td>
+<td>Sí (sin verificar)</td>
+</tr>
+<tr>
+<td>WAF directo</td>
+<td>Sí</td>
+<td>No</td>
+<td>(sin verificar)</td>
+</tr>
+<tr>
+<td>Endpoint privado</td>
+<td>Sí</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>JWT authorizer nativo</td>
+<td>No (Cognito o Lambda)</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+</tbody></table></div>
+<p>Tipos de endpoint REST: <strong>edge-optimized</strong> (pasa por CloudFront gestionado), <strong>regional</strong> (mejor para tu propio CloudFront o para multi-Region) y <strong>private</strong> (solo por interface VPC endpoint con resource policy).</p>
+<p><strong>Stages</strong>: cada stage apunta a un deployment. Cambiar recursos sin crear un deployment nuevo no tiene efecto: causa típica de &quot;changes are not visible&quot;. Las stage variables permiten apuntar a un alias de Lambda distinto por stage; cada alias necesita su permiso <code>lambda:InvokeFunction</code>.</p>
+<p><strong>Canary</strong>: el stage envía un porcentaje al nuevo deployment. Logs y métricas del canary van separados. Se promueve o se elimina. Afecta a la configuración de la API; para el código de Lambda se usan alias con pesos o CodeDeploy.</p>
+<p><strong>Caché</strong> (REST): TTL de 300 s por defecto y 3.600 s como máximo; 0 la desactiva. Solo cachea <code>GET</code> por defecto. Se paga por hora según tamaño. Añade a la cache key los parámetros que cambian la respuesta: si no, un usuario puede recibir datos de otro. Un cliente con permiso <code>execute-api:InvalidateCache</code> puede enviar <code>Cache-Control: max-age=0</code>.</p>
+<p><strong>Throttling</strong> con token bucket. Por defecto, 10.000 peticiones por segundo por cuenta y Region, con burst de 5.000. Orden de aplicación: límites por cliente y método del usage plan, por método del stage, de la cuenta y de la Region. Al superarlos devuelve <code>429 Too Many Requests</code>. Una API ruidosa puede agotar la cuota de toda la cuenta: pon límites por stage.</p>
+<p><strong>Timeout de integración</strong>: 29 segundos por defecto; en REST APIs regionales y privadas se puede solicitar un aumento, que puede exigir reducir la cuota de throttling de la cuenta. Para trabajos largos, el diseño correcto es asíncrono: API Gateway escribe en SQS o inicia Step Functions, y responde 202.</p>
+<p><strong>Multi-Region</strong>: API regional en cada Region, custom domain con el mismo nombre en ambas, certificado ACM en cada una y Route 53 con latency o failover y health checks.</p>
+<h2 id="8-desacoplar-sqs-sns-eventbridge-y-kinesis">8. Desacoplar: SQS, SNS, EventBridge y Kinesis</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Servicio</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cola de trabajo, un consumidor por mensaje</td>
+<td>SQS</td>
+<td>Absorbe picos; cada consumidor va a su ritmo</td>
+</tr>
+<tr>
+<td>Un evento a muchos suscriptores</td>
+<td>SNS, con una cola SQS por suscriptor</td>
+<td>Fan-out con aislamiento de fallos</td>
+</tr>
+<tr>
+<td>Enrutar por contenido, eventos de AWS o SaaS, cross-account</td>
+<td>EventBridge</td>
+<td>Reglas con patrones, archive y replay</td>
+</tr>
+<tr>
+<td>Flujo ordenado, varios lectores, relectura</td>
+<td>Kinesis Data Streams</td>
+<td>Retención de 24 h a 365 días</td>
+</tr>
+<tr>
+<td>Cargar un flujo en S3, Redshift u OpenSearch</td>
+<td>Data Firehose</td>
+<td>Sin consumidores propios</td>
+</tr>
+<tr>
+<td>Flujo con pasos, esperas y compensaciones</td>
+<td>Step Functions</td>
+<td>Estado visible y reintentos declarados</td>
+</tr>
+<tr>
+<td>Protocolos AMQP, MQTT, JMS existentes</td>
+<td>Amazon MQ</td>
+<td>Migrar sin reescribir</td>
+</tr>
+</tbody></table></div>
+<h3 id="8-1-sqs">8.1 SQS</h3>
+<ul>
+<li><strong>Standard</strong>: throughput casi ilimitado, at-least-once y orden best effort. <strong>FIFO</strong>: orden por <code>MessageGroupId</code> y deduplicación en 5 minutos.</li>
+<li>Retención: 4 días por defecto, de 60 s a 14 días. La retención en la DLQ de colas standard cuenta desde el envío original: ponla mayor que la de la cola origen.</li>
+<li>Visibility timeout: 30 s por defecto y 12 h máximo. Si es menor que el proceso, el mensaje se procesa dos veces. Prolóngalo con <code>ChangeMessageVisibility</code>.</li>
+<li><strong>Long polling</strong> (<code>ReceiveMessageWaitTimeSeconds</code> hasta 20 s): menos respuestas vacías y menos coste.</li>
+<li>Delay hasta 15 minutos.</li>
+<li>Estado actual: el tamaño máximo de mensaje es 1 MiB. Material anterior y quizá el examen usan 256 KB. Para más, Extended Client Library con S3.</li>
+<li>En FIFO, usar un único <code>MessageGroupId</code> serializa todo. El paralelismo es el número de grupos.</li>
+<li><strong>DLQ redrive</strong> devuelve los mensajes a la cola origen después de corregir el fallo.</li>
+</ul>
+<p>El cifrado con una KMS key gestionada por AWS impide que otros servicios publiquen: si SNS o EventBridge no entregan a una cola cifrada, la causa suele ser que la key policy no autoriza a <code>sns.amazonaws.com</code> o <code>events.amazonaws.com</code>. Hace falta una customer managed key.</p>
+<h3 id="8-2-sns">8.2 SNS</h3>
+<p>Filter policies por atributos o por cuerpo del mensaje: cada suscriptor recibe solo lo suyo. La DLQ se asocia a la <strong>suscripción</strong>, no al topic. Los errores del lado cliente (cola borrada, política cambiada) no se reintentan. Un topic FIFO entrega a colas FIFO o standard.</p>
+<p>La queue policy de cada cola debe permitir <code>sqs:SendMessage</code> al principal <code>sns.amazonaws.com</code> con <code>aws:SourceArn</code> del topic.</p>
+<h3 id="8-3-eventbridge">8.3 EventBridge</h3>
+<ul>
+<li>Reintentos: 24 horas y hasta 185 veces con backoff; configurable por target. La DLQ se asocia al target.</li>
+<li><strong>Archive y replay</strong>: reprocesar eventos pasados tras corregir un consumidor.</li>
+<li><strong>Global endpoints</strong>: envían eventos a un bus secundario en otra Region cuando un health check falla; con replicación de eventos activada, el RPO se reduce. Requiere buses con el mismo nombre en ambas.</li>
+<li><strong>EventBridge Scheduler</strong>: tareas programadas a escala; <strong>Pipes</strong>: punto a punto con filtro y enriquecimiento.</li>
+</ul>
+<h3 id="8-4-kinesis-data-streams">8.4 Kinesis Data Streams</h3>
+<p>Cada shard admite 1 MB/s o 1.000 registros/s de entrada, y 2 MB/s de salida compartidos entre consumidores. <strong>Enhanced fan-out</strong> da 2 MB/s por consumidor y shard. Modos <em>provisioned</em> (gestionas shards con <code>UpdateShardCount</code>) y <em>on-demand</em> (escala solo).</p>
+<p><code>ProvisionedThroughputExceededException</code> con utilización media baja indica una <strong>hot partition key</strong>: mejora la distribución de claves antes de añadir shards.</p>
+<h2 id="9-caching">9. Caching</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Capa</th>
+<th>Servicio</th>
+<th>Úsala para</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Edge</td>
+<td>CloudFront</td>
+<td>Estáticos y respuestas públicas cacheables</td>
+</tr>
+<tr>
+<td>API</td>
+<td>Caché de API Gateway</td>
+<td><code>GET</code> repetidos en REST APIs</td>
+</tr>
+<tr>
+<td>Aplicación</td>
+<td>ElastiCache</td>
+<td>Sesiones, consultas costosas, contadores</td>
+</tr>
+<tr>
+<td>Base de datos</td>
+<td>DAX</td>
+<td>Lecturas de DynamoDB en microsegundos sin cambiar la lógica</td>
+</tr>
+</tbody></table></div>
+<p><strong>CloudFront</strong>: sube el cache hit ratio reduciendo lo que forma parte de la cache key (cache policy) y separa lo que solo se reenvía al origen (origin request policy). <strong>Origin Shield</strong> añade una capa de caché común. Prefiere nombres de archivo versionados a las invalidaciones.</p>
+<p><strong>Patrones con ElastiCache</strong>:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Patrón</th>
+<th>Ventaja</th>
+<th>Inconveniente</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lazy loading (cache-aside)</td>
+<td>Solo guarda lo que se pide; tolera la pérdida de caché</td>
+<td>Primer acceso lento; datos posiblemente antiguos</td>
+</tr>
+<tr>
+<td>Write-through</td>
+<td>Dato siempre fresco</td>
+<td>Escritura más lenta; guarda datos que nadie lee</td>
+</tr>
+<tr>
+<td>TTL</td>
+<td>Limita la antigüedad</td>
+<td>Un vencimiento simultáneo provoca una estampida; añade jitter</td>
+</tr>
+</tbody></table></div>
+<p>Valkey o Redis OSS frente a Memcached: replicación, Multi-AZ, persistencia, estructuras de datos y pub/sub en los primeros; simplicidad multihilo en el segundo. <em>Cluster mode enabled</em> escala escrituras con shards.</p>
+<p><strong>DAX</strong>: cluster en tu VPC, compatible con la API de DynamoDB. Item cache y query cache con TTL de 5 minutos por defecto. Sirve lecturas <strong>eventually consistent</strong>; las strongly consistent pasan directamente a la tabla. No ayuda a cargas de escritura.</p>
+<h2 id="10-escalado-de-bases-de-datos">10. Escalado de bases de datos</h2>
+<h3 id="10-1-dynamodb">10.1 DynamoDB</h3>
+<ul>
+<li><strong>On-demand</strong>: se adapta solo y admite de inmediato hasta el doble del pico anterior. Para un pico mayor conocido, usa <em>warm throughput</em> para precalentar. Elígelo con tráfico impredecible.</li>
+<li><strong>Provisioned con auto scaling</strong>: más barato con tráfico estable. Reacciona en minutos; un pico instantáneo puede sufrir throttling. <strong>Burst capacity</strong> guarda hasta 300 segundos de capacidad no usada.</li>
+<li>Cada partición admite 3.000 RCU y 1.000 WCU. <strong>Adaptive capacity</strong> mueve capacidad hacia particiones calientes, pero no salva una clave única que supere ese límite: usa write sharding (sufijo en la partition key) o DAX para lecturas.</li>
+<li>Un GSI con poca capacidad de escritura <strong>frena la tabla base</strong>. Autoescala también los índices.</li>
+</ul>
+<h3 id="10-2-rds">10.2 RDS</h3>
+<ul>
+<li><strong>Storage autoscaling</strong>: crece cuando el espacio libre es del 10% o menos durante al menos 5 minutos. Aumenta lo mayor entre 10 GiB, 10% o la previsión de 7 horas. Nunca reduce. Se activa con <code>MaxAllocatedStorage</code>.</li>
+<li>Estado actual: la documentación limita a cuatro modificaciones de almacenamiento en 24 horas; antes la regla era esperar 6 horas entre una y otra.</li>
+<li>Cómputo: cambio de clase con breve interrupción (menor con Multi-AZ). Lecturas: read replicas manuales. Conexiones: RDS Proxy.</li>
+</ul>
+<h3 id="10-3-aurora">10.3 Aurora</h3>
+<ul>
+<li><strong>Aurora Auto Scaling</strong> añade o quita Aurora Replicas según la CPU media o las conexiones medias de los readers. Funciona con el reader endpoint. Necesita que exista al menos una réplica.</li>
+<li><strong>Serverless v2</strong> escala la capacidad de cada instancia, también del writer. Es la opción para escrituras variables.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">ReplicaTarget:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ApplicationAutoScaling::ScalableTarget</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ServiceNamespace:</span> <span class="hljs-string">rds</span>
+      <span class="hljs-attr">ResourceId:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">cluster:${AuroraCluster}</span>
+      <span class="hljs-attr">ScalableDimension:</span> <span class="hljs-string">rds:cluster:ReadReplicaCount</span>
+      <span class="hljs-attr">MinCapacity:</span> <span class="hljs-number">1</span>
+      <span class="hljs-attr">MaxCapacity:</span> <span class="hljs-number">8</span>
+  <span class="hljs-attr">ReplicaPolicy:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ApplicationAutoScaling::ScalingPolicy</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">PolicyName:</span> <span class="hljs-string">readers-cpu</span>
+      <span class="hljs-attr">PolicyType:</span> <span class="hljs-string">TargetTrackingScaling</span>
+      <span class="hljs-attr">ScalingTargetId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">ReplicaTarget</span>
+      <span class="hljs-attr">TargetTrackingScalingPolicyConfiguration:</span>
+        <span class="hljs-attr">TargetValue:</span> <span class="hljs-number">60</span>
+        <span class="hljs-attr">PredefinedMetricSpecification:</span>
+          <span class="hljs-attr">PredefinedMetricType:</span> <span class="hljs-string">RDSReaderAverageCPUUtilization</span></code></pre>
+<h2 id="11-elastic-beanstalk-y-app-runner">11. Elastic Beanstalk y App Runner</h2>
+<p><strong>Elastic Beanstalk</strong> crea y gestiona ASG, load balancer, alarmas y despliegues a partir de tu código. Puntos de examen:</p>
+<ul>
+<li><strong>Web server environment</strong> y <strong>worker environment</strong>. En el worker, un daemon en cada instancia lee de SQS y envía el mensaje por HTTP a la aplicación local. <code>cron.yaml</code> define tareas periódicas.</li>
+<li>Configuración con <code>.ebextensions/*.config</code> y hooks en <code>.platform/</code>.</li>
+<li>Crea la base de datos <strong>fuera</strong> del environment. Si nace con él, se borra con él y complica un blue/green.</li>
+<li>Deployment policies: all at once, rolling, rolling with additional batch, immutable, traffic splitting. Blue/green con <strong>Swap environment URLs</strong>, que intercambia CNAME.</li>
+</ul>
+<p><strong>App Runner</strong> despliega un contenedor o un repositorio como servicio web con escalado por concurrencia de peticiones. Estado actual: <strong>cerrado a clientes nuevos desde el 30 de abril de 2026</strong>; AWS recomienda ECS Express Mode. En una pregunta antigua puede ser la respuesta de &quot;least operational overhead&quot; para una web en contenedor.</p>
+<h2 id="12-escalado-global-multi-region">12. Escalado global multi-Region</h2>
+<div class="dg"><pre class="mermaid">flowchart TB
+  R[&quot;Route 53 (latency) o Global Accelerator&quot;]:::key
+  subgraph W[&quot;us-west-2&quot;]
+    W1[&quot;CloudFront / ALB / API&quot;] --&gt; W2[&quot;ECS, EKS o Lambda&quot;]
+    W2 --&gt; W3[(&quot;DynamoDB&quot;)]
+    W2 --&gt; W4[(&quot;S3&quot;)]
+    W5[&quot;Secrets Manager, ECR&quot;]
+  end
+  subgraph E[&quot;eu-west-1&quot;]
+    E1[&quot;CloudFront / ALB / API&quot;] --&gt; E2[&quot;ECS, EKS o Lambda&quot;]
+    E2 --&gt; E3[(&quot;DynamoDB&quot;)]
+    E2 --&gt; E4[(&quot;S3&quot;)]
+    E5[&quot;Réplica del secreto&lt;br/&gt;y de las imágenes&quot;]
+  end
+  R --&gt; W1
+  R --&gt; E1
+  W3 &lt;--&gt;|&quot;global table&quot;| E3
+  W4 &lt;--&gt;|&quot;CRR bidireccional&quot;| E4
+  W5 --&gt;|&quot;réplica&quot;| E5
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Decisiones:</p>
+<ol>
+<li><strong>¿Dónde se escribe?</strong> Una Region (Aurora Global, con write forwarding si conviene) o todas (DynamoDB global tables).</li>
+<li><strong>¿Cómo llegan los artefactos?</strong> Replicación de ECR, CRR de S3 y copia de AMI. Una Region que descarga imágenes de otra no es independiente.</li>
+<li><strong>¿Cómo se despliega?</strong> El mismo pipeline, Region a Region, con validación entre etapas. StackSets para la infraestructura común.</li>
+<li><strong>¿Capacidad y cuotas?</strong> Las cuotas son por Region. Si una debe absorber a la otra, pide la ampliación antes.</li>
+</ol>
+<h2 id="13-tablas-de-decision">13. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>El escenario dice</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Workers EC2 con CPU baja y cola creciente</td>
+<td>Target tracking por backlog por instancia</td>
+<td>CPU no refleja la carga</td>
+</tr>
+<tr>
+<td>Arranque de 10 minutos, picos imprevisibles</td>
+<td>Warm pool</td>
+<td>Predictive exige un patrón</td>
+</tr>
+<tr>
+<td>Pico diario a la misma hora, arranque lento</td>
+<td>Predictive o scheduled scaling</td>
+<td>Target tracking llega tarde</td>
+</tr>
+<tr>
+<td>Trabajos de 40 minutos cortados al reducir</td>
+<td>Scale-in protection por instancia, o lifecycle hook con heartbeats</td>
+<td>Cooldown no protege instancias</td>
+</tr>
+<tr>
+<td>Subir logs antes de terminar</td>
+<td>Hook <code>EC2_INSTANCE_TERMINATING</code></td>
+<td>El user data solo corre al arrancar</td>
+</tr>
+<tr>
+<td>Contenedores sin gestionar servidores</td>
+<td>ECS en Fargate</td>
+<td>ECS en EC2 exige gestionar AMI</td>
+</tr>
+<tr>
+<td>Kubernetes con cómputo variado y ahorro</td>
+<td>Karpenter o Auto Mode</td>
+<td>Cluster Autoscaler depende de node groups</td>
+</tr>
+<tr>
+<td>Permisos por pod en muchos clusters, sin OIDC</td>
+<td>EKS Pod Identity</td>
+<td>IRSA requiere un provider por cluster</td>
+</tr>
+<tr>
+<td>Lambda satura una base de datos desde SQS</td>
+<td>Maximum concurrency en el ESM</td>
+<td>Reserved concurrency produce throttling</td>
+</tr>
+<tr>
+<td>Función crítica debe tener capacidad aunque otras crezcan</td>
+<td>Reserved concurrency</td>
+<td>Provisioned es para latencia y cuesta</td>
+</tr>
+<tr>
+<td>Cold starts de Java, coste mínimo</td>
+<td>SnapStart</td>
+<td>Provisioned se paga por hora</td>
+</tr>
+<tr>
+<td>API con planes por cliente y cuotas</td>
+<td>REST API con usage plans</td>
+<td>HTTP API no tiene API keys</td>
+</tr>
+<tr>
+<td>Varios servicios reciben el mismo pedido</td>
+<td>SNS con colas SQS</td>
+<td>Una sola cola reparte, no duplica</td>
+</tr>
+<tr>
+<td>Reprocesar eventos de la semana pasada</td>
+<td>EventBridge archive y replay, o Kinesis con retención</td>
+<td>SQS borra al consumir</td>
+</tr>
+<tr>
+<td>Lecturas de DynamoDB en microsegundos</td>
+<td>DAX</td>
+<td>ElastiCache exige cambiar el código</td>
+</tr>
+<tr>
+<td>Pico impredecible en DynamoDB</td>
+<td>On-demand</td>
+<td>Auto scaling tarda minutos</td>
+</tr>
+</tbody></table></div>
+<h2 id="14-trampas-y-distractores-habituales">14. Trampas y distractores habituales</h2>
+<ul>
+<li>&quot;Increase the cooldown&quot; para target tracking: el cooldown por defecto solo afecta a simple scaling.</li>
+<li>&quot;Use <code>RequestCount</code>&quot; en lugar de <code>ALBRequestCountPerTarget</code>.</li>
+<li>&quot;Predictive scaling will scale in at night&quot;. No reduce.</li>
+<li>&quot;Configure provisioned concurrency on <code>$LATEST</code>&quot;. No es posible.</li>
+<li>&quot;Attach a DLQ to the Lambda function&quot; para un origen SQS: la DLQ va en la cola.</li>
+<li>&quot;Increase the memory&quot; cuando el problema es throttling por concurrencia; aunque más memoria da más CPU y puede reducir la duración.</li>
+<li>&quot;Set reserved concurrency to a high number&quot; creyendo que elimina cold starts.</li>
+<li>&quot;Use task placement strategies on Fargate&quot;.</li>
+<li>&quot;Add permissions to the node IAM role&quot; para un pod.</li>
+<li>&quot;Increase shards&quot; ante una hot key.</li>
+<li>&quot;Suspend <code>ReplaceUnhealthy</code>&quot; como solución permanente a un health check mal configurado.</li>
+<li>&quot;HPA adds nodes&quot;. Añade pods; los nodos los añade otro componente.</li>
+</ul>
+<h2 id="15-troubleshooting">15. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>El ASG lanza y termina instancias en bucle</td>
+<td>Grace period corto o health check ELB erróneo</td>
+<td>Subir el grace period; corregir ruta o puerto</td>
+</tr>
+<tr>
+<td>Instancias paradas en <code>Pending:Wait</code></td>
+<td>Nadie completa el hook, o falta permiso IAM</td>
+<td>Llamar a <code>CompleteLifecycleAction</code>; revisar el role</td>
+</tr>
+<tr>
+<td>El ASG no crece aunque la alarma salta</td>
+<td><code>MaxSize</code> alcanzado, proceso suspendido o <code>InsufficientInstanceCapacity</code></td>
+<td>Revisar activity history; añadir tipos y AZ</td>
+</tr>
+<tr>
+<td>El grupo no reduce</td>
+<td>Otra política lo impide, scale-in protection o <code>DisableScaleIn</code></td>
+<td>Revisar todas las políticas</td>
+</tr>
+<tr>
+<td>ECS: &quot;unable to place a task&quot;</td>
+<td>Falta CPU, memoria, puerto o ENI; constraint imposible</td>
+<td>Capacity provider; <code>awsvpcTrunking</code>; revisar constraints</td>
+</tr>
+<tr>
+<td>ECS: <code>CannotPullContainerError</code></td>
+<td>Sin NAT ni endpoints, o execution role sin permisos</td>
+<td>Añadir endpoints de ECR y S3; corregir el role</td>
+</tr>
+<tr>
+<td>HPA muestra <code>&lt;unknown&gt;</code></td>
+<td>Falta Metrics Server o <code>requests</code></td>
+<td>Instalarlo; definir <code>requests</code></td>
+</tr>
+<tr>
+<td>Pods <code>Pending</code> con Karpenter activo</td>
+<td><code>limits</code> alcanzado o requisitos incompatibles</td>
+<td>Revisar eventos del pod y del NodePool</td>
+</tr>
+<tr>
+<td>Upgrade de node group atascado</td>
+<td>PDB que no permite desalojar</td>
+<td>Ajustar PDB o réplicas</td>
+</tr>
+<tr>
+<td>Lambda: mensajes procesados dos veces</td>
+<td>Visibility timeout corto</td>
+<td>Seis veces el timeout; idempotencia</td>
+</tr>
+<tr>
+<td>Mensajes en la DLQ sin errores de código</td>
+<td>Throttling por reserved concurrency baja</td>
+<td>Maximum concurrency en el ESM</td>
+</tr>
+<tr>
+<td><code>IteratorAge</code> creciente</td>
+<td>Poison pill o capacidad insuficiente</td>
+<td>Bisect y destino de fallos; más paralelismo</td>
+</tr>
+<tr>
+<td>API Gateway 429</td>
+<td>Límite de cuenta, stage o usage plan</td>
+<td>Ajustar límites; caché; backoff en clientes</td>
+</tr>
+<tr>
+<td>API Gateway 502</td>
+<td>Lambda devuelve un formato inválido</td>
+<td>Corregir <code>statusCode</code>, <code>headers</code>, <code>body</code> como string</td>
+</tr>
+<tr>
+<td>API Gateway 504</td>
+<td>La integración supera el timeout</td>
+<td>Diseño asíncrono</td>
+</tr>
+<tr>
+<td>Regla de EventBridge sin efecto (<code>FailedInvocations</code>)</td>
+<td>Falta resource policy o role del target</td>
+<td>Añadir permiso y DLQ</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-laboratorio-opcional">16. Laboratorio opcional</h2>
+<p>Coste: EC2, y NAT gateway si lo usas. Bórralo todo al terminar.</p>
+<ol>
+<li>Crea una cola SQS y un ASG de workers (<code>min=1</code>, <code>max=6</code>) que duerma 5 segundos por mensaje. Activa las métricas de grupo.</li>
+<li>Aplica la política de backlog por instancia del apartado 2.10 con <code>TargetValue: 20</code>. Envía 500 mensajes y observa la activity history.</li>
+<li>Añade un lifecycle hook de terminación que complete la acción tras copiar un archivo a S3. Quita el permiso <code>CompleteLifecycleAction</code> y comprueba que la instancia agota el heartbeat.</li>
+<li>Sustituye los workers por la plantilla SAM del apartado 6.2. Haz fallar un mensaje de cada diez y compara el comportamiento con y sin <code>ReportBatchItemFailures</code>.</li>
+<li>Baja la reserved concurrency a 2 y envía 1.000 mensajes: observa <code>Throttles</code> y la DLQ. Repite con <code>MaximumConcurrency: 2</code>.</li>
+<li>Limpieza: borra stacks, ASG, launch template, colas, objetos de S3 y log groups.</li>
+</ol>
+<h2 id="17-repaso-rapido">17. Repaso rápido</h2>
+<ul>
+<li>Varias políticas: scale-out si una lo pide; scale-in si todas lo permiten.</li>
+<li>Default cooldown (300 s): solo simple scaling. Define <code>DefaultInstanceWarmup</code>.</li>
+<li>Predictive: 24 h de datos mínimo, 48 h de previsión, solo hacia fuera.</li>
+<li>Hooks: heartbeat de 3.600 s, máximo 48 h.</li>
+<li>Warm pool: launch hook para esperar la inicialización; sin Spot.</li>
+<li>Spot: aviso de 2 minutos; <code>price-capacity-optimized</code>.</li>
+<li>Backlog aceptable = latencia aceptable / tiempo por mensaje.</li>
+<li>ECS: <code>targetCapacity</code> menor que 100 deja margen. Fargate Spot no cae a On-Demand.</li>
+<li>Execution role arranca la tarea; task role la usa el código.</li>
+<li>HPA escala pods; Karpenter escala nodos; PDB solo cubre interrupciones voluntarias.</li>
+<li>Pod Identity no funciona en Fargate; IRSA sí.</li>
+<li>Lambda: 1.000 por Region; +1.000 cada 10 s por función; 100 sin reservar.</li>
+<li>SQS con Lambda: visibility 6 veces el timeout; DLQ en la cola; maximum concurrency para limitar.</li>
+<li>API Gateway: 10.000 rps y burst de 5.000; caché solo en REST.</li>
+<li>SNS: DLQ por suscripción. EventBridge: DLQ por target, 24 h de reintentos.</li>
+<li>Kinesis: 1 MB/s de entrada y 2 MB/s de salida por shard.</li>
+<li>DynamoDB: 3.000 RCU y 1.000 WCU por partición.</li>
+<li>RDS storage autoscaling nunca reduce.</li>
+</ul>
+<h2 id="18-fuentes">18. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-simple-step.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-simple-step.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-predictive-scaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-predictive-scaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-default-instance-warmup.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-default-instance-warmup.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scaling-cooldowns.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-scaling-cooldowns.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/allocation-strategies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/allocation-strategies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-capacity-rebalancing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-capacity-rebalancing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-termination-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-termination-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-suspend-resume-processes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-suspend-resume-processes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-maintenance-policy-overview-and-considerations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-maintenance-policy-overview-and-considerations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-rollback.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-rollback.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cluster-auto-scaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cluster-auto-scaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-capacity-providers.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/fargate-capacity-providers.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-autoscaling-targettracking.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-autoscaling-targettracking.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service-rebalancing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/service-accounts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/fargate.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/fargate.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/best-practices/identity-and-access-management.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/best-practices/scale-control-plane.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/best-practices/scale-control-plane.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/containers/how-to-build-highly-available-kubernetes-applications-with-amazon-eks-auto-mode/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/containers/how-to-build-highly-available-kubernetes-applications-with-amazon-eks-auto-mode/</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/configuration-concurrency.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/provisioned-concurrency.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/scaling-behavior.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-scaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/snapstart.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-error-handling.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/api-gateway-timeout-limit" target="_blank" rel="noopener">https://repost.aws/knowledge-center/api-gateway-timeout-limit</a></li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-vs-rest.html</a></li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-caching.html</a></li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-request-throttling.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/api-gateway-throttling" target="_blank" rel="noopener">https://repost.aws/knowledge-center/api-gateway-throttling</a></li>
+<li><a href="https://docs.aws.amazon.com/help-panel/AWSSimpleQueueService/latest/console/hp-createq-config-retention.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/help-panel/AWSSimpleQueueService/latest/console/hp-createq-config-retention.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/more-room-to-build-serverless-services-now-support-payloads-up-to-1-mb/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/more-room-to-build-serverless-services-now-support-payloads-up-to-1-mb/</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-configure-dead-letter-queue.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/sns/latest/dg/sns-configure-dead-letter-queue.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/introducing-global-endpoints-for-amazon-eventbridge/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/introducing-global-endpoints-for-amazon-eventbridge/</a></li>
+<li><a href="https://aws.amazon.com/kinesis/data-streams/pricing/" target="_blank" rel="noopener">https://aws.amazon.com/kinesis/data-streams/pricing/</a></li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/burst-adaptive-capacity.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/burst-adaptive-capacity.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.Autoscaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.Autoscaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Integrating.AutoScaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Integrating.AutoScaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/concepts-worker.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/concepts-worker.html</a></li>
+<li><a href="https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="10-escalabilidad-serverless-contenedores"> Capítulo estudiado</label><div class="pn"><a href="09-resiliencia-alta-disponibilidad.html">Anterior: Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="11-disaster-recovery-backup.html">Siguiente: Disaster recovery, backup y pruebas de resiliencia</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</a><a class="d3" href="#elegir-la-metrica">Elegir la métrica</a><a class="d2" href="#2-amazon-ec2-auto-scaling">2. Amazon EC2 Auto Scaling</a><a class="d3" href="#2-1-componentes">2.1 Componentes</a><a class="d3" href="#2-2-politicas-de-escalado">2.2 Políticas de escalado</a><a class="d3" href="#2-3-warmup-y-cooldown">2.3 Warmup y cooldown</a><a class="d3" href="#2-4-lifecycle-hooks">2.4 Lifecycle hooks</a><a class="d3" href="#2-5-warm-pools">2.5 Warm pools</a><a class="d3" href="#2-6-mixed-instances-y-spot">2.6 Mixed instances y Spot</a><a class="d3" href="#2-7-termination-policies-y-proteccion">2.7 Termination policies y protección</a><a class="d3" href="#2-8-health-checks-y-procesos">2.8 Health checks y procesos</a><a class="d3" href="#2-9-instance-maintenance-policy-e-instance-refresh">2.9 Instance maintenance policy e instance refresh</a><a class="d3" href="#2-10-escalar-workers-por-backlog-de-sqs">2.10 Escalar workers por backlog de SQS</a><a class="d2" href="#3-application-auto-scaling">3. Application Auto Scaling</a><a class="d2" href="#4-amazon-ecs">4. Amazon ECS</a><a class="d3" href="#4-1-dos-niveles-de-escalado">4.1 Dos niveles de escalado</a><a class="d3" href="#4-2-capacity-providers-y-managed-scaling">4.2 Capacity providers y managed scaling</a><a class="d3" href="#4-3-placement-y-equilibrio-entre-az">4.3 Placement y equilibrio entre AZ</a><a class="d3" href="#4-4-networking">4.4 Networking</a><a class="d3" href="#4-5-roles">4.5 Roles</a><a class="d2" href="#5-amazon-eks">5. Amazon EKS</a><a class="d3" href="#5-1-capas-de-escalado">5.1 Capas de escalado</a><a class="d3" href="#5-2-cluster-autoscaler-karpenter-y-auto-mode">5.2 Cluster Autoscaler, Karpenter y Auto Mode</a><a class="d3" href="#5-3-disponibilidad-de-los-pods">5.3 Disponibilidad de los pods</a><a class="d3" href="#5-4-irsa-y-eks-pod-identity">5.4 IRSA y EKS Pod Identity</a><a class="d2" href="#6-aws-lambda">6. AWS Lambda</a><a class="d3" href="#6-1-concurrencia">6.1 Concurrencia</a><a class="d3" href="#6-2-sqs-como-origen">6.2 SQS como origen</a><a class="d3" href="#6-3-kinesis-y-dynamodb-streams-como-origen">6.3 Kinesis y DynamoDB Streams como origen</a><a class="d2" href="#7-amazon-api-gateway">7. Amazon API Gateway</a><a class="d2" href="#8-desacoplar-sqs-sns-eventbridge-y-kinesis">8. Desacoplar: SQS, SNS, EventBridge y Kinesis</a><a class="d3" href="#8-1-sqs">8.1 SQS</a><a class="d3" href="#8-2-sns">8.2 SNS</a><a class="d3" href="#8-3-eventbridge">8.3 EventBridge</a><a class="d3" href="#8-4-kinesis-data-streams">8.4 Kinesis Data Streams</a><a class="d2" href="#9-caching">9. Caching</a><a class="d2" href="#10-escalado-de-bases-de-datos">10. Escalado de bases de datos</a><a class="d3" href="#10-1-dynamodb">10.1 DynamoDB</a><a class="d3" href="#10-2-rds">10.2 RDS</a><a class="d3" href="#10-3-aurora">10.3 Aurora</a><a class="d2" href="#11-elastic-beanstalk-y-app-runner">11. Elastic Beanstalk y App Runner</a><a class="d2" href="#12-escalado-global-multi-region">12. Escalado global multi-Region</a><a class="d2" href="#13-tablas-de-decision">13. Tablas de decisión</a><a class="d2" href="#14-trampas-y-distractores-habituales">14. Trampas y distractores habituales</a><a class="d2" href="#15-troubleshooting">15. Troubleshooting</a><a class="d2" href="#16-laboratorio-opcional">16. Laboratorio opcional</a><a class="d2" href="#17-repaso-rapido">17. Repaso rápido</a><a class="d2" href="#18-fuentes">18. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

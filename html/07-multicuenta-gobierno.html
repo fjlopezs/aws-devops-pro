@@ -1,0 +1,1559 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html" class="on" aria-current="page">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="multi-cuenta-y-gobierno-organizations-control-tower-y-seguridad-a-escala">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p>Este capítulo corresponde al <strong>task statement 2.2</strong> del dominio 2 (Configuration Management and IaC, 17% del examen): automatizar la creación, el onboarding y la protección de cuentas en un entorno multi-cuenta y multi-Region.</p>
+<ul>
+<li><strong>Conocimientos</strong>: estructuras de cuentas de AWS, buenas prácticas y servicios relacionados.</li>
+<li><strong>Skills</strong>: estandarizar y automatizar el aprovisionamiento de cuentas; crear, consolidar y gestionar cuentas con AWS Organizations y AWS Control Tower; aplicar soluciones IAM multi-cuenta (SCPs, asumir roles); desplegar gobierno y controles de seguridad a escala (AWS Config, Control Tower, Security Hub, Detective, GuardDuty, Service Catalog, SCPs).</li>
+</ul>
+<p>Lo mismo reaparece en el dominio 6 (seguridad multi-cuenta y multi-Region), en el 1 (pipelines cross-account) y en el 4 (logs centralizados). Una pregunta típica describe &quot;una empresa con 200 cuentas&quot; y pide la opción con <strong>menor esfuerzo operativo que además cubra las cuentas futuras</strong>. La respuesta casi siempre es una integración nativa con Organizations (delegated administrator, auto-enable, organization rule, StackSets con auto-deployment), no un script con Lambda que recorre cuentas.</p>
+<h2 id="2-estrategia-multi-cuenta">2. Estrategia multi-cuenta</h2>
+<h3 id="2-1-por-que-varias-cuentas">2.1 Por qué varias cuentas</h3>
+<p>La cuenta de AWS es la frontera más fuerte que ofrece la plataforma. Separar cuentas aporta:</p>
+<ul>
+<li><strong>Aislamiento de permisos</strong>: por defecto, un principal de la cuenta A no accede a recursos de la cuenta B. Dentro de una sola cuenta, todo depende de escribir bien las policies.</li>
+<li><strong>Aislamiento de cuotas</strong>: los límites de servicio son por cuenta y Region. Un entorno de pruebas que agota la concurrencia de Lambda no debe afectar a producción.</li>
+<li><strong>Blast radius</strong> acotado ante un incidente o un <code>terraform destroy</code> equivocado.</li>
+<li><strong>Atribución de costes</strong> natural, sin depender solo de tags.</li>
+<li><strong>Controles distintos</strong> por entorno: sandbox permisivo, producción estricta.</li>
+</ul>
+<h3 id="2-2-estructura-de-ous-recomendada">2.2 Estructura de OUs recomendada</h3>
+<p>El principio de diseño que da AWS: <strong>las OUs se organizan por función y por conjunto común de controles, no según el organigrama de la empresa</strong>. Si dos cuentas necesitan las mismas políticas, van en la misma OU. Las reorganizaciones de la empresa no deberían obligarte a mover cuentas.</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  R[&quot;&lt;b&gt;Root&lt;/b&gt; (r-ab12)&quot;]:::key
+  R --&gt; S[&quot;&lt;b&gt;Security OU&lt;/b&gt;&lt;br/&gt;log-archive, security-tooling (audit)&quot;]
+  R --&gt; I[&quot;&lt;b&gt;Infrastructure OU&lt;/b&gt;&lt;br/&gt;network (TGW, DNS),&lt;br/&gt;shared-services, identity&quot;]
+  R --&gt; W[&quot;&lt;b&gt;Workloads OU&lt;/b&gt;&quot;]
+  W --&gt; P[&quot;&lt;b&gt;Prod OU&lt;/b&gt;&lt;br/&gt;app1-prod, app2-prod&quot;]
+  W --&gt; N[&quot;&lt;b&gt;NonProd OU&lt;/b&gt;&lt;br/&gt;app1-dev, app1-staging&quot;]
+  R --&gt; D[&quot;&lt;b&gt;Deployments OU&lt;/b&gt;&lt;br/&gt;cuentas de CI/CD&quot;]
+  R --&gt; B[&quot;&lt;b&gt;Sandbox OU&lt;/b&gt;&lt;br/&gt;cuentas individuales, sin conexión&lt;br/&gt;a la red corporativa&quot;]
+  R --&gt; T[&quot;&lt;b&gt;Policy Staging OU&lt;/b&gt;&lt;br/&gt;cuentas para validar SCPs,&lt;br/&gt;RCPs y tag policies&quot;]
+  R --&gt; X[&quot;&lt;b&gt;Exceptions OU&lt;/b&gt;&lt;br/&gt;necesidades que no encajan&lt;br/&gt;en las políticas comunes&quot;]
+  R --&gt; Y[&quot;&lt;b&gt;Transitional OU&lt;/b&gt;&lt;br/&gt;cuentas recién adquiridas&lt;br/&gt;o en migración&quot;]
+  R --&gt; Z[&quot;&lt;b&gt;Suspended OU&lt;/b&gt;&lt;br/&gt;pendientes de cierre, con SCP&lt;br/&gt;que lo deniega todo&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>La management account cuelga directamente del root y no lleva workloads.</p>
+<p>Detalles que se preguntan:</p>
+<ul>
+<li><strong>Management account</strong>: solo para crear la organización, facturación, policies y registrar delegated administrators. No se ponen workloads, porque <strong>ni las SCPs ni las RCPs le afectan</strong>.</li>
+<li><strong>Log archive</strong>: buckets con los logs de CloudTrail y Config, acceso muy restringido, normalmente con S3 Object Lock y versioning.</li>
+<li><strong>Security tooling / audit</strong>: delegated administrator de GuardDuty, Security Hub, Inspector, Macie, Config y similares.</li>
+<li><strong>Policy Staging OU</strong>: AWS recomienda probar aquí, después aplicar a una sola cuenta de la OU de destino y finalmente a la OU entera.</li>
+<li><strong>Separar prod de no-prod</strong> es la división más importante dentro de Workloads.</li>
+</ul>
+<h2 id="3-aws-organizations-a-fondo">3. AWS Organizations a fondo</h2>
+<h3 id="3-1-conceptos-y-feature-sets">3.1 Conceptos y feature sets</h3>
+<p>Organizations es un servicio <strong>global alojado en us-east-1</strong>, sin coste. Tiene un único root, OUs anidadas hasta 5 niveles y cuentas que cuelgan del root o de una OU.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Feature set</th>
+<th>Qué incluye</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Consolidated billing only</td>
+<td>Factura única, descuentos por volumen, compartir RIs y Savings Plans</td>
+</tr>
+<tr>
+<td><strong>All features</strong> (default al crear)</td>
+<td>Lo anterior más todos los tipos de policy, trusted access y delegated administrators</td>
+</tr>
+</tbody></table></div>
+<p>Si la organización nació solo con consolidated billing y hay que usar SCPs, el paso previo es <strong>enable all features</strong>. Las cuentas que entraron por invitación deben aprobar el cambio; la solicitud caduca a los <strong>90 días</strong>. Después hay que habilitar cada <strong>policy type</strong> en el root (<code>EnablePolicyType</code>) antes de crear y asociar policies de ese tipo.</p>
+<p>La <strong>management account</strong> es fija: no se puede transferir ese papel a otra cuenta. Para cambiarla habría que crear otra organización y migrar las cuentas.</p>
+<h3 id="3-2-crear-invitar-mover-quitar-y-cerrar-cuentas">3.2 Crear, invitar, mover, quitar y cerrar cuentas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Operación</th>
+<th>Cómo</th>
+<th>Puntos clave</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Crear</td>
+<td><code>CreateAccount</code></td>
+<td>Solo desde la management account. <strong>Asíncrona</strong>: devuelve un request ID y se consulta con <code>DescribeCreateAccountStatus</code>. Crea <code>OrganizationAccountAccessRole</code> por defecto. La cuenta nace en el <strong>root</strong></td>
+</tr>
+<tr>
+<td>Invitar</td>
+<td><code>InviteAccountToOrganization</code></td>
+<td>Caduca a los <strong>15 días</strong>. La cuenta invitada <strong>no</strong> recibe <code>OrganizationAccountAccessRole</code>: hay que crearlo a mano</td>
+</tr>
+<tr>
+<td>Mover</td>
+<td><code>MoveAccount</code></td>
+<td>Cambia las policies heredadas de inmediato</td>
+</tr>
+<tr>
+<td>Quitar</td>
+<td><code>RemoveAccountFromOrganization</code> / <code>LeaveOrganization</code></td>
+<td>Una cuenta creada en la organización necesita al menos 4 días de antigüedad y completar los datos de cuenta independiente (método de pago, etc.)</td>
+</tr>
+<tr>
+<td>Cerrar</td>
+<td><code>CloseAccount</code></td>
+<td>Sigue contando para la cuota hasta que el cierre es permanente</td>
+</tr>
+</tbody></table></div>
+<p><strong>Migrar una cuenta a otra organización</strong>. Hoy es directo: la nueva organización envía la invitación y la cuenta la acepta, sin pasar por el estado standalone. Requisitos documentados: la cuenta creada en la organización debe tener al menos 4 días y la organización al menos 7. Las cuentas cerradas o suspendidas no se migran. Antes de mover conviene revisar:</p>
+<ol>
+<li>Si la cuenta es delegated administrator de algún servicio, hay que <strong>darla de baja</strong> antes.</li>
+<li>Policies con <code>aws:PrincipalOrgID</code> de la organización antigua dejarán de permitirle acceso.</li>
+<li>Los resource shares de RAM limitados a la organización se pierden.</li>
+<li>Los StackSets service-managed borran los stacks al salir la cuenta, salvo que <code>RetainStacksOnAccountRemoval</code> sea <code>true</code>.</li>
+<li>Las SCPs y RCPs de la nueva organización aplican desde el momento de entrar.</li>
+</ol>
+<blockquote>
+<p>Estado actual: el material antiguo describe la secuencia &quot;quitar de la organización A, convertir en standalone con método de pago, aceptar la invitación de B&quot;. La documentación vigente permite el paso directo. Si en el examen una opción describe el flujo antiguo y ninguna otra el directo, los pasos de invitar y aceptar siguen siendo los correctos.</p>
+</blockquote>
+<h3 id="3-3-consolidated-billing">3.3 Consolidated billing</h3>
+<ul>
+<li>La management account paga toda la factura y puede ver el coste de cada cuenta.</li>
+<li>El uso se <strong>agrega para los descuentos por volumen</strong>.</li>
+<li>RIs y Savings Plans se comparten entre cuentas; la compartición se puede desactivar por cuenta.</li>
+<li>Las cuentas miembro siguen siendo independientes: consolidated billing no da acceso a sus recursos.</li>
+</ul>
+<h3 id="3-4-trusted-access-y-delegated-administrator">3.4 Trusted access y delegated administrator</h3>
+<p>Son dos cosas distintas y van en orden:</p>
+<ol>
+<li><strong>Trusted access</strong> (<code>EnableAWSServiceAccess</code>): permite que un servicio de AWS opere en las cuentas de la organización en tu nombre, normalmente creando service-linked roles. Se recomienda habilitarlo <strong>desde la consola o API del propio servicio</strong>, porque así se hacen también los pasos adicionales que el servicio necesita.</li>
+<li><strong>Delegated administrator</strong> (<code>RegisterDelegatedAdministrator</code>): da a una cuenta miembro permisos administrativos <strong>para ese servicio concreto</strong> más lectura de Organizations. Evita usar la management account en el día a día.</li>
+</ol>
+<pre><code class="hljs"><span class="hljs-comment"># Desde la management account</span>
+aws organizations enable-aws-service-access \
+  <span class="hljs-attr">--service-principal</span> config-multiaccountsetup.amazonaws.com
+
+aws organizations register-delegated-administrator \
+  <span class="hljs-attr">--account-id</span> 111122223333 \
+  <span class="hljs-attr">--service-principal</span> config-multiaccountsetup.amazonaws.com
+
+aws organizations list-delegated-administrators
+aws organizations list-delegated-services-for-account <span class="hljs-attr">--account-id</span> 111122223333</code></pre>
+<p>Algunos servicios usan su propia API para designar al administrador, por ejemplo <code>guardduty enable-organization-admin-account</code>, <code>securityhub enable-organization-admin-account</code> o <code>inspector2 enable-delegated-admin-account</code>.</p>
+<p>Para delegar la <strong>gestión de las propias policies</strong> de Organizations (SCPs, backup policies, etc.) a una cuenta miembro no se usa <code>RegisterDelegatedAdministrator</code>, sino una <strong>resource-based delegation policy</strong> de la organización (<code>PutResourcePolicy</code>), con un máximo de 40.000 caracteres.</p>
+<p>Importante: una cuenta delegated administrator <strong>sigue siendo una cuenta miembro</strong>, así que las SCPs y RCPs sí le afectan.</p>
+<h3 id="3-5-tipos-de-policy">3.5 Tipos de policy</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Categoría</th>
+<th>Afecta a la management account</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SCP</td>
+<td>Authorization</td>
+<td>No</td>
+<td>Techo de permisos de los <strong>principals</strong> de las cuentas miembro</td>
+</tr>
+<tr>
+<td>RCP</td>
+<td>Authorization</td>
+<td>No</td>
+<td>Techo de permisos sobre los <strong>recursos</strong> de las cuentas miembro</td>
+</tr>
+<tr>
+<td>EC2 policy (declarative)</td>
+<td>Declarative</td>
+<td>Sí</td>
+<td>Fijar configuración de EC2, VPC y EBS</td>
+</tr>
+<tr>
+<td>Backup policy</td>
+<td>Declarative</td>
+<td>Sí</td>
+<td>Planes de AWS Backup centralizados</td>
+</tr>
+<tr>
+<td>Tag policy</td>
+<td>Declarative</td>
+<td>Sí</td>
+<td>Estandarizar claves y valores de tags</td>
+</tr>
+<tr>
+<td>Chat applications policy</td>
+<td>Declarative</td>
+<td>Sí</td>
+<td>Acceso desde Slack o Microsoft Teams</td>
+</tr>
+<tr>
+<td>AI services opt-out policy</td>
+<td>Declarative</td>
+<td>Sí</td>
+<td>Excluir el contenido del uso para mejorar servicios de IA</td>
+</tr>
+<tr>
+<td>Security Hub, Security Hub CSPM, GuardDuty, Inspector</td>
+<td>Declarative</td>
+<td>Sí</td>
+<td>Habilitar y configurar esos servicios de forma central</td>
+</tr>
+<tr>
+<td>Bedrock, S3, upgrade rollout, Network Security Director</td>
+<td>Declarative</td>
+<td>Sí</td>
+<td>Guardrails, configuración de S3, escalonado de actualizaciones automáticas y análisis de red</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p>Estado actual: la documentación agrupa ahora todas las policies que no son SCP ni RCP bajo el nombre &quot;declarative policies&quot;. Las policies que antes se llamaban &quot;declarative policies for EC2&quot; son ahora &quot;EC2 policies&quot;. El examen puede usar la nomenclatura anterior (&quot;management policies&quot;: backup, tag, AI opt-out).</p>
+</blockquote>
+<h3 id="3-6-service-control-policies">3.6 Service control policies</h3>
+<h4 id="que-son-y-que-no-son">Qué son y qué no son</h4>
+<p>Una SCP <strong>nunca concede permisos</strong>. Define el máximo que pueden usar los IAM users y roles de las cuentas miembro, <strong>incluido el root user</strong> de esas cuentas. El permiso efectivo es la intersección de SCPs, RCPs, permissions boundary, identity-based policy y, según el caso, resource-based policy y session policy. Con un <code>Deny</code> explícito en cualquiera, se deniega.</p>
+<p><strong>No afectan a</strong>:</p>
+<ul>
+<li>La management account (ni a sus users, ni a sus roles, ni a su root).</li>
+<li>Los <strong>service-linked roles</strong>.</li>
+<li>Principals de fuera de la organización que acceden a tus recursos mediante una resource-based policy. Para eso están las RCPs.</li>
+<li>Algunas tareas puntuales, como registrar Enterprise Support con el root user o los trusted signers de CloudFront.</li>
+</ul>
+<h4 id="evaluacion">Evaluación</h4>
+<p>Dos reglas que hay que saber de memoria:</p>
+<ol>
+<li><strong>Allow</strong>: la acción debe estar permitida explícitamente <strong>en todos los niveles</strong>: root, cada OU del camino y la propia cuenta. Por eso Organizations adjunta <code>FullAWSAccess</code> en cada entidad.</li>
+<li><strong>Deny</strong>: basta un <code>Deny</code> <strong>en cualquier nivel</strong> del camino.</li>
+</ol>
+<div class="dg"><pre class="mermaid">flowchart TB
+  R[&quot;&lt;b&gt;Root&lt;/b&gt;&lt;br/&gt;FullAWSAccess&quot;] --&gt; W[&quot;&lt;b&gt;Workloads OU&lt;/b&gt;&lt;br/&gt;FullAWSAccess + DenyLeaveOrg&quot;] --&gt; P[&quot;&lt;b&gt;Prod OU&lt;/b&gt;&lt;br/&gt;Allow ec2:#42; y s3:#42;&lt;br/&gt;sin FullAWSAccess&quot;]:::key --&gt; A[&quot;&lt;b&gt;Cuenta app1-prod&lt;/b&gt;&lt;br/&gt;FullAWSAccess&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Resultado en <code>app1-prod</code>: solo <code>ec2:*</code> y <code>s3:*</code>, y nunca <code>organizations:LeaveOrganization</code>. El <code>FullAWSAccess</code> de la cuenta <strong>no</strong> recupera lo que falta en Prod OU.</p>
+<p>Error típico: desconectar <code>FullAWSAccess</code> de una OU y dejar solo una SCP con <code>Deny</code>. Sin ningún <code>Allow</code>, <strong>todo queda denegado</strong> en ese nivel.</p>
+<h4 id="deny-list-frente-a-allow-list">Deny list frente a allow list</h4>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estrategia</th>
+<th>Cómo</th>
+<th>Ventaja</th>
+<th>Inconveniente</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Deny list</strong></td>
+<td>Dejar <code>FullAWSAccess</code> y añadir <code>Deny</code></td>
+<td>Poco mantenimiento; los servicios nuevos funcionan solos</td>
+<td>Los servicios nuevos quedan permitidos</td>
+</tr>
+<tr>
+<td><strong>Allow list</strong></td>
+<td>Sustituir <code>FullAWSAccess</code> por un <code>Allow</code> limitado</td>
+<td>Solo servicios aprobados</td>
+<td>Hay que actualizarla con cada servicio nuevo; fácil romper algo</td>
+</tr>
+</tbody></table></div>
+<p>Deny list con varias protecciones habituales:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyLeavingOrg&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;organizations:LeaveOrganization&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ProtectSecurityServices&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;cloudtrail:StopLogging&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;cloudtrail:DeleteTrail&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;config:StopConfigurationRecorder&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;config:DeleteConfigurationRecorder&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;config:DeleteDeliveryChannel&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;guardduty:DeleteDetector&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;guardduty:DisassociateFromAdministratorAccount&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;ArnNotLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;aws:PrincipalArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::*:role/SecurityAutomationRole&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyOutsideApprovedRegions&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;NotAction&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;iam:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;organizations:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;route53:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudfront:*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;support:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;budgets:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ce:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;health:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;wafv2:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;shield:*&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringNotEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;aws:RequestedRegion&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;eu-west-1&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;eu-central-1&quot;</span><span class="hljs-punctuation">]</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Por qué <code>NotAction</code> en el bloqueo de Regions: los servicios globales (IAM, Organizations, CloudFront, Route 53) procesan sus llamadas en us-east-1. Si se deniega todo fuera de Europa sin exceptuarlos, se rompe IAM en toda la organización. La lista de arriba es orientativa; Control Tower mantiene una mucho más larga en su control de Region deny.</p>
+<p>Exigir un tag al crear instancias (el patrón de &quot;obligatorio&quot; que una tag policy por sí sola no da):</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;RequireCostCenterOnRunInstances&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ec2:RunInstances&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:instance/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Null&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:RequestTag/CostCenter&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;true&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Allow list para una OU (sustituye a <code>FullAWSAccess</code>):</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ApprovedServicesOnly&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;ec2:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;elasticloadbalancing:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;autoscaling:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;cloudwatch:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;logs:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ssm:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:*&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h4 id="sintaxis-y-limites">Sintaxis y límites</h4>
+<p>La documentación actual admite en SCPs <code>Condition</code>, <code>NotAction</code>, <code>Resource</code> y <code>NotResource</code> tanto en <code>Allow</code> como en <code>Deny</code>. Antes, los <code>Allow</code> solo aceptaban <code>Resource: &quot;*&quot;</code> y no podían llevar <code>Condition</code>; es fácil encontrar material de examen con esa restricción. Las SCPs <strong>no admiten</strong> <code>Principal</code>: para acotar por identidad se usa <code>aws:PrincipalArn</code> en <code>Condition</code>.</p>
+<blockquote>
+<p>Estado actual de los límites: una SCP admite <strong>10.240 caracteres</strong> y se pueden adjuntar <strong>10 SCPs</strong> por root, OU o cuenta. El valor histórico, que todavía aparece en blogs y preguntas, es 5.120 bytes y 5 SCPs. Al guardar desde la consola se eliminan los espacios sobrantes; con CLI o SDK se guarda tal cual y los espacios cuentan.</p>
+</blockquote>
+<p>Si te acercas al límite: consolidar statements, usar wildcards, quitar espacios y repartir las SCPs por la jerarquía, porque las heredadas <strong>no cuentan</strong> para el límite de la entidad hija.</p>
+<h4 id="desplegar-scps-sin-romper-nada">Desplegar SCPs sin romper nada</h4>
+<ol>
+<li>Revisar <strong>service last accessed data</strong> a nivel de organización en IAM y los logs de CloudTrail.</li>
+<li>Probar en Policy Staging OU.</li>
+<li>Aplicar a una cuenta, luego a la OU, y dejar el root para lo que ya está validado.</li>
+<li>Gestionarlas como código (<code>AWS::Organizations::Policy</code>, Terraform o Customizations for Control Tower) con revisión por pull request.</li>
+</ol>
+<p>Al <strong>deshabilitar</strong> el policy type SCP en el root, todas las SCPs se desconectan. Si se vuelve a habilitar, solo se recupera <code>FullAWSAccess</code>: las asociaciones previas se pierden.</p>
+<h3 id="3-7-resource-control-policies">3.7 Resource control policies</h3>
+<p>Las RCPs son el complemento: limitan lo que <strong>cualquier principal</strong>, incluso de fuera de la organización, puede hacer sobre los <strong>recursos</strong> de las cuentas miembro. Resuelven el data perimeter sin tener que editar cada bucket policy.</p>
+<ul>
+<li>Requieren all features. Al habilitarlas se adjunta <code>RCPFullAWSAccess</code> a todo, <strong>no se puede desconectar</strong> y cuenta dentro del máximo de 5.</li>
+<li>Tus RCPs contienen solo <code>Deny</code> y llevan <code>Principal: &quot;*&quot;</code>.</li>
+<li>Aplican a una <strong>lista de servicios</strong> que ha ido creciendo. El lanzamiento cubría S3, STS, KMS, SQS y Secrets Manager; hoy incluye además DynamoDB, ECR, CloudWatch Logs, SNS, EventBridge y muchos otros. Conviene comprobar la lista vigente.</li>
+<li>Límite: 5.120 caracteres y 5 por entidad.</li>
+<li>No afectan a recursos de la management account, a service-linked roles ni a las AWS managed keys de KMS.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EnforceOrgIdentities&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sqs:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;secretsmanager:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringNotEqualsIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;BoolIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalIsAWSService&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EnforceTLS&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;BoolIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SecureTransport&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La excepción <code>aws:PrincipalIsAWSService</code> evita bloquear a los servicios de AWS (por ejemplo, CloudTrail escribiendo en el bucket), que no pertenecen a tu organización.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>SCP</th>
+<th>RCP</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Que los roles de mis cuentas no desactiven CloudTrail</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Que nadie de fuera lea mis buckets aunque la bucket policy lo permita</td>
+<td>No</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Limitar Regions en las que operan mis equipos</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Que mis roles no escriban en buckets de fuera de la organización</td>
+<td><strong>Sí</strong> (<code>aws:ResourceOrgID</code>)</td>
+<td>No, porque el recurso es de otra cuenta</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-8-ec2-policies-declarative">3.8 EC2 policies (declarative)</h3>
+<p>Fijan el <strong>estado de configuración</strong> del servicio y lo mantienen aunque aparezcan APIs nuevas. La diferencia con una SCP es importante: una SCP bloquea una lista de acciones que hay que mantener; la policy declarativa impone un resultado. El administrador de la cuenta no puede modificar el atributo y puede recibir un <strong>mensaje de error personalizado</strong>.</p>
+<p>Atributos soportados: VPC Block Public Access, serial console access, image block public access, Allowed AMIs, defaults de instance metadata (IMDS), snapshot block public access, VPC encryption controls y networking flexible cost allocation.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;ec2_attributes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;exception_message&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Bloqueado por el equipo de plataforma. Consulta el catálogo interno.&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;image_block_public_access&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;block_new_sharing&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;serial_console_access&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;disabled&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Ojo con <code>block_new_sharing</code>: impide compartir públicamente AMIs <strong>nuevas</strong>; las que ya eran públicas siguen siéndolo.</p>
+<p>Los operadores de herencia (<code>@@assign</code>, <code>@@append</code>, <code>@@remove</code> y <code>@@operators_allowed_for_child_policies</code>) son comunes a todas las policies declarativas. El resultado combinado es la <strong>effective policy</strong>, que se consulta con <code>DescribeEffectivePolicy</code>.</p>
+<h3 id="3-9-tag-policies">3.9 Tag policies</h3>
+<p>Definen la capitalización de la clave, los valores permitidos y, con <code>enforced_for</code>, en qué tipos de recurso se <strong>impide</strong> aplicar un tag no conforme.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;tags&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Environment&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;tag_key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Environment&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;tag_value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;prod&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;staging&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;dev&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;enforced_for&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ec2:instance&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;s3:bucket&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La trampa más repetida: <strong>una tag policy no obliga a que el tag exista</strong>. Rechaza <code>Environment=production</code>, pero permite crear el recurso sin el tag <code>Environment</code>. Además, los recursos sin ningún tag no aparecen como no conformes en el informe. Existe un modo de reporte de claves requeridas (<code>report_required_tag_for</code>), que informa de la ausencia. Para <strong>impedir</strong> la creación sin tag se usa una SCP con <code>aws:RequestTag</code> y <code>Null</code>; para detectar en lo ya creado, la Config rule <code>required-tags</code>.</p>
+<h3 id="3-10-backup-policies">3.10 Backup policies</h3>
+<p>Despliegan backup plans en las cuentas de las OUs asociadas. Los planes resultantes aparecen en cada cuenta y no se pueden modificar desde ella.</p>
+<p>Requisitos que rompen la mitad de las implantaciones: en cada cuenta y Region deben <strong>existir previamente la backup vault y el IAM role</strong> que la policy referencia. Organizations no los crea. Lo habitual es desplegarlos con StackSets con auto-deployment. Si falta el rol, los jobs empiezan y fallan.</p>
+<p>Para copias a otra cuenta hay que habilitar además <strong>cross-account backup</strong> en AWS Backup desde la management account y dar permiso en la access policy de la vault de destino.</p>
+<h3 id="3-11-ai-services-opt-out-policies">3.11 AI services opt-out policies</h3>
+<p>Declaran que el contenido de la organización no se use ni se almacene para mejorar servicios de IA de AWS. Es la respuesta cuando el enunciado pide hacerlo &quot;en todas las cuentas, incluidas las futuras&quot;:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;services&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;opt_out_policy&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;optOut&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="3-12-acceso-root-centralizado">3.12 Acceso root centralizado</h3>
+<p>IAM permite gestionar de forma central el root user de las cuentas miembro: eliminar sus credenciales de larga duración, impedir su recuperación y ejecutar tareas privilegiadas con <strong>sesiones root temporales</strong> (<code>sts:AssumeRoot</code>), de 15 minutos como máximo y acotadas a una tarea, como desbloquear una bucket policy o una queue policy mal configurada. Se lanza desde la management account o desde un delegated administrator de IAM y exige un endpoint <strong>regional</strong> de STS. Con la función activada, las cuentas nuevas creadas desde Organizations nacen sin contraseña de root.</p>
+<h3 id="3-13-cuotas-de-organizations">3.13 Cuotas de Organizations</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Recurso</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cuentas por organización</td>
+<td>10 por defecto, ampliable (hasta 50.000 según el caso)</td>
+</tr>
+<tr>
+<td>OUs</td>
+<td>2.000; anidamiento de 5 niveles</td>
+</tr>
+<tr>
+<td><code>CreateAccount</code> simultáneos</td>
+<td><strong>5</strong></td>
+</tr>
+<tr>
+<td>Cierres simultáneos</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Cierres en 30 días</td>
+<td>250 o el 20% de las cuentas, lo que sea mayor, con tope de 1.000</td>
+</tr>
+<tr>
+<td>SCP: tamaño / por entidad</td>
+<td>10.240 caracteres / 10</td>
+</tr>
+<tr>
+<td>RCP: tamaño / por entidad</td>
+<td>5.120 caracteres / 5</td>
+</tr>
+<tr>
+<td>Invitación</td>
+<td>caduca a los 15 días</td>
+</tr>
+<tr>
+<td>Solicitud de all features</td>
+<td>caduca a los 90 días</td>
+</tr>
+</tbody></table></div>
+<h2 id="4-aws-control-tower-a-fondo">4. AWS Control Tower a fondo</h2>
+<h3 id="4-1-que-es-y-que-despliega">4.1 Qué es y qué despliega</h3>
+<p>Control Tower orquesta Organizations, Service Catalog, IAM Identity Center, Config, CloudTrail y CloudFormation StackSets para mantener una <strong>landing zone</strong>: un entorno multi-cuenta con una base de gobierno. No sustituye a Organizations, trabaja encima.</p>
+<p>La configuración clásica, que es la que asume la mayoría de preguntas:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  M[&quot;&lt;b&gt;Management account&lt;/b&gt;&lt;br/&gt;Control Tower, Account Factory,&lt;br/&gt;IAM Identity Center&quot;]:::key
+  M --&gt; S[&quot;&lt;b&gt;Security OU&lt;/b&gt;&quot;]
+  S --&gt; L[&quot;&lt;b&gt;Log archive account&lt;/b&gt;&lt;br/&gt;buckets de CloudTrail y Config&quot;]
+  S --&gt; A[&quot;&lt;b&gt;Audit account&lt;/b&gt;&lt;br/&gt;acceso de auditoría, notificaciones&lt;br/&gt;de seguridad, aggregator&quot;]
+  M --&gt; W[&quot;&lt;b&gt;Sandbox / Workloads OUs&lt;/b&gt;&lt;br/&gt;cuentas creadas con&lt;br/&gt;Account Factory&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Términos:</p>
+<ul>
+<li><strong>Home Region</strong>: donde se crea la landing zone. No se cambia después.</li>
+<li><strong>Governed Regions</strong>: Regions donde Control Tower despliega su baseline. Los controles detectivos solo funcionan en ellas.</li>
+<li><strong>Baseline</strong>: conjunto de recursos y configuración que se aplica a una OU. <code>AWSControlTowerBaseline</code> es la completa.</li>
+<li><strong>Registered OU / enrolled account</strong>: OU y cuenta bajo gobierno.</li>
+<li><strong><code>AWSControlTowerExecution</code></strong>: rol en las cuentas miembro que Control Tower asume para gestionarlas.</li>
+</ul>
+<h3 id="4-2-landing-zone-4-0-que-ha-cambiado">4.2 Landing zone 4.0: qué ha cambiado</h3>
+<blockquote>
+<p>Estado actual (landing zone 4.0, publicada el 17 de noviembre de 2025). El examen puede seguir describiendo la versión 3.x, con Security OU, Log archive y Audit obligatorias.</p>
+</blockquote>
+<ul>
+<li><strong>Integraciones opcionales</strong>: AWS Config, CloudTrail, security roles y AWS Backup se activan o desactivan por separado. Para desactivar Config hay que desactivar antes security roles, IAM Identity Center y Backup, que dependen de él.</li>
+<li><strong>Controls-only</strong>: se pueden aplicar controles sin desplegar <code>AWSControlTowerBaseline</code>, con una landing zone mínima. El manifest de la API pasa a ser opcional.</li>
+<li><strong>Ya no crea ni exige la Security OU</strong>. El único requisito es que las cuentas de las integraciones estén en la misma OU, situada directamente bajo el root.</li>
+<li><strong>Recursos dedicados</strong>: buckets S3 separados para Config y CloudTrail y SNS topics por servicio.</li>
+<li><strong>Config</strong>: nuevo <code>ConfigBaseline</code> para controles detectivos y un <strong>service-linked Config aggregator</strong> en lugar de los aggregators anteriores. Activar la integración a nivel de landing zone no despliega el recorder en las cuentas miembro: hay que activar el baseline en cada OU.</li>
+<li><strong>Drift</strong>: las notificaciones dejan de ir a SNS y pasan a <strong>EventBridge en la management account</strong>.</li>
+<li><strong>Desactivar centralized logging</strong> borra ahora los recursos asociados de la cuenta de logs; en 3.3 y anteriores se conservaban.</li>
+<li>Al actualizar desde 3.3 o anterior <strong>no</strong> se deben desactivar integraciones en el mismo paso.</li>
+</ul>
+<h3 id="4-3-controles">4.3 Controles</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Comportamiento</th>
+<th>Implementación</th>
+<th>Cuándo actúa</th>
+<th>Estados</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Preventive</strong></td>
+<td>SCPs, RCPs y declarative policies</td>
+<td>Bloquea la acción en la API</td>
+<td>enforced / not enabled</td>
+</tr>
+<tr>
+<td><strong>Detective</strong></td>
+<td>AWS Config rules (y controles de Security Hub CSPM)</td>
+<td>Detecta después de crear el recurso</td>
+<td>clear / in violation / not enabled</td>
+</tr>
+<tr>
+<td><strong>Proactive</strong></td>
+<td><strong>CloudFormation hooks</strong></td>
+<td>Antes de aprovisionar, durante la operación de CloudFormation</td>
+<td>PASS / FAIL / SKIP</td>
+</tr>
+</tbody></table></div>
+<p>Por guidance se clasifican en <strong>mandatory</strong>, <strong>strongly recommended</strong> y <strong>elective</strong>. La guidance es independiente del comportamiento.</p>
+<p>Qué implica cada uno en un escenario:</p>
+<ul>
+<li>Un control <strong>proactive</strong> no ve un recurso creado desde la consola, con la CLI o con el provider clásico de Terraform, porque no pasa por CloudFormation. Si el enunciado dice &quot;los equipos usan distintas herramientas&quot;, la opción fuerte es preventive.</li>
+<li>Un control <strong>detective</strong> no impide nada: informa. Si piden &quot;evitar&quot;, no vale solo.</li>
+<li>Un control <strong>preventive</strong> no corrige lo que ya existe.</li>
+<li>Los controles se activan <strong>por OU</strong>, no por cuenta suelta, y afectan a las cuentas de la OU.</li>
+</ul>
+<p>La combinación completa es la defensa por capas: preventive para lo innegociable, proactive para dar feedback temprano en IaC y detective para lo existente.</p>
+<pre><code class="hljs">aws controltower enable-control \
+  <span class="hljs-attr">--control-identifier</span> arn:aws:controltower:eu-west-1::control/EXAMPLECONTROL \
+  <span class="hljs-attr">--target-identifier</span> arn:aws:organizations::111122223333:ou/o-exampleorgid/ou-ab12-example</code></pre>
+<h3 id="4-4-region-deny">4.4 Region deny</h3>
+<p>Hay dos controles:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Ámbito</th>
+<th>Configuración</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AWS-GR_REGION_DENY</code></td>
+<td>Toda la landing zone</td>
+<td>En landing zone settings. No admite excepciones por OU</td>
+</tr>
+<tr>
+<td><code>CT.MULTISERVICE.PV.1</code></td>
+<td>OUs concretas</td>
+<td>Parámetros <code>AllowedRegions</code>, <code>ExemptedPrincipalARNs</code>, <code>ExemptedActions</code></td>
+</tr>
+</tbody></table></div>
+<p>Como son SCPs con <code>Deny</code>, <strong>el más restrictivo gana</strong>: si el control de landing zone bloquea una Region, el control de OU no la puede volver a abrir. Antes de activarlo hay que comprobar que no hay recursos en las Regions que se van a denegar, porque se pierde el acceso a ellos. No se puede denegar la home Region y los servicios globales están exentos.</p>
+<h3 id="4-5-account-factory">4.5 Account Factory</h3>
+<p>Account Factory es el mecanismo de creación de cuentas. En su forma original es un <strong>producto de Service Catalog</strong> en la management account. Parámetros: email de la cuenta, nombre, OU de destino y el usuario inicial de IAM Identity Center. Permite además definir la configuración de red por defecto de las cuentas nuevas, incluida la opción de no crear VPC.</p>
+<p>Automatizarlo por API:</p>
+<pre><code class="hljs">aws servicecatalog provision-product \
+  <span class="hljs-attr">--product-name</span> <span class="hljs-string">&quot;AWS Control Tower Account Factory&quot;</span> \
+  <span class="hljs-attr">--provisioning-artifact-name</span> <span class="hljs-string">&quot;AWS Control Tower Account Factory&quot;</span> \
+  <span class="hljs-attr">--provisioned-product-name</span> <span class="hljs-string">&quot;payments-dev&quot;</span> \
+  <span class="hljs-attr">--provisioning-parameters</span> \
+    Key=AccountEmail,Value=aws+payments-dev@example.com \
+    Key=AccountName,Value=payments-dev \
+    <span class="hljs-string">&#x27;Key=ManagedOrganizationalUnit,Value=NonProd (ou-ab12-example)&#x27;</span> \
+    Key=SSOUserEmail,Value=platform@example.com \
+    Key=SSOUserFirstName,Value=Platform \
+    Key=SSOUserLastName,Value=Team</code></pre>
+<p>Observa el formato <code>OU_NAME (OU_ID)</code>. El principal que llama necesita acceso al <strong>portfolio</strong> de Account Factory en Service Catalog; si no lo tiene, el error es &quot;No launch paths found&quot;. No se puede usar el root user.</p>
+<p>Cuotas: 5 operaciones de cuenta concurrentes (ampliable a 10), una operación de OU a la vez, 1.000 cuentas por OU y 10.000 cuentas en total.</p>
+<h3 id="4-6-personalizacion-afc-cfct-y-aft">4.6 Personalización: AFC, CfCT y AFT</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Account Factory Customization (AFC)</th>
+<th>Customizations for Control Tower (CfCT)</th>
+<th>Account Factory for Terraform (AFT)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Qué es</td>
+<td>Función integrada en la consola</td>
+<td>Solución de AWS que se despliega con CloudFormation</td>
+<td>Módulo de Terraform mantenido por AWS</td>
+</tr>
+<tr>
+<td>Lenguaje</td>
+<td>Un blueprint como producto de Service Catalog (CloudFormation o Terraform)</td>
+<td>CloudFormation, SCPs y RCPs</td>
+<td>Terraform</td>
+</tr>
+<tr>
+<td>Disparo</td>
+<td>Al crear, actualizar o enrolar la cuenta</td>
+<td>Pipeline con cambios en <code>manifest.yaml</code> y <strong>lifecycle events</strong></td>
+<td><code>git push</code> en el repositorio de account requests</td>
+</tr>
+<tr>
+<td>Dónde vive</td>
+<td>Blueprints en una <strong>hub account</strong></td>
+<td>Management account</td>
+<td><strong>AFT management account</strong> separada</td>
+</tr>
+<tr>
+<td>Cuándo elegirla</td>
+<td>Una plantilla por tipo de cuenta, sin operar un pipeline</td>
+<td>Aplicar plantillas y policies a muchas OUs con CloudFormation</td>
+<td>El equipo trabaja en Terraform y GitOps</td>
+</tr>
+</tbody></table></div>
+<p>Datos de <strong>AFC</strong>: un único blueprint por cuenta; el producto debe estar en la hub account y en la home Region; hace falta el rol <code>AWSControlTowerBlueprintAccess</code>; el blueprint se despliega en la home Region o en todas las gobernadas, sin término medio.</p>
+<p>Datos de <strong>CfCT</strong>: el paquete contiene <code>manifest.yaml</code>, plantillas y policies. Cada cambio pasa por CodePipeline. Se integra con los lifecycle events, así que una cuenta nueva creada con Account Factory recibe las personalizaciones <strong>sin intervención</strong>. Las OUs de destino necesitan <code>AWSControlTowerBaseline</code>.</p>
+<pre><code class="hljs"><span class="hljs-comment"># manifest.yaml de CfCT</span>
+<span class="hljs-attr">region:</span> <span class="hljs-string">eu-west-1</span>
+<span class="hljs-attr">version:</span> <span class="hljs-number">2021-03-15</span>
+<span class="hljs-attr">resources:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">security-baseline-roles</span>
+    <span class="hljs-attr">resource_file:</span> <span class="hljs-string">templates/baseline-roles.yaml</span>
+    <span class="hljs-attr">deploy_method:</span> <span class="hljs-string">stack_set</span>
+    <span class="hljs-attr">deployment_targets:</span>
+      <span class="hljs-attr">organizational_units:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">Workloads</span>
+    <span class="hljs-attr">regions:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">eu-west-1</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">deny-leave-org</span>
+    <span class="hljs-attr">description:</span> <span class="hljs-string">Impide</span> <span class="hljs-string">que</span> <span class="hljs-string">las</span> <span class="hljs-string">cuentas</span> <span class="hljs-string">abandonen</span> <span class="hljs-string">la</span> <span class="hljs-string">organizacion</span>
+    <span class="hljs-attr">resource_file:</span> <span class="hljs-string">policies/deny-leave-org.json</span>
+    <span class="hljs-attr">deploy_method:</span> <span class="hljs-string">scp</span>
+    <span class="hljs-attr">deployment_targets:</span>
+      <span class="hljs-attr">organizational_units:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">Workloads</span></code></pre>
+<p>Datos de <strong>AFT</strong>: trabaja con cuatro repositorios:</p>
+<ol>
+<li><code>aft-account-request</code>: una entrada de Terraform por cuenta.</li>
+<li><code>aft-global-customizations</code>: se aplica a todas las cuentas.</li>
+<li><code>aft-account-customizations</code>: personalizaciones por tipo de cuenta.</li>
+<li><code>aft-account-provisioning-customizations</code>: pasos durante el aprovisionamiento, con una state machine de Step Functions.</li>
+</ol>
+<p>Las personalizaciones globales se ejecutan antes que las de cuenta. <strong>Un cambio en esos repositorios no se aplica solo a las cuentas ya existentes</strong>: hay que invocar la state machine <code>aft-invoke-customizations</code>. La configuración probada es de 5 aprovisionamientos y 5 personalizaciones concurrentes.</p>
+<blockquote>
+<p>Estado actual: desde noviembre de 2026 (AFT 1.24.0), AFT puede crear cuentas sin Service Catalog con <code>account_vending_method = &quot;organizations&quot;</code>: usa <code>CreateAccount</code> y las enrola con auto-enrollment.</p>
+</blockquote>
+<pre><code class="hljs">module &quot;payments_dev&quot; {
+  source = &quot;./modules/aft-account-request&quot;
+
+  control_tower_parameters = {
+    AccountEmail              = &quot;aws+payments-dev@example.com&quot;
+    AccountName               = &quot;payments-dev&quot;
+    ManagedOrganizationalUnit = &quot;NonProd (ou-ab12-example)&quot;
+    SSOUserEmail              = &quot;platform@example.com&quot;
+    SSOUserFirstName          = &quot;Platform&quot;
+    SSOUserLastName           = &quot;Team&quot;
+  }
+
+  account_tags = {
+    CostCenter  = &quot;payments&quot;
+    Environment = &quot;dev&quot;
+  }
+
+  account_customizations_name = &quot;standard-workload&quot;
+}</code></pre>
+<h3 id="4-7-enrolar-cuentas-y-ous-existentes">4.7 Enrolar cuentas y OUs existentes</h3>
+<p>Tres caminos:</p>
+<ol>
+<li><strong>Register OU</strong>: gobierna una OU completa y enrola todas sus cuentas. Crea el rol de ejecución por ti. Es la opción de menor esfuerzo para muchas cuentas.</li>
+<li><strong>Enroll account</strong> individual, desde la consola: requiere crear antes <code>AWSControlTowerExecution</code> con <code>AdministratorAccess</code> y confianza en la management account.</li>
+<li><strong>Auto-enrollment</strong> (landing zone 3.1 o posterior): se activa en settings (<code>RemediationTypes</code> = <code>Inheritance Drift</code> en la API). Al mover una cuenta a una OU registrada, Control Tower la enrola y le aplica los controles. No exige crear el rol a mano.</li>
+</ol>
+<p>Trust policy del rol para el camino 2 (111122223333 es la management account):</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRole&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Motivos de fallo frecuentes:</p>
+<ul>
+<li>La cuenta ya tiene <strong>configuration recorder o delivery channel</strong> de Config. O se eliminan, o se pide a AWS que añada la cuenta a la allow list y se adaptan los recursos. Una cuenta así no se puede incorporar con auto-enrollment, solo registrando la OU.</li>
+<li>STS desactivado en alguna Region gobernada.</li>
+<li>Una SCP que bloquea la creación de roles.</li>
+<li>La landing zone está en drift.</li>
+<li>El principal no tiene acceso al portfolio de Account Factory.</li>
+</ul>
+<h3 id="4-8-drift">4.8 Drift</h3>
+<p>El drift aparece cuando alguien cambia fuera de Control Tower algo que este gestiona.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Moved member account</td>
+<td><code>MoveAccount</code> directo en Organizations</td>
+<td>Actualizar la cuenta o re-registrar la OU; o tener auto-enrollment activado</td>
+</tr>
+<tr>
+<td>Removed member account</td>
+<td>La cuenta salió de la organización</td>
+<td>Volver a invitarla y enrolarla, o darla por retirada</td>
+</tr>
+<tr>
+<td>Unplanned update to managed SCP</td>
+<td>Edición manual de una SCP <code>aws-guardrails-*</code></td>
+<td>Re-register OU o reset de la landing zone</td>
+</tr>
+<tr>
+<td>SCP detached from managed OU</td>
+<td>Desasociada a mano</td>
+<td>Re-register OU</td>
+</tr>
+<tr>
+<td>Deleted foundational OU, trusted access disabled, rol obligatorio borrado</td>
+<td>Cambios en la base</td>
+<td>Reparar la landing zone cuanto antes</td>
+</tr>
+<tr>
+<td>Inheritance drift</td>
+<td>La cuenta no tiene los mismos baselines o controles que su OU</td>
+<td><code>ResetEnabledBaseline</code>, <code>ResetEnabledControl</code> o re-registro</td>
+</tr>
+</tbody></table></div>
+<p>Regla práctica: <strong>no edites las SCPs que gestiona Control Tower</strong>. Crea las tuyas aparte.</p>
+<p>No confundas este drift con el de CloudFormation: el de Control Tower trata de OUs, policies, cuentas y baselines.</p>
+<h3 id="4-9-lifecycle-events">4.9 Lifecycle events</h3>
+<p>Control Tower emite eventos cuando <strong>termina</strong> una acción, a través de CloudTrail y EventBridge, en la management account y en la home Region. Los principales son <code>CreateManagedAccount</code>, <code>UpdateManagedAccount</code>, <code>EnableGuardrail</code>, <code>DisableGuardrail</code>, <code>SetupLandingZone</code>, <code>UpdateLandingZone</code>, <code>RegisterOrganizationalUnit</code> y <code>DeregisterOrganizationalUnit</code>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.controltower&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS Service Event via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;eventName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CreateManagedAccount&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;serviceEventDetails&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;createManagedAccountStatus&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;SUCCEEDED&quot;</span><span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Es la respuesta cuando piden &quot;ejecutar una configuración adicional en cada cuenta creada con Account Factory&quot;. El evento incluye <code>account.accountId</code> y <code>organizationalUnit.organizationalUnitName</code>. Si se escuchara el evento de <code>CreateAccount</code> de Organizations, la automatización podría arrancar antes de que Control Tower termine su baseline.</p>
+<h2 id="5-vending-automatizado-sin-control-tower">5. Vending automatizado sin Control Tower</h2>
+<p>Cuando la empresa no usa Control Tower, el patrón nativo combina Organizations, Step Functions y StackSets.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  P[&quot;Petición&lt;br/&gt;ServiceNow, API Gateway, Service Catalog&quot;] --&gt; C
+  subgraph SF[&quot;Step Functions en la management account&quot;]
+    C[&quot;organizations:CreateAccount&lt;br/&gt;devuelve el request id&quot;] --&gt; W[&quot;Wait 30 s +&lt;br/&gt;DescribeCreateAccountStatus&quot;]
+    W --&gt;|&quot;en curso&quot;| W
+    W --&gt;|&quot;SUCCEEDED&quot;| V[&quot;organizations:MoveAccount&lt;br/&gt;del root a la OU de destino&quot;] --&gt; T[&quot;organizations:TagResource&quot;]
+    W --&gt;|&quot;FAILED&quot;| X[&quot;Error&quot;]:::bad
+  end
+  V --&gt; E[&quot;Entrar en la OU dispara&quot;]:::key
+  E --&gt; E1[&quot;SCPs, RCPs y policies&lt;br/&gt;declarativas heredadas&quot;]
+  E --&gt; E2[&quot;StackSets service-managed con&lt;br/&gt;auto-deployment: roles, Config,&lt;br/&gt;red, IAM Access Analyzer&quot;]
+  E --&gt; E3[&quot;auto-enable de GuardDuty,&lt;br/&gt;Security Hub, Inspector, Macie...&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>Definición simplificada:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;StartAt&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CreateAccount&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;States&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;CreateAccount&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::aws-sdk:organizations:createAccount&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Email.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.email&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;AccountName.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.name&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;RoleName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;OrganizationAccountAccessRole&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;ResultPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.create&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Wait&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Wait&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Wait&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Seconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;GetStatus&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;GetStatus&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::aws-sdk:organizations:describeCreateAccountStatus&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;CreateAccountRequestId.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.create.CreateAccountStatus.Id&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;ResultPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.status&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Ready?&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Ready?&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Choice&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Choices&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;Variable&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.status.CreateAccountStatus.State&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SUCCEEDED&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;MoveToOu&quot;</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;Variable&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.status.CreateAccountStatus.State&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;FAILED&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Failed&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Default&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Wait&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;MoveToOu&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::aws-sdk:organizations:moveAccount&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;AccountId.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.status.CreateAccountStatus.AccountId&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;SourceParentId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;r-ab12&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;DestinationParentId.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.targetOu&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;End&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Failed&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Fail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AccountCreationFailed&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Alternativa dirigida por eventos: una regla de EventBridge <strong>en us-east-1</strong>, en la management account, que reaccione a <code>CreateAccountResult</code>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.organizations&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS Service Event via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;eventName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CreateAccountResult&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;serviceEventDetails&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;createAccountStatus&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;SUCCEEDED&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La Region es la trampa: Organizations está alojado en us-east-1, y una regla en eu-west-1 no recibirá nada.</p>
+<h3 id="stacksets-service-managed-para-el-baseline">StackSets service-managed para el baseline</h3>
+<ul>
+<li>Requieren trusted access con Organizations. No hay que crear los roles de administración y ejecución: lo hace el servicio.</li>
+<li><strong>Automatic deployment</strong> despliega en las cuentas que entran en la OU y, según <code>RetainStacksOnAccountRemoval</code>, conserva o elimina el stack cuando salen.</li>
+<li><strong>No despliegan en la management account</strong>, aunque esté dentro del ámbito. Si el baseline también hace falta ahí, se crea un stack aparte.</li>
+<li>Admiten hasta 5 delegated administrators, que tienen permiso para desplegar en <strong>cualquier</strong> cuenta de la organización, sin poder acotarlo por OU.</li>
+<li>Según su documentación, no admiten nested stacks ni plantillas con macros o transforms.</li>
+</ul>
+<pre><code class="hljs">aws cloudformation create-stack-set \
+  <span class="hljs-attr">--stack-set-name</span> org-security-baseline \
+  <span class="hljs-attr">--template-body</span> file://baseline.yaml \
+  <span class="hljs-attr">--permission-model</span> SERVICE_MANAGED \
+  <span class="hljs-attr">--auto-deployment</span> Enabled=<span class="hljs-literal">true</span>,RetainStacksOnAccountRemoval=<span class="hljs-literal">false</span> \
+  <span class="hljs-attr">--capabilities</span> CAPABILITY_NAMED_IAM \
+  <span class="hljs-attr">--call-as</span> DELEGATED_ADMIN
+
+aws cloudformation create-stack-instances \
+  <span class="hljs-attr">--stack-set-name</span> org-security-baseline \
+  <span class="hljs-attr">--deployment-targets</span> OrganizationalUnitIds=ou-ab12-example \
+  <span class="hljs-attr">--regions</span> eu-west-1 eu-central-1 \
+  <span class="hljs-attr">--operation-preferences</span> MaxConcurrentPercentage=25,FailureTolerancePercentage=10 \
+  <span class="hljs-attr">--call-as</span> DELEGATED_ADMIN</code></pre>
+<h2 id="6-acceso-cross-account">6. Acceso cross-account</h2>
+<h3 id="6-1-asumir-roles">6.1 Asumir roles</h3>
+<p>Hacen falta <strong>dos permisos</strong>: la trust policy del rol de destino debe confiar en el origen, y el principal de origen debe tener <code>sts:AssumeRole</code> sobre ese rol.</p>
+<p>Trust policy en la cuenta de destino para un rol de despliegue, limitada a la organización:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/cicd-deployer&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRole&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li><code>Principal: &quot;arn:aws:iam::111122223333:root&quot;</code> significa &quot;cualquier principal de esa cuenta al que su administrador dé permiso&quot;, no el root user.</li>
+<li><strong>Role chaining</strong> (asumir un rol con credenciales de otro rol) limita la sesión a <strong>1 hora</strong>, aunque el rol permita hasta 12.</li>
+<li>Si el rol de origen se borra y se vuelve a crear, la trust policy deja de funcionar, porque guarda el ID único interno y no el ARN.</li>
+</ul>
+<h3 id="6-2-organizationaccountaccessrole">6.2 OrganizationAccountAccessRole</h3>
+<ul>
+<li>Se crea automáticamente en las cuentas <strong>creadas</strong> con Organizations, con <code>AdministratorAccess</code> y confianza en la management account. El nombre se puede cambiar al crear la cuenta.</li>
+<li>En las cuentas <strong>invitadas</strong> no existe.</li>
+<li>Al ser administrador completo, conviene reservarlo para bootstrap y emergencias. Para el trabajo diario se usan permission sets de IAM Identity Center o roles acotados.</li>
+</ul>
+<h3 id="6-3-claves-de-condicion-de-organizacion">6.3 Claves de condición de organización</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Clave</th>
+<th>Qué compara</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>aws:PrincipalOrgID</code></td>
+<td>Organización del principal que llama</td>
+<td>Resource-based policies abiertas a toda la organización</td>
+</tr>
+<tr>
+<td><code>aws:PrincipalOrgPaths</code></td>
+<td>Ruta de OUs del principal</td>
+<td>Restringir a una OU concreta</td>
+</tr>
+<tr>
+<td><code>aws:ResourceOrgID</code></td>
+<td>Organización dueña del recurso</td>
+<td>SCP para que tus roles solo toquen recursos propios</td>
+</tr>
+<tr>
+<td><code>aws:SourceOrgID</code></td>
+<td>Organización del recurso que origina la llamada de un servicio</td>
+<td>Evitar confused deputy entre servicios</td>
+</tr>
+<tr>
+<td><code>aws:PrincipalIsAWSService</code></td>
+<td>Si el principal es un servicio de AWS</td>
+<td>Excepción para no bloquear a los servicios</td>
+</tr>
+</tbody></table></div>
+<p>La ventaja de <code>aws:PrincipalOrgID</code> frente a listar account IDs es que <strong>incluye automáticamente las cuentas nuevas</strong> y excluye las que se van:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;OrgReadArtifacts&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:GetObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::example-artifacts/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Si los objetos están cifrados con una customer managed key, la <strong>key policy</strong> necesita la misma apertura. Con la AWS managed key <code>aws/s3</code> no hay acceso cross-account posible, porque su key policy no se puede editar.</p>
+<h3 id="6-4-external-id">6.4 External ID</h3>
+<p>Resuelve el problema del <strong>confused deputy</strong> con terceros. Un proveedor SaaS asume roles en las cuentas de muchos clientes con la misma cuenta de origen. Sin external ID, un cliente malicioso podría dar al proveedor el ARN del rol de otro cliente. El proveedor asigna un ID único a cada cliente y lo envía en cada <code>AssumeRole</code>; el cliente lo exige en su trust policy:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/vendor-collector&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRole&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;sts:ExternalId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;customer-7f3a&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>No es un secreto ni sustituye a la autenticación. Entre cuentas de tu propia organización no aporta: ahí se usa <code>aws:PrincipalOrgID</code>.</p>
+<h2 id="7-aws-resource-access-manager">7. AWS Resource Access Manager</h2>
+<p>RAM comparte recursos sin duplicarlos: subnets, transit gateways, Route 53 Resolver rules, prefix lists, license configurations, parámetros advanced de Parameter Store, private CAs y muchos más.</p>
+<ul>
+<li>Para compartir con la organización o una OU <strong>sin invitaciones</strong>, la management account ejecuta una vez <code>aws ram enable-sharing-with-aws-organization</code>.</li>
+<li>Sin eso, o con cuentas externas, el destinatario debe <strong>aceptar una invitación</strong>.</li>
+<li>Por defecto, si la cuenta consumidora sale de la organización pierde el acceso.</li>
+<li>En una <strong>shared VPC</strong>, el propietario gestiona subnets, route tables, NACLs y gateways; los participantes crean sus recursos en las subnets y gestionan sus propios security groups. Solo se comparten subnets dentro de la misma organización.</li>
+</ul>
+<p>Compartir una red con RAM reduce el número de VPCs, NAT gateways y attachments. Transit Gateway conecta VPCs que siguen separadas. El primer enfoque centraliza la red; el segundo mantiene la autonomía de cada cuenta.</p>
+<h2 id="8-servicios-de-seguridad-a-escala">8. Servicios de seguridad a escala</h2>
+<h3 id="8-1-patron-comun">8.1 Patrón común</h3>
+<ol>
+<li>Habilitar trusted access.</li>
+<li>Registrar la <strong>misma cuenta de security tooling</strong> como delegated administrator de todos los servicios. AWS lo recomienda porque habilita la navegación entre Detective, GuardDuty y Security Hub.</li>
+<li>Configurar <strong>auto-enable</strong> para cuentas nuevas y, si aplica, para las existentes.</li>
+<li>Repetir <strong>por Region</strong>: GuardDuty, Inspector, Macie, Detective y Config son regionales.</li>
+<li>Agregar findings y enviarlos a EventBridge para responder.</li>
+</ol>
+<blockquote>
+<p>Estado actual: varios de estos servicios se pueden habilitar ahora con <strong>declarative policies de Organizations</strong> (Security Hub, Security Hub CSPM, GuardDuty, Inspector). Es el método que recomienda la documentación de Security Hub CSPM. El patrón de delegated administrator con auto-enable sigue siendo válido y es el más probable en el examen.</p>
+</blockquote>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio</th>
+<th>Qué hace</th>
+<th>Detalle multi-cuenta que se pregunta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>GuardDuty</td>
+<td>Detección de amenazas con CloudTrail, VPC Flow Logs, DNS y otras fuentes</td>
+<td>Auto-enable <code>ALL</code>, <code>NEW</code> o <code>NONE</code>; regional; hasta 50.000 miembros</td>
+</tr>
+<tr>
+<td>Security Hub CSPM</td>
+<td>Postura y estándares (FSBP, CIS, PCI DSS, NIST)</td>
+<td><strong>Necesita Config activo</strong> en cada cuenta y Region; aggregation Region</td>
+</tr>
+<tr>
+<td>Detective</td>
+<td>Investigar la causa raíz con un grafo de comportamiento</td>
+<td>Hasta 1.200 cuentas por defecto; hasta un año de datos agregados</td>
+</tr>
+<tr>
+<td>Inspector</td>
+<td>Vulnerabilidades en EC2, ECR, Lambda, AMIs y repositorios de código</td>
+<td>Auto-enable por tipo de escaneo</td>
+</tr>
+<tr>
+<td>Macie</td>
+<td>Datos sensibles en S3</td>
+<td>No se activa solo en cuentas nuevas hasta configurarlo</td>
+</tr>
+<tr>
+<td>Firewall Manager</td>
+<td>Despliega WAF, Shield Advanced, security groups, NACLs, Network Firewall y DNS Firewall</td>
+<td>Exige all features, Config y administrador designado</td>
+</tr>
+<tr>
+<td>Config</td>
+<td>Inventario, historial y compliance</td>
+<td>Organization rules, conformance packs, aggregator</td>
+</tr>
+<tr>
+<td>IAM Access Analyzer</td>
+<td>Accesos externos y no usados</td>
+<td>Analyzer con la organización como zone of trust</td>
+</tr>
+</tbody></table></div>
+<h3 id="8-2-guardduty">8.2 GuardDuty</h3>
+<p><code>autoEnableOrganizationMembers</code> tiene tres valores:</p>
+<ul>
+<li><code>ALL</code>: cuentas existentes y nuevas. Es la opción que cubre &quot;todas las cuentas, presentes y futuras&quot;.</li>
+<li><code>NEW</code>: solo las que se incorporen.</li>
+<li><code>NONE</code>: gestión manual. Pasar a <code>NONE</code> no desactiva lo ya habilitado.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-comment"># Management account, en cada Region</span>
+aws guardduty enable-organization-admin-account <span class="hljs-attr">--admin-account-id</span> 111122223333
+
+<span class="hljs-comment"># Delegated administrator, en cada Region</span>
+aws guardduty update-organization-configuration \
+  <span class="hljs-attr">--detector-id</span> 12abc34d567e8fa901bc2d34e56789f0 \
+  <span class="hljs-attr">--auto-enable-organization-members</span> ALL</code></pre>
+<p>Las cuentas miembro no pueden desactivar GuardDuty cuando lo gestiona la organización. El delegated administrator es <strong>regional</strong>: designarlo en us-east-1 no cubre eu-west-1.</p>
+<h3 id="8-3-security-hub-y-security-hub-cspm">8.3 Security Hub y Security Hub CSPM</h3>
+<blockquote>
+<p>Estado actual: son dos productos. <strong>Security Hub CSPM</strong> es el servicio de siempre: controles, estándares, security scores y findings en formato <strong>ASFF</strong>. El nuevo <strong>AWS Security Hub</strong> correlaciona señales de Security Hub CSPM, GuardDuty, Inspector y Macie, genera <strong>exposure findings</strong> y usa el formato <strong>OCSF</strong>. El examen habla de &quot;Security Hub&quot; en el sentido del antiguo, hoy CSPM.</p>
+</blockquote>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Security Hub CSPM</th>
+<th>Security Hub (nuevo)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Foco</td>
+<td>Postura y cumplimiento</td>
+<td>Priorización de riesgos correlacionados</td>
+</tr>
+<tr>
+<td>Formato</td>
+<td>ASFF</td>
+<td>OCSF</td>
+</tr>
+<tr>
+<td><code>detail-type</code> en EventBridge</td>
+<td><code>Security Hub Findings - Imported</code></td>
+<td><code>Findings Imported V2</code></td>
+</tr>
+</tbody></table></div>
+<p>Configuración organizativa de CSPM, de más a menos recomendada:</p>
+<ol>
+<li><strong>Declarative policies</strong> de Organizations (<code>SECURITYHUB_CSPM_POLICY</code>).</li>
+<li><strong>Central configuration</strong> con configuration policies del delegated administrator. La documentación la marca como legacy, y no puede convivir con la anterior en la misma organización.</li>
+<li><strong>Local configuration</strong>: auto-enable solo para cuentas nuevas y en la Region actual.</li>
+</ol>
+<p>Con una <strong>home Region</strong> y linked Regions, los findings se agregan en un solo sitio. La mayoría de controles se evalúan con Config rules, así que si el recorder no está activo en una cuenta, los controles no dan resultado útil.</p>
+<p>Regla para reaccionar a findings críticos:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.securityhub&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Security Hub Findings - Imported&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;findings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Severity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Label&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CRITICAL&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Workflow&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;NEW&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;RecordState&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ACTIVE&quot;</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="8-4-aws-config-en-la-organizacion">8.4 AWS Config en la organización</h3>
+<p>Cuatro piezas que se confunden entre sí:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pieza</th>
+<th>Qué hace</th>
+<th>Qué <strong>no</strong> hace</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Aggregator</strong></td>
+<td>Vista de solo lectura de configuración y compliance de varias cuentas y Regions</td>
+<td>No activa Config, no despliega reglas ni remedia</td>
+</tr>
+<tr>
+<td><strong>Organization Config rule</strong></td>
+<td>Despliega una regla en todas las cuentas; los miembros no la pueden modificar ni borrar</td>
+<td>No activa el recorder</td>
+</tr>
+<tr>
+<td><strong>Conformance pack</strong></td>
+<td>Paquete YAML de reglas y remediaciones, inmutable, por cuenta o por organización</td>
+<td>No activa el recorder</td>
+</tr>
+<tr>
+<td><strong>StackSet / Quick Setup / Control Tower</strong></td>
+<td>Activan el <strong>recorder</strong> y el delivery channel</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Un <strong>organization aggregator</strong> no necesita autorizaciones. Uno de <strong>cuentas individuales</strong> exige autorización en cada cuenta y Region de origen.</li>
+<li>Reglas y conformance packs organizativos se gestionan desde la management account o un delegated administrator (hasta 3), con el service principal <code>config-multiaccountsetup.amazonaws.com</code>. El aggregator usa <code>config.amazonaws.com</code>.</li>
+<li>Cuotas: 1.000 reglas por Region y cuenta, 50 conformance packs y 130 reglas por pack. Las reglas de los packs cuentan en el límite de 1.000.</li>
+</ul>
+<pre><code class="hljs">aws configservice put-organization-config-rule \
+  <span class="hljs-attr">--organization-config-rule-name</span> s3-public-read-prohibited \
+  <span class="hljs-attr">--organization-managed-rule-metadata</span> \
+      RuleIdentifier=S3_BUCKET_PUBLIC_READ_PROHIBITED \
+  <span class="hljs-attr">--excluded-accounts</span> 444455556666
+
+aws configservice put-configuration-aggregator \
+  <span class="hljs-attr">--configuration-aggregator-name</span> org-aggregator \
+  <span class="hljs-attr">--organization-aggregation-source</span> \
+      RoleArn=arn:aws:iam::111122223333:role/config-aggregator,AllAwsRegions=<span class="hljs-literal">true</span></code></pre>
+<p>Conformance pack con remediación automática:</p>
+<pre><code class="hljs"><span class="hljs-attr">Parameters:</span>
+  <span class="hljs-attr">RemediationRoleName:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>
+    <span class="hljs-attr">Default:</span> <span class="hljs-string">ConfigRemediationRole</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">S3VersioningEnabled:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::ConfigRule</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">s3-versioning-enabled</span>
+      <span class="hljs-attr">Scope:</span>
+        <span class="hljs-attr">ComplianceResourceTypes:</span> [<span class="hljs-string">&quot;AWS::S3::Bucket&quot;</span>]
+      <span class="hljs-attr">Source:</span>
+        <span class="hljs-attr">Owner:</span> <span class="hljs-string">AWS</span>
+        <span class="hljs-attr">SourceIdentifier:</span> <span class="hljs-string">S3_BUCKET_VERSIONING_ENABLED</span>
+  <span class="hljs-attr">S3VersioningRemediation:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::RemediationConfiguration</span>
+    <span class="hljs-attr">DependsOn:</span> <span class="hljs-string">S3VersioningEnabled</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">s3-versioning-enabled</span>
+      <span class="hljs-attr">TargetType:</span> <span class="hljs-string">SSM_DOCUMENT</span>
+      <span class="hljs-attr">TargetId:</span> <span class="hljs-string">AWS-ConfigureS3BucketVersioning</span>
+      <span class="hljs-attr">Automatic:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">MaximumAutomaticAttempts:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">RetryAttemptSeconds:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">AutomationAssumeRole:</span>
+          <span class="hljs-attr">StaticValue:</span>
+            <span class="hljs-attr">Values:</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">Fn::Sub:</span> <span class="hljs-string">&quot;arn:aws:iam::${AWS::AccountId}:role/${RemediationRoleName}&quot;</span>
+        <span class="hljs-attr">BucketName:</span>
+          <span class="hljs-attr">ResourceValue:</span> { <span class="hljs-attr">Value:</span> <span class="hljs-string">RESOURCE_ID</span> }
+        <span class="hljs-attr">VersioningState:</span>
+          <span class="hljs-attr">StaticValue:</span> { <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;Enabled&quot;</span>] }</code></pre>
+<p>El rol de remediación tiene que existir en cada cuenta. Se despliega con StackSets.</p>
+<h3 id="8-5-detective">8.5 Detective</h3>
+<p>Se usa para <strong>investigar</strong>, no para detectar ni para corregir. Construye un grafo a partir de CloudTrail, VPC Flow Logs, findings de GuardDuty, logs de auditoría de EKS y findings de Security Hub. Palabras clave del enunciado: &quot;root cause&quot;, &quot;investigate&quot;, &quot;analyze the scope of a finding&quot;, &quot;visualize behavior over time&quot;.</p>
+<h3 id="8-6-inspector-y-macie">8.6 Inspector y Macie</h3>
+<ul>
+<li><strong>Inspector</strong> escanea de forma continua. El auto-enable se configura por tipo: EC2, ECR, Lambda standard, Lambda code, repositorios de código y AMIs. La versión antigua (Inspector Classic) usaba assessment templates y targets; el exam guide todavía menciona &quot;assessment templates&quot;.</li>
+<li><strong>Macie</strong> se designa por Region. Con el ajuste automático, las cuentas nuevas se añaden como miembros; las existentes hay que agregarlas aparte. El automated sensitive data discovery lo configura el administrador para la organización.</li>
+</ul>
+<h3 id="8-7-firewall-manager">8.7 Firewall Manager</h3>
+<p>Prerrequisitos en orden: Organizations con all features, administrador de Firewall Manager designado, <strong>AWS Config activado en todas las cuentas</strong> y, para políticas de Network Firewall y DNS Firewall, resource sharing de RAM activado.</p>
+<p>Una policy de Firewall Manager define qué protección se aplica, a qué tipos de recurso y en qué cuentas u OUs, con <strong>remediación automática</strong> opcional. Protege también los recursos y cuentas que aparezcan después. Es la respuesta cuando piden &quot;aplicar el mismo web ACL a todos los ALB de todas las cuentas, incluidos los futuros&quot;.</p>
+<p>Distínguelo de Config: Config detecta que un ALB no tiene WAF; Firewall Manager se lo asocia.</p>
+<h2 id="9-logs-centralizados">9. Logs centralizados</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Origen</th>
+<th>Mecanismo recomendado</th>
+<th>Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CloudTrail</td>
+<td><strong>Organization trail</strong> hacia el bucket de log archive</td>
+<td>Incluye las cuentas nuevas; los miembros lo ven pero no lo modifican ni borran. Se crea en la management account o desde un delegated administrator</td>
+</tr>
+<tr>
+<td>Config</td>
+<td>Delivery channel de cada cuenta al bucket central</td>
+<td>Bucket policy para <code>config.amazonaws.com</code></td>
+</tr>
+<tr>
+<td>VPC Flow Logs, ALB, WAF</td>
+<td>Entrega directa a S3 central</td>
+<td>La bucket policy debe permitir el servicio de entrega</td>
+</tr>
+<tr>
+<td>CloudWatch Logs</td>
+<td>Subscription filter hacia una <strong>destination</strong> cross-account, o <strong>centralization rules</strong></td>
+<td>Ver abajo</td>
+</tr>
+<tr>
+<td>Métricas y trazas</td>
+<td>CloudWatch cross-account observability (OAM)</td>
+<td>No copia: comparte desde la cuenta de origen</td>
+</tr>
+</tbody></table></div>
+<p>Para CloudWatch Logs, el patrón clásico es subscription filter, destination en la cuenta central y Kinesis Data Streams o Firehose hacia S3.</p>
+<blockquote>
+<p>Estado actual: CloudWatch Logs ofrece <strong>centralization rules</strong> integradas con Organizations, que copian log groups de varias cuentas y Regions a una cuenta central, con backup Region opcional y añadiendo <code>@aws.account</code> y <code>@aws.region</code>. Si aparece como opción junto a un pipeline casero de Lambda, es la de menor esfuerzo.</p>
+</blockquote>
+<p>Protección del bucket de log archive: Block Public Access, versioning, Object Lock en modo compliance si la norma lo exige, SSE-KMS con key policy para los servicios, log file validation de CloudTrail, lifecycle a clases Glacier y una SCP que impida borrar el bucket o parar el trail.</p>
+<p>Bucket policy para un organization trail. El servicio necesita dos rutas: la de la cuenta que posee el trail y la de la organización.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWSCloudTrailAclCheck&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudtrail.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:GetBucketAcl&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::example-org-trail&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWSCloudTrailWrite&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudtrail.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;arn:aws:s3:::example-org-trail/AWSLogs/111122223333/*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;arn:aws:s3:::example-org-trail/AWSLogs/o-exampleorgid/*&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;s3:x-amz-acl&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;bucket-owner-full-control&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h2 id="10-service-catalog-service-quotas-y-license-manager">10. Service Catalog, Service Quotas y License Manager</h2>
+<h3 id="10-1-service-catalog-en-la-organizacion">10.1 Service Catalog en la organización</h3>
+<p>Portfolios con productos aprobados (plantillas de CloudFormation o Terraform). Se comparten con la organización, OUs o cuentas. La <strong>launch constraint</strong> asigna el rol con el que se despliega, de modo que el usuario final no necesita permisos sobre los recursos subyacentes. Es la respuesta a &quot;los desarrolladores deben poder crear X estandarizado sin permisos amplios&quot;. El detalle de constraints y versiones está en el capítulo de patrones de IaC.</p>
+<h3 id="10-2-service-quotas-a-escala">10.2 Service Quotas a escala</h3>
+<ul>
+<li><strong>Quota request template</strong>: la management account define una plantilla de aumentos que se solicita <strong>automáticamente en cada cuenta nueva</strong> creada en la organización. No es retroactiva para cuentas existentes.</li>
+<li>Las cuotas con métrica de uso admiten <strong>alarmas de CloudWatch</strong> sobre <code>AWS/Usage</code> con la función <code>SERVICE_QUOTA()</code>.</li>
+<li>Las de Organizations se consultan y amplían en us-east-1.</li>
+</ul>
+<h3 id="10-3-license-manager">10.3 License Manager</h3>
+<ul>
+<li>Controla licencias BYOL (Windows Server, SQL Server, Oracle) por vCPU, core, socket o instancia, y alquiler de suscripciones de usuario.</li>
+<li>Una <strong>license configuration</strong> (self-managed license) se asocia a <strong>AMIs, launch templates</strong>, plantillas de CloudFormation o productos de Service Catalog.</li>
+<li>Con <strong>hard limit</strong>, el lanzamiento que supera el límite <strong>se bloquea</strong>. Con soft limit, solo avisa por SNS.</li>
+<li>Se integra con Organizations para inventario y uso entre cuentas, y las configuraciones se comparten con RAM. Usa Systems Manager Inventory para descubrir software, también on-premises.</li>
+</ul>
+<h2 id="11-tablas-de-decision">11. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Impedir una acción en todas las cuentas, incluido el root user de cada una</td>
+<td>SCP en el root o la OU</td>
+<td>Una IAM policy la puede cambiar el administrador de la cuenta</td>
+</tr>
+<tr>
+<td>Impedir acceso externo a S3, SQS o KMS sin tocar cada resource policy</td>
+<td>RCP</td>
+<td>La SCP no afecta a principals externos</td>
+</tr>
+<tr>
+<td>Que ninguna AMI nueva se comparta en público, también con APIs futuras</td>
+<td>EC2 policy (declarative)</td>
+<td>Con SCP hay que mantener la lista de acciones</td>
+</tr>
+<tr>
+<td>Cuentas nuevas con guardrails, SSO y logging, con mínimo esfuerzo</td>
+<td>Control Tower + Account Factory</td>
+<td>Lambda con <code>CreateAccount</code> obliga a construir el resto</td>
+</tr>
+<tr>
+<td>Aprovisionar cuentas con Terraform y Git</td>
+<td>AFT</td>
+<td>CfCT usa CloudFormation</td>
+</tr>
+<tr>
+<td>Aplicar CloudFormation y SCPs a cuentas de Control Tower, también a las nuevas</td>
+<td>CfCT</td>
+<td>Un StackSet solo también cubre plantillas, pero no el pipeline de policies</td>
+</tr>
+<tr>
+<td>Ejecutar un paso propio cuando termina Account Factory</td>
+<td>EventBridge con <code>CreateManagedAccount</code></td>
+<td><code>CreateAccountResult</code> llega antes de acabar el baseline</td>
+</tr>
+<tr>
+<td>Desplegar un rol de IAM en todas las cuentas, presentes y futuras</td>
+<td>StackSets service-managed con auto-deployment</td>
+<td>Self-managed exige roles previos y lista de cuentas</td>
+</tr>
+<tr>
+<td>Ver el compliance de Config de toda la organización</td>
+<td>Organization aggregator en un delegated admin</td>
+<td>Security Hub CSPM no muestra todas tus reglas ni la configuración</td>
+</tr>
+<tr>
+<td>Desplegar un conjunto de reglas de Config y remediaciones</td>
+<td>Organization conformance pack</td>
+<td>Crear reglas cuenta a cuenta no escala</td>
+</tr>
+<tr>
+<td>Bloquear en el momento del deploy plantillas no conformes</td>
+<td>Control proactive o CloudFormation hooks</td>
+<td>Config detecta después</td>
+</tr>
+<tr>
+<td>Detectar credenciales comprometidas en todas las cuentas</td>
+<td>GuardDuty con delegated admin y auto-enable <code>ALL</code></td>
+<td>Detective investiga, no detecta</td>
+</tr>
+<tr>
+<td>Analizar el alcance de un finding</td>
+<td>Detective</td>
+<td>GuardDuty no ofrece la investigación histórica</td>
+</tr>
+<tr>
+<td>Mismo WAF en todos los ALB de la organización</td>
+<td>Firewall Manager</td>
+<td>Config solo detecta</td>
+</tr>
+<tr>
+<td>Dar acceso a un bucket a toda la organización</td>
+<td><code>aws:PrincipalOrgID</code></td>
+<td>Una lista de cuentas hay que mantenerla</td>
+</tr>
+<tr>
+<td>Un proveedor SaaS accede a tu cuenta</td>
+<td>Rol con external ID</td>
+<td>Las access keys son de larga duración</td>
+</tr>
+<tr>
+<td>Compartir subnets o un TGW</td>
+<td>RAM con sharing de la organización</td>
+<td>Peering no comparte recursos</td>
+</tr>
+</tbody></table></div>
+<h2 id="12-trampas-tipicas">12. Trampas típicas</h2>
+<ol>
+<li><strong>&quot;Aplica una SCP a la management account&quot;</strong>: no tiene efecto.</li>
+<li><strong>&quot;La SCP concede el permiso&quot;</strong>: nunca. Hace falta también una policy de IAM.</li>
+<li><strong>Quitar <code>FullAWSAccess</code> y dejar solo <code>Deny</code></strong>: bloquea todo.</li>
+<li><strong>Permitir en la cuenta lo que la OU no permite</strong>: no se puede ampliar hacia abajo.</li>
+<li><strong>Tag policy para obligar a etiquetar</strong>: valida valores, no presencia. Para obligar, SCP.</li>
+<li><strong>Activar un aggregator para &quot;habilitar Config en todas las cuentas&quot;</strong>: el aggregator no activa nada.</li>
+<li><strong>Backup policy sin rol ni vault en la cuenta</strong>: los backups fallan.</li>
+<li><strong>Cuenta invitada y <code>OrganizationAccountAccessRole</code></strong>: no existe hasta que lo creas.</li>
+<li><strong>EventBridge fuera de us-east-1</strong> para eventos de Organizations.</li>
+<li><strong>StackSet service-managed y la management account</strong>: no se despliega en ella.</li>
+<li><strong>GuardDuty configurado en una sola Region</strong>: no protege las demás.</li>
+<li><strong>Mover cuentas con Organizations</strong> en un entorno Control Tower sin auto-enrollment: provoca drift.</li>
+<li><strong>Controles proactivos para recursos creados por consola</strong>: no los ven.</li>
+<li><strong>SCP para frenar a un service-linked role</strong>: no le afecta.</li>
+<li><strong>Bloqueo de Regions sin excepciones</strong> para servicios globales: rompe IAM y STS global.</li>
+<li><strong>Delegated administrator tratado como la management account</strong>: sigue sujeto a SCPs.</li>
+</ol>
+<h2 id="13-troubleshooting">13. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AccessDenied</code> con <code>AdministratorAccess</code> en una cuenta miembro</td>
+<td><code>Deny</code> en una SCP o falta de <code>Allow</code> en algún nivel</td>
+<td>Revisar las SCPs de root, OUs y cuenta; el mensaje suele indicar &quot;explicit deny in a service control policy&quot;</td>
+</tr>
+<tr>
+<td><code>ConstraintViolationException</code> al crear cuentas</td>
+<td>Cuota de cuentas alcanzada o más de 5 creaciones simultáneas</td>
+<td>Pedir aumento en us-east-1; limitar concurrencia y reintentar</td>
+</tr>
+<tr>
+<td><code>CreateAccount</code> devuelve éxito pero no se puede asumir el rol</td>
+<td>La operación es asíncrona</td>
+<td>Esperar a <code>SUCCEEDED</code> y reintentar el <code>AssumeRole</code> con backoff</td>
+</tr>
+<tr>
+<td>El stack del baseline no aparece en la cuenta nueva</td>
+<td>La cuenta sigue en el root o auto-deployment está desactivado</td>
+<td>Mover la cuenta a la OU de destino; activar auto-deployment</td>
+</tr>
+<tr>
+<td>StackSet falla con error de trusted access</td>
+<td>No está habilitado con Organizations</td>
+<td>Activarlo desde la consola de CloudFormation</td>
+</tr>
+<tr>
+<td>Falla el enrolment en Control Tower</td>
+<td>Config recorder previo, falta <code>AWSControlTowerExecution</code> o STS regional desactivado</td>
+<td>Corregir la causa y repetir; valorar registrar la OU</td>
+</tr>
+<tr>
+<td>&quot;No launch paths found&quot; en Account Factory</td>
+<td>El principal no está en el portfolio</td>
+<td>Conceder acceso en Service Catalog</td>
+</tr>
+<tr>
+<td>Security Hub CSPM no genera resultados en algunas cuentas</td>
+<td>Config sin activar o sin grabar los tipos necesarios</td>
+<td>Activar el recorder con StackSets, Quick Setup o Control Tower</td>
+</tr>
+<tr>
+<td>Faltan notificaciones de drift tras actualizar la landing zone</td>
+<td>En 4.0 van a EventBridge, no a SNS</td>
+<td>Crear una regla en la management account</td>
+</tr>
+<tr>
+<td>Acceso denegado al bucket central con SSE-KMS</td>
+<td>La key policy no incluye a la organización</td>
+<td>Añadir <code>kms:Decrypt</code> con <code>aws:PrincipalOrgID</code></td>
+</tr>
+<tr>
+<td>RAM: el recurso compartido no aparece</td>
+<td>Invitación pendiente o sharing con Organizations sin activar</td>
+<td>Aceptar la invitación o activar el sharing</td>
+</tr>
+</tbody></table></div>
+<h2 id="14-laboratorio-opcional">14. Laboratorio opcional</h2>
+<p>Requiere una <strong>organización de pruebas</strong>, nunca la de producción. Organizations no tiene coste; Config y los recursos que crees sí pueden generar cargos pequeños. La cuenta que crees tardará en cerrarse del todo.</p>
+<ol>
+<li>Crear una organización con all features y las OUs <code>PolicyStaging</code> y <code>Workloads</code>.</li>
+<li>Habilitar el policy type: <code>aws organizations enable-policy-type --root-id r-ab12 --policy-type SERVICE_CONTROL_POLICY</code>.</li>
+<li>Crear una cuenta con <code>create-account</code>, consultar el estado hasta <code>SUCCEEDED</code> y moverla a <code>PolicyStaging</code>.</li>
+<li>Asociar la SCP de Regions a la OU. Asumir <code>OrganizationAccountAccessRole</code> en la cuenta nueva e intentar <code>aws ec2 describe-instances --region ap-southeast-1</code>: debe fallar. Repetir con una Region permitida.</li>
+<li>Comprobar que la misma llamada desde la management account funciona: la SCP no le afecta.</li>
+<li>Quitar <code>FullAWSAccess</code> de la OU, dejando solo un <code>Deny</code>, y observar que toda llamada falla. Volver a asociarla.</li>
+<li>Activar trusted access para StackSets y desplegar un rol de solo lectura en la OU con auto-deployment. Mover la cuenta fuera de la OU y observar qué ocurre con el stack.</li>
+<li>Crear una tag policy con <code>enforced_for</code> y comprobar que un valor inválido se rechaza pero la ausencia del tag no.</li>
+</ol>
+<p>Limpieza: borrar stack instances y el StackSet, desasociar y borrar las policies, y cerrar la cuenta de pruebas.</p>
+<h2 id="15-repaso-rapido">15. Repaso rápido</h2>
+<ul>
+<li>SCP: techo para principals de cuentas miembro, incluido su root user. No afecta a la management account ni a service-linked roles. No concede.</li>
+<li><code>Allow</code> en <strong>todos</strong> los niveles; <code>Deny</code> en <strong>cualquiera</strong>.</li>
+<li>RCP: techo sobre recursos, también frente a externos. Solo <code>Deny</code> en las tuyas.</li>
+<li>SCP: 10.240 caracteres y 10 por entidad (antes 5.120 y 5). RCP: 5.120 y 5.</li>
+<li>5 niveles de OUs. 5 <code>CreateAccount</code> simultáneos. Invitación: 15 días. All features: 90 días.</li>
+<li>Trusted access primero, delegated administrator después.</li>
+<li>Organizations emite sus eventos en <strong>us-east-1</strong>.</li>
+<li><code>OrganizationAccountAccessRole</code>: solo en cuentas creadas, no en invitadas.</li>
+<li>Control Tower: preventive = SCP/RCP/declarative; detective = Config rules; proactive = CloudFormation hooks.</li>
+<li><code>CreateManagedAccount</code> = fin de Account Factory.</li>
+<li>AFT = Terraform; CfCT = CloudFormation + SCP/RCP + lifecycle events; AFC = un blueprint de Service Catalog.</li>
+<li>Landing zone 4.0: integraciones opcionales, sin Security OU obligatoria, drift por EventBridge.</li>
+<li>StackSets service-managed: auto-deployment sí, management account no.</li>
+<li>Aggregator = solo lectura. Organization rules y conformance packs = despliegue. Ninguno activa el recorder.</li>
+<li>GuardDuty y compañía son regionales. <code>ALL</code> cubre existentes y nuevas.</li>
+<li>Security Hub CSPM y Firewall Manager dependen de Config.</li>
+<li>Security Hub CSPM = ASFF; Security Hub nuevo = OCSF y exposure findings.</li>
+<li>External ID para terceros; <code>aws:PrincipalOrgID</code> para la propia organización.</li>
+<li>Tag policy no exige presencia; SCP con <code>aws:RequestTag</code> sí.</li>
+<li>Backup policy: el rol y la vault deben existir antes.</li>
+<li>License Manager con hard limit bloquea el lanzamiento.</li>
+</ul>
+<h2 id="16-fuentes">16. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_evaluation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_evaluation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_syntax.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps_syntax.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps_syntax.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps_syntax.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_ec2_syntax.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_ec2_syntax.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_tag-policies-report-tagging-compliance.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_tag-policies-report-tagging-compliance.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/services-that-can-integrate-backup.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/services-that-can-integrate-backup.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_integrate_delegated_admin.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_integrate_delegated_admin.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_account_migration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_account_migration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudwatch-integration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_cloudwatch-integration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/APIReference/API_CreateAccount.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/APIReference/API_CreateAccount.html</a></li>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/procedural-ous.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/whitepapers/latest/organizing-your-aws-environment/procedural-ous.html</a></li>
+<li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/security-reference-architecture/phases.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/prescriptive-guidance/latest/security-reference-architecture/phases.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/2025-all.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/2025-all.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/key-changes-lz-v4.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/key-changes-lz-v4.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/doc-history.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/doc-history.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/controlreference/control-behavior.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/controlreference/control-behavior.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/region-deny.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/region-deny.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/controlreference/ou-region-deny.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/controlreference/ou-region-deny.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/enrollment-prerequisites.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/enrollment-prerequisites.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/existing-config-resources.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/existing-config-resources.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/account-auto-enrollment.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/account-auto-enrollment.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/governance-drift.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/governance-drift.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/lifecycle-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/lifecycle-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/cfct-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/cfct-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/af-customization-page.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/af-customization-page.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/aft-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/aft-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/controltower/latest/userguide/automated-provisioning-walkthrough.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/controltower/latest/userguide/automated-provisioning-walkthrough.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-associate-stackset-with-org.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-associate-stackset-with-org.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_common-scenarios_third-party.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/secure-root-user-access-for-member-accounts-in-aws-organizations/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/secure-root-user-access-for-member-accounts-in-aws-organizations/</a></li>
+<li><a href="https://docs.aws.amazon.com/ram/latest/userguide/getting-started-sharing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/ram/latest/userguide/getting-started-sharing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/configlimits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/configlimits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/aggregated-add-authorization.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/aggregated-add-authorization.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/APIReference/API_PutOrganizationConformancePack.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/APIReference/API_PutOrganizationConformancePack.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-accounts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-accounts.html</a></li>
+<li><a href="https://aws.amazon.com/security-hub/faqs/" target="_blank" rel="noopener">https://aws.amazon.com/security-hub/faqs/</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/adding-member-accounts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/adding-member-accounts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/macie/latest/user/accounts-mgmt-ao-integrate.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/macie/latest/user/accounts-mgmt-ao-integrate.html</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-trail-organization.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs_Centralization.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs_Centralization.html</a></li>
+<li><a href="https://docs.aws.amazon.com/license-manager/latest/userguide/using-license-manager.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/license-manager/latest/userguide/using-license-manager.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="07-multicuenta-gobierno"> Capítulo estudiado</label><div class="pn"><a href="06-iac-sam-cdk-service-catalog-appconfig.html">Anterior: SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="08-automatizacion-ssm.html">Siguiente: Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-estrategia-multi-cuenta">2. Estrategia multi-cuenta</a><a class="d3" href="#2-1-por-que-varias-cuentas">2.1 Por qué varias cuentas</a><a class="d3" href="#2-2-estructura-de-ous-recomendada">2.2 Estructura de OUs recomendada</a><a class="d2" href="#3-aws-organizations-a-fondo">3. AWS Organizations a fondo</a><a class="d3" href="#3-1-conceptos-y-feature-sets">3.1 Conceptos y feature sets</a><a class="d3" href="#3-2-crear-invitar-mover-quitar-y-cerrar-cuentas">3.2 Crear, invitar, mover, quitar y cerrar cuentas</a><a class="d3" href="#3-3-consolidated-billing">3.3 Consolidated billing</a><a class="d3" href="#3-4-trusted-access-y-delegated-administrator">3.4 Trusted access y delegated administrator</a><a class="d3" href="#3-5-tipos-de-policy">3.5 Tipos de policy</a><a class="d3" href="#3-6-service-control-policies">3.6 Service control policies</a><a class="d3" href="#3-7-resource-control-policies">3.7 Resource control policies</a><a class="d3" href="#3-8-ec2-policies-declarative">3.8 EC2 policies (declarative)</a><a class="d3" href="#3-9-tag-policies">3.9 Tag policies</a><a class="d3" href="#3-10-backup-policies">3.10 Backup policies</a><a class="d3" href="#3-11-ai-services-opt-out-policies">3.11 AI services opt-out policies</a><a class="d3" href="#3-12-acceso-root-centralizado">3.12 Acceso root centralizado</a><a class="d3" href="#3-13-cuotas-de-organizations">3.13 Cuotas de Organizations</a><a class="d2" href="#4-aws-control-tower-a-fondo">4. AWS Control Tower a fondo</a><a class="d3" href="#4-1-que-es-y-que-despliega">4.1 Qué es y qué despliega</a><a class="d3" href="#4-2-landing-zone-4-0-que-ha-cambiado">4.2 Landing zone 4.0: qué ha cambiado</a><a class="d3" href="#4-3-controles">4.3 Controles</a><a class="d3" href="#4-4-region-deny">4.4 Region deny</a><a class="d3" href="#4-5-account-factory">4.5 Account Factory</a><a class="d3" href="#4-6-personalizacion-afc-cfct-y-aft">4.6 Personalización: AFC, CfCT y AFT</a><a class="d3" href="#4-7-enrolar-cuentas-y-ous-existentes">4.7 Enrolar cuentas y OUs existentes</a><a class="d3" href="#4-8-drift">4.8 Drift</a><a class="d3" href="#4-9-lifecycle-events">4.9 Lifecycle events</a><a class="d2" href="#5-vending-automatizado-sin-control-tower">5. Vending automatizado sin Control Tower</a><a class="d3" href="#stacksets-service-managed-para-el-baseline">StackSets service-managed para el baseline</a><a class="d2" href="#6-acceso-cross-account">6. Acceso cross-account</a><a class="d3" href="#6-1-asumir-roles">6.1 Asumir roles</a><a class="d3" href="#6-2-organizationaccountaccessrole">6.2 OrganizationAccountAccessRole</a><a class="d3" href="#6-3-claves-de-condicion-de-organizacion">6.3 Claves de condición de organización</a><a class="d3" href="#6-4-external-id">6.4 External ID</a><a class="d2" href="#7-aws-resource-access-manager">7. AWS Resource Access Manager</a><a class="d2" href="#8-servicios-de-seguridad-a-escala">8. Servicios de seguridad a escala</a><a class="d3" href="#8-1-patron-comun">8.1 Patrón común</a><a class="d3" href="#8-2-guardduty">8.2 GuardDuty</a><a class="d3" href="#8-3-security-hub-y-security-hub-cspm">8.3 Security Hub y Security Hub CSPM</a><a class="d3" href="#8-4-aws-config-en-la-organizacion">8.4 AWS Config en la organización</a><a class="d3" href="#8-5-detective">8.5 Detective</a><a class="d3" href="#8-6-inspector-y-macie">8.6 Inspector y Macie</a><a class="d3" href="#8-7-firewall-manager">8.7 Firewall Manager</a><a class="d2" href="#9-logs-centralizados">9. Logs centralizados</a><a class="d2" href="#10-service-catalog-service-quotas-y-license-manager">10. Service Catalog, Service Quotas y License Manager</a><a class="d3" href="#10-1-service-catalog-en-la-organizacion">10.1 Service Catalog en la organización</a><a class="d3" href="#10-2-service-quotas-a-escala">10.2 Service Quotas a escala</a><a class="d3" href="#10-3-license-manager">10.3 License Manager</a><a class="d2" href="#11-tablas-de-decision">11. Tablas de decisión</a><a class="d2" href="#12-trampas-tipicas">12. Trampas típicas</a><a class="d2" href="#13-troubleshooting">13. Troubleshooting</a><a class="d2" href="#14-laboratorio-opcional">14. Laboratorio opcional</a><a class="d2" href="#15-repaso-rapido">15. Repaso rápido</a><a class="d2" href="#16-fuentes">16. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

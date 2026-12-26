@@ -1,0 +1,1706 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Automatización a escala: Systems Manager, Config, Step Functions y Lambda | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html" class="on" aria-current="page">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="automatizacion-a-escala-systems-manager-config-step-functions-y-lambda">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p>Este capítulo corresponde al <strong>task statement 2.3</strong> del dominio 2 (Configuration Management and IaC, 17%): diseñar y construir soluciones automatizadas para tareas complejas y entornos a gran escala.</p>
+<ul>
+<li><strong>Conocimientos</strong>: servicios de AWS para automatizar tareas y procesos; formas de interactuar con infraestructura definida por software.</li>
+<li><strong>Skills</strong>: automatizar inventario, configuración y parcheo (Systems Manager, AWS Config); desarrollar automatizaciones con Lambda para escenarios complejos (SDKs, Lambda, Step Functions); mantener el software en un estado deseado (State Manager; el exam guide cita también OpsWorks); mantener el cumplimiento del software (Systems Manager).</li>
+</ul>
+<p>Systems Manager aparece además en los dominios 4, 5 y 6: remediación automática, respuesta a eventos y parcheo como control de seguridad. La dificultad no está en saber qué es cada herramienta, sino en <strong>distinguirlas entre sí</strong>: Run Command, State Manager, Automation y Maintenance Windows ejecutan cosas, y las preguntas dependen de cuándo, dónde y con qué garantías.</p>
+<h2 id="2-mapa-de-systems-manager">2. Mapa de Systems Manager</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Herramienta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ejecutar un comando una vez en muchas máquinas</td>
+<td><strong>Run Command</strong></td>
+</tr>
+<tr>
+<td>Mantener una configuración aplicada de forma continua, también en nodos nuevos</td>
+<td><strong>State Manager</strong></td>
+</tr>
+<tr>
+<td>Orquestar pasos contra APIs de AWS (y nodos)</td>
+<td><strong>Automation</strong></td>
+</tr>
+<tr>
+<td>Ejecutar tareas disruptivas en una ventana horaria</td>
+<td><strong>Maintenance Windows</strong></td>
+</tr>
+<tr>
+<td>Parchear y medir cumplimiento de parches</td>
+<td><strong>Patch Manager</strong></td>
+</tr>
+<tr>
+<td>Saber qué software hay instalado</td>
+<td><strong>Inventory</strong></td>
+</tr>
+<tr>
+<td>Vista de cumplimiento de parches y associations</td>
+<td><strong>Compliance</strong></td>
+</tr>
+<tr>
+<td>Shell sin SSH, bastion ni puertos abiertos</td>
+<td><strong>Session Manager</strong></td>
+</tr>
+<tr>
+<td>Configuración y secretos sencillos</td>
+<td><strong>Parameter Store</strong></td>
+</tr>
+<tr>
+<td>Instalar y versionar paquetes propios o de terceros</td>
+<td><strong>Distributor</strong></td>
+</tr>
+<tr>
+<td>Gestionar incidencias operativas con runbooks</td>
+<td><strong>OpsCenter</strong></td>
+</tr>
+<tr>
+<td>Configurar todo lo anterior en una organización</td>
+<td><strong>Quick Setup</strong> / consola unificada</td>
+</tr>
+<tr>
+<td>Ver y administrar nodos con interfaz gráfica</td>
+<td><strong>Fleet Manager</strong></td>
+</tr>
+</tbody></table></div>
+<h3 id="estado-actual-de-las-herramientas-diciembre-de-2026">Estado actual de las herramientas (diciembre de 2026)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Herramienta</th>
+<th>Estado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Change Manager</td>
+<td>Cerrado a clientes nuevos desde el 7 de noviembre de 2025</td>
+</tr>
+<tr>
+<td>Incident Manager</td>
+<td>Cerrado a clientes nuevos desde el 7 de noviembre de 2025</td>
+</tr>
+<tr>
+<td>Application Manager</td>
+<td>Cerrado a clientes nuevos</td>
+</tr>
+<tr>
+<td>Explorer</td>
+<td>El dashboard se retira el 31 de diciembre de 2026; OpsData y resource data sync continúan</td>
+</tr>
+<tr>
+<td>Advanced-instances tier (nodos híbridos)</td>
+<td>Eliminado el 30 de junio de 2026</td>
+</tr>
+<tr>
+<td>OpsWorks</td>
+<td>Fin de vida; AWS dirige la migración a Systems Manager</td>
+</tr>
+<tr>
+<td>CloudWatch Events</td>
+<td>Renombrado a EventBridge</td>
+</tr>
+</tbody></table></div>
+<p>El examen puede seguir usando estos nombres. Cuando una pregunta mencione OpsWorks para &quot;estado deseado&quot;, el equivalente moderno es State Manager.</p>
+<h2 id="3-managed-nodes-el-requisito-de-todo-lo-demas">3. Managed nodes: el requisito de todo lo demás</h2>
+<p>Un <strong>managed node</strong> es cualquier máquina configurada para Systems Manager: EC2, servidores on-premises, VMs de otras nubes o dispositivos edge. Si una instancia no aparece en Fleet Manager, ninguna herramienta la alcanza.</p>
+<p>Tres condiciones, y siempre falla una de ellas:</p>
+<ol>
+<li><strong>SSM Agent</strong> instalado y en ejecución. Viene preinstalado en Amazon Linux, muchas AMIs de Ubuntu, Windows Server y macOS de AWS.</li>
+<li><strong>Permisos de IAM</strong>: instance profile con <code>AmazonSSMManagedInstanceCore</code>, o Default Host Management Configuration.</li>
+<li><strong>Conectividad de salida por HTTPS (443)</strong> a los endpoints de Systems Manager. No hace falta <strong>ningún puerto de entrada</strong>, porque el agente inicia la conexión.</li>
+</ol>
+<div class="dg"><pre class="mermaid">flowchart LR
+  I[&quot;Instancia&lt;br/&gt;(SSM Agent)&quot;]:::key
+  I --&gt;|&quot;443&quot;| A[&quot;&lt;b&gt;ssm&lt;/b&gt;.REGION.amazonaws.com&lt;br/&gt;API, inventario, associations&quot;]
+  I --&gt;|&quot;443&quot;| B[&quot;&lt;b&gt;ssmmessages&lt;/b&gt;.REGION.amazonaws.com&lt;br/&gt;Session Manager, mensajes&quot;]
+  I --&gt;|&quot;443&quot;| C[&quot;&lt;b&gt;ec2messages&lt;/b&gt;.REGION.amazonaws.com&lt;br/&gt;mensajería heredada&quot;]
+  I --&gt;|&quot;443&quot;| D[&quot;&lt;b&gt;s3&lt;/b&gt;.REGION.amazonaws.com&lt;br/&gt;parches, agente, salida&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Todo el tráfico es <strong>saliente</strong> desde la instancia; no hace falta abrir puertos de entrada.</p>
+<h3 id="3-1-default-host-management-configuration-dhmc">3.1 Default Host Management Configuration (DHMC)</h3>
+<p>Permite gestionar instancias EC2 <strong>sin instance profile</strong>. Se activa <strong>por cuenta y Region</strong> y asigna a la cuenta un rol (<code>AWSSystemsManagerDefaultEC2InstanceManagementRole</code>) con la policy <code>AmazonSSMManagedEC2InstanceDefaultPolicy</code>.</p>
+<ul>
+<li>Requiere <strong>IMDSv2</strong> y SSM Agent <strong>3.2.582.0</strong> o posterior.</li>
+<li>Si la instancia tiene un instance profile con permisos de Systems Manager, el agente usa primero ese.</li>
+<li>Para toda la organización se activa con Quick Setup.</li>
+<li>Los permisos por defecto cubren lo básico; para enviar logs de sesión a S3 o CloudWatch, por ejemplo, hay que ampliar el rol.</li>
+</ul>
+<p>Es la respuesta cuando piden &quot;gestionar todas las instancias, actuales y futuras, sin modificar sus roles&quot;.</p>
+<h3 id="3-2-vpc-endpoints-para-subnets-privadas">3.2 VPC endpoints para subnets privadas</h3>
+<p>En una VPC sin salida a internet hacen falta <strong>interface endpoints</strong> con private DNS y un security group que permita 443 desde las instancias:</p>
+<ul>
+<li><code>com.amazonaws.REGION.ssm</code></li>
+<li><code>com.amazonaws.REGION.ssmmessages</code></li>
+<li><code>com.amazonaws.REGION.ec2messages</code></li>
+<li><code>com.amazonaws.REGION.logs</code> si se envían logs a CloudWatch</li>
+<li><code>com.amazonaws.REGION.kms</code> si las sesiones o parámetros usan KMS</li>
+<li><strong>Gateway endpoint de S3</strong>, imprescindible para Patch Manager, para actualizar el agente y para guardar salidas</li>
+</ul>
+<blockquote>
+<p>Estado actual: desde la versión 3.3.40.0 el agente prefiere <code>ssmmessages</code>, y <code>ec2messages</code> solo existe en Regions lanzadas antes de 2024. El examen suele esperar los tres primeros.</p>
+</blockquote>
+<p>El error clásico es crear los tres interface endpoints y olvidar el de S3: Session Manager funciona, pero Patch Manager falla.</p>
+<h3 id="3-3-hybrid-activations">3.3 Hybrid activations</h3>
+<p>Para servidores fuera de EC2:</p>
+<ol>
+<li>Crear un <strong>IAM service role</strong> que confíe en <code>ssm.amazonaws.com</code> con <code>AmazonSSMManagedInstanceCore</code>.</li>
+<li>Crear una <strong>activation</strong>: devuelve un activation code y un activation ID, con un límite de registros y una caducidad de hasta 30 días.</li>
+<li>Instalar el agente y registrarlo. El nodo recibe un ID con prefijo <strong><code>mi-</code></strong> en lugar de <code>i-</code>.</li>
+</ol>
+<pre><code class="hljs">aws ssm create-activation \
+  <span class="hljs-attr">--default-instance-name</span> onprem-web \
+  <span class="hljs-attr">--iam-role</span> SSMServiceRole \
+  <span class="hljs-attr">--registration-limit</span> 50 \
+  <span class="hljs-attr">--expiration-date</span> 2027-01-15T00:00:00Z \
+  <span class="hljs-attr">--region</span> eu-west-1
+
+<span class="hljs-comment"># En el servidor</span>
+<span class="hljs-built_in">sudo</span> ./ssm-setup-cli <span class="hljs-attr">-register</span> <span class="hljs-attr">-activation-code</span> <span class="hljs-string">&quot;CODE&quot;</span> <span class="hljs-attr">-activation-id</span> <span class="hljs-string">&quot;ID&quot;</span> <span class="hljs-attr">-region</span> <span class="hljs-string">&quot;eu-west-1&quot;</span></code></pre>
+<p>La caducidad afecta a <strong>nuevos registros</strong>, no a los nodos ya registrados.</p>
+<blockquote>
+<p>Estado actual: antes había un standard tier con un máximo de 1.000 nodos híbridos por cuenta y Region, y un advanced tier de pago que además era necesario para usar Session Manager en ellos. Ese modelo se retiró en junio de 2026. Las preguntas antiguas pueden esperar &quot;activar advanced-instances tier&quot;. Desde el 30 de septiembre de 2026, Session Manager y Run Command en nodos híbridos se cobran por uso.</p>
+</blockquote>
+<h3 id="3-4-agente-actualizado">3.4 Agente actualizado</h3>
+<p>La forma estándar es una association de State Manager con <code>AWS-UpdateSSMAgent</code>, o la opción de actualización automática en Fleet Manager o Quick Setup.</p>
+<h2 id="4-documentos-de-systems-manager">4. Documentos de Systems Manager</h2>
+<p>Un <strong>SSM document</strong> (JSON o YAML) define lo que se ejecuta.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Schema</th>
+<th>Lo usan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Command</td>
+<td>1.2, 2.0, <strong>2.2</strong></td>
+<td>Run Command, State Manager, Maintenance Windows</td>
+</tr>
+<tr>
+<td><strong>Automation</strong> (runbook)</td>
+<td><strong>0.3</strong></td>
+<td>Automation, State Manager, Maintenance Windows, Config, OpsCenter</td>
+</tr>
+<tr>
+<td>Session</td>
+<td>1.0</td>
+<td>Session Manager</td>
+</tr>
+<tr>
+<td>Package</td>
+<td>propio</td>
+<td>Distributor</td>
+</tr>
+<tr>
+<td>Policy</td>
+<td>2.0</td>
+<td>State Manager</td>
+</tr>
+<tr>
+<td>Change Calendar</td>
+<td>iCalendar</td>
+<td>Bloqueo de cambios por calendario</td>
+</tr>
+</tbody></table></div>
+<p>Command document con precondición por plataforma:</p>
+<pre><code class="hljs"><span class="hljs-attr">schemaVersion:</span> <span class="hljs-string">&quot;2.2&quot;</span>
+<span class="hljs-attr">description:</span> <span class="hljs-string">Instala</span> <span class="hljs-string">y</span> <span class="hljs-string">configura</span> <span class="hljs-string">el</span> <span class="hljs-string">agente</span> <span class="hljs-string">de</span> <span class="hljs-string">CloudWatch</span>
+<span class="hljs-attr">parameters:</span>
+  <span class="hljs-attr">ConfigParameter:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">String</span>
+    <span class="hljs-attr">description:</span> <span class="hljs-string">Nombre</span> <span class="hljs-string">del</span> <span class="hljs-string">parametro</span> <span class="hljs-string">con</span> <span class="hljs-string">la</span> <span class="hljs-string">configuracion</span>
+    <span class="hljs-attr">default:</span> <span class="hljs-string">/cloudwatch-agent/linux</span>
+<span class="hljs-attr">mainSteps:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">configureLinux</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:runShellScript</span>
+    <span class="hljs-attr">precondition:</span>
+      <span class="hljs-attr">StringEquals:</span> [<span class="hljs-string">platformType</span>, <span class="hljs-string">Linux</span>]
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-string">&quot;300&quot;</span>
+      <span class="hljs-attr">runCommand:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;set -euo pipefail&quot;</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;yum install -y amazon-cloudwatch-agent&quot;</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&quot;/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s -c ssm:<span class="hljs-template-variable">{{ ConfigParameter }}</span>&quot;</span></code></pre>
+<p>Un Command document se ejecuta <strong>dentro del nodo</strong>; un runbook de Automation se ejecuta <strong>en el servicio</strong> y llama a APIs. Es la distinción más importante de esta sección.</p>
+<p><strong>Versionado y compartición</strong>: cada actualización crea una versión, y la default version se cambia aparte. Un documento se comparte de forma privada con hasta 1.000 cuentas (20 por llamada a la API) o públicamente. Existe un ajuste por cuenta y Region para <strong>bloquear la compartición pública</strong>. Al usar un documento de otra cuenta se referencia por su ARN completo.</p>
+<pre><code class="hljs">aws ssm modify-document-permission \
+  <span class="hljs-attr">--name</span> Company-HardenLinux \
+  <span class="hljs-attr">--permission-type</span> Share \
+  <span class="hljs-attr">--account-ids-to-add</span> 444455556666</code></pre>
+<h2 id="5-run-command">5. Run Command</h2>
+<p>Ejecuta un Command document en uno o muchos nodos, sin SSH y con auditoría en CloudTrail.</p>
+<pre><code class="hljs">aws ssm send-command \
+  <span class="hljs-attr">--document-name</span> AWS-RunShellScript \
+  <span class="hljs-attr">--targets</span> Key=tag:Role,Values=web Key=tag:Environment,Values=prod \
+  <span class="hljs-attr">--parameters</span> <span class="hljs-string">&#x27;commands=[&quot;systemctl restart nginx&quot;]&#x27;</span> \
+  <span class="hljs-attr">--max-concurrency</span> 10% \
+  <span class="hljs-attr">--max-errors</span> 5% \
+  <span class="hljs-attr">--timeout-seconds</span> 120 \
+  <span class="hljs-attr">--output-s3-bucket-name</span> example-ssm-output \
+  <span class="hljs-attr">--cloud-watch-output-config</span> CloudWatchOutputEnabled=<span class="hljs-literal">true</span> \
+  <span class="hljs-attr">--notification-config</span> NotificationArn=arn:aws:sns:eu-west-1:111122223333:ops,NotificationEvents=Failed,NotificationType=Command \
+  <span class="hljs-attr">--service-role-arn</span> arn:aws:iam::111122223333:role/SSMNotifications</code></pre>
+<h3 id="targets">Targets</h3>
+<ul>
+<li>Instance IDs, tags o un resource group.</li>
+<li>Hasta <strong>5 claves con 5 valores</strong> cada una. Claves distintas se combinan con <strong>AND</strong>; valores de la misma clave, con <strong>OR</strong>.</li>
+</ul>
+<h3 id="rate-control">Rate control</h3>
+<ul>
+<li><strong><code>max-concurrency</code></strong>: número o porcentaje de nodos simultáneos. Por defecto, 50.</li>
+<li><strong><code>max-errors</code></strong>: errores tolerados antes de dejar de enviar. Con <code>3</code>, se detiene al recibir el <strong>cuarto</strong> error; con <code>0</code>, tras el primero.</li>
+<li>Las invocaciones en curso <strong>terminan</strong>, así que el número real de fallos puede superar el umbral. Para un control exacto, concurrencia 1.</li>
+</ul>
+<h3 id="salida">Salida</h3>
+<p>La consola y la API truncan la salida a <strong>24.000 caracteres</strong>. Para conservarla completa: S3 o CloudWatch Logs. El nodo necesita permisos para escribir en el destino.</p>
+<h3 id="exit-codes-y-reinicios">Exit codes y reinicios</h3>
+<p>Un script es correcto si devuelve 0. Para reiniciar a mitad de un documento y continuar después, el script devuelve <strong>194</strong> en Linux o <strong>3010</strong> en Windows: el agente reinicia y vuelve a ejecutar el script desde el principio, por lo que este debe ser idempotente.</p>
+<h3 id="permisos">Permisos</h3>
+<p>El usuario necesita <code>ssm:SendCommand</code> sobre <strong>dos recursos</strong>: el documento y los nodos. Eso permite limitar por documento y por tag con <code>ssm:resourceTag/...</code>. Dar <code>ssm:SendCommand</code> con <code>AWS-RunShellScript</code> sobre todos los nodos equivale a dar root en ellos.</p>
+<h2 id="6-state-manager">6. State Manager</h2>
+<p>Una <strong>association</strong> vincula un documento, unos targets y una frecuencia, y mantiene el estado. Se diferencia de Run Command en dos cosas: <strong>se repite</strong> y <strong>se aplica a los nodos nuevos</strong> que coinciden con los targets.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">CloudWatchAgentAssociation:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::Association</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AssociationName:</span> <span class="hljs-string">cloudwatch-agent-baseline</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">AWS-ConfigureAWSPackage</span>
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">action:</span> [<span class="hljs-string">&quot;Install&quot;</span>]
+        <span class="hljs-attr">name:</span> [<span class="hljs-string">&quot;AmazonCloudWatchAgent&quot;</span>]
+      <span class="hljs-attr">Targets:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">tag:Environment</span>
+          <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;prod&quot;</span>]
+      <span class="hljs-attr">ScheduleExpression:</span> <span class="hljs-string">rate(1</span> <span class="hljs-string">day)</span>
+      <span class="hljs-attr">MaxConcurrency:</span> <span class="hljs-string">&quot;10%&quot;</span>
+      <span class="hljs-attr">MaxErrors:</span> <span class="hljs-string">&quot;5%&quot;</span>
+      <span class="hljs-attr">ComplianceSeverity:</span> <span class="hljs-string">HIGH</span>
+      <span class="hljs-attr">OutputLocation:</span>
+        <span class="hljs-attr">S3Location:</span>
+          <span class="hljs-attr">OutputS3BucketName:</span> <span class="hljs-string">example-ssm-output</span>
+          <span class="hljs-attr">OutputS3KeyPrefix:</span> <span class="hljs-string">associations</span></code></pre>
+<p>Comportamiento:</p>
+<ul>
+<li>Se ejecuta <strong>al crearse</strong> y después según la expresión. Con <code>ApplyOnlyAtCronInterval</code> solo corre en el horario.</li>
+<li>Un nodo nuevo con el tag correcto recibe la association en cuanto se registra. <strong>Excepción</strong>: si el documento es un <strong>runbook de Automation</strong>, los nodos nuevos no se incorporan de forma automática.</li>
+<li>Registra el resultado como <strong>compliance</strong>.</li>
+<li>Máximo de 20 associations por nodo y 2.000 por cuenta y Region.</li>
+<li>Admite <code>cron()</code> y <code>rate()</code>, por ejemplo <code>cron(0 2 ? * TUE#3 *)</code> para el tercer martes. El offset en días exige <code>ApplyOnlyAtCronInterval</code>.</li>
+</ul>
+<p>Usos típicos: inventario, actualizar el agente, unir instancias al dominio (<code>AWS-JoinDirectoryServiceDomain</code>), aplicar playbooks (<code>AWS-ApplyAnsiblePlaybooks</code>), recetas de Chef (<code>AWS-ApplyChefRecipes</code>) o configuraciones DSC (<code>AWS-ApplyDSCMofs</code>).</p>
+<p><strong>Límite importante</strong>: State Manager corrige la deriva <strong>en la siguiente ejecución</strong>, no en el momento en que ocurre. Para reaccionar al instante a un cambio de un recurso de AWS se usa Config o EventBridge.</p>
+<h3 id="state-manager-o-maintenance-windows">State Manager o Maintenance Windows</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>State Manager</th>
+<th>Maintenance Windows</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Objetivo</td>
+<td>Estado deseado continuo</td>
+<td>Tareas en una ventana acordada</td>
+</tr>
+<tr>
+<td>Nodos nuevos</td>
+<td>Automático</td>
+<td>Según el target de la ventana</td>
+</tr>
+<tr>
+<td>Varias tareas ordenadas</td>
+<td>No</td>
+<td>Sí, por prioridad</td>
+</tr>
+<tr>
+<td>Corte por tiempo</td>
+<td>No</td>
+<td>Duration y cutoff</td>
+</tr>
+<tr>
+<td>Compliance</td>
+<td>Sí</td>
+<td>No por sí misma</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-automation">7. Automation</h2>
+<h3 id="7-1-conceptos">7.1 Conceptos</h3>
+<p>Un runbook encadena pasos que llaman a APIs de AWS, ejecutan scripts, lanzan comandos en nodos, esperan estados o piden aprobación. AWS mantiene cientos de runbooks (<code>AWS-RestartEC2Instance</code>, <code>AWS-CreateImage</code>, <code>AWSSupport-*</code>).</p>
+<p>Acciones principales:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Acción</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>aws:executeAwsApi</code></td>
+<td>Llamar a cualquier API</td>
+</tr>
+<tr>
+<td><code>aws:waitForAwsResourceProperty</code></td>
+<td>Esperar hasta que un atributo tenga un valor</td>
+</tr>
+<tr>
+<td><code>aws:assertAwsResourceProperty</code></td>
+<td>Fallar si un atributo no tiene el valor esperado</td>
+</tr>
+<tr>
+<td><code>aws:executeScript</code></td>
+<td>Ejecutar Python o PowerShell</td>
+</tr>
+<tr>
+<td><code>aws:runCommand</code></td>
+<td>Ejecutar un Command document en nodos</td>
+</tr>
+<tr>
+<td><code>aws:branch</code></td>
+<td>Ramificar por condición</td>
+</tr>
+<tr>
+<td><code>aws:approve</code></td>
+<td>Pausar hasta que alguien apruebe</td>
+</tr>
+<tr>
+<td><code>aws:invokeLambdaFunction</code>, <code>aws:executeStateMachine</code></td>
+<td>Delegar en Lambda o Step Functions</td>
+</tr>
+<tr>
+<td><code>aws:createImage</code>, <code>aws:changeInstanceState</code>, <code>aws:createStack</code></td>
+<td>Operaciones frecuentes</td>
+</tr>
+<tr>
+<td><code>aws:executeAutomation</code></td>
+<td>Runbook hijo</td>
+</tr>
+<tr>
+<td><code>aws:sleep</code>, <code>aws:pause</code></td>
+<td>Esperas</td>
+</tr>
+</tbody></table></div>
+<p>Control de flujo por paso: <code>onFailure</code> (<code>Abort</code>, <code>Continue</code> o <code>step:nombre</code>), <code>onCancel</code>, <code>nextStep</code>, <code>isEnd</code>, <code>isCritical</code>, <code>maxAttempts</code> y <code>timeoutSeconds</code>. <code>isCritical: false</code> permite que un paso falle sin que la automatización termine como fallida.</p>
+<h3 id="7-2-runbook-completo-comentado">7.2 Runbook completo comentado</h3>
+<pre><code class="hljs"><span class="hljs-attr">schemaVersion:</span> <span class="hljs-string">&quot;0.3&quot;</span>
+<span class="hljs-attr">description:</span> <span class="hljs-string">Aisla</span> <span class="hljs-string">una</span> <span class="hljs-string">instancia</span> <span class="hljs-string">sospechosa,</span> <span class="hljs-string">toma</span> <span class="hljs-string">snapshots</span> <span class="hljs-string">y</span> <span class="hljs-string">notifica</span>
+<span class="hljs-attr">assumeRole:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ AutomationAssumeRole }}</span>&quot;</span>
+<span class="hljs-attr">parameters:</span>
+  <span class="hljs-attr">InstanceId:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">AWS::EC2::Instance::Id</span>
+  <span class="hljs-attr">IsolationSecurityGroupId:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">String</span>
+  <span class="hljs-attr">TopicArn:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">String</span>
+  <span class="hljs-attr">AutomationAssumeRole:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">AWS::IAM::Role::Arn</span>
+<span class="hljs-attr">mainSteps:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">getInstance</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">ec2</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">DescribeInstances</span>
+      <span class="hljs-attr">InstanceIds:</span> [<span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>]
+    <span class="hljs-attr">outputs:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">VpcId</span>
+        <span class="hljs-attr">Selector:</span> <span class="hljs-string">&quot;$.Reservations[0].Instances[0].VpcId&quot;</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>
+
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">enableTerminationProtection</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">ec2</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">ModifyInstanceAttribute</span>
+      <span class="hljs-attr">InstanceId:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>
+      <span class="hljs-attr">DisableApiTermination:</span>
+        <span class="hljs-attr">Value:</span> <span class="hljs-literal">true</span>
+
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">isolate</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">onFailure:</span> <span class="hljs-string">step:notifyFailure</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">ec2</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">ModifyInstanceAttribute</span>
+      <span class="hljs-attr">InstanceId:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>
+      <span class="hljs-attr">Groups:</span> [<span class="hljs-string">&quot;<span class="hljs-template-variable">{{ IsolationSecurityGroupId }}</span>&quot;</span>]
+
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">snapshotVolumes</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeScript</span>
+    <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-number">300</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Runtime:</span> <span class="hljs-string">python3.11</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">handler</span>
+      <span class="hljs-attr">InputPayload:</span>
+        <span class="hljs-attr">InstanceId:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>
+      <span class="hljs-attr">Script:</span> <span class="hljs-string">|
+        import boto3
+
+        def handler(event, context):
+            ec2 = boto3.client(&quot;ec2&quot;)
+            instance_id = event[&quot;InstanceId&quot;]
+            snapshots = ec2.create_snapshots(
+                InstanceSpecification={&quot;InstanceId&quot;: instance_id},
+                Description=f&quot;forensics {instance_id}&quot;,
+            )[&quot;Snapshots&quot;]
+            return {&quot;SnapshotIds&quot;: [s[&quot;SnapshotId&quot;] for s in snapshots]}
+</span>    <span class="hljs-attr">outputs:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">SnapshotIds</span>
+        <span class="hljs-attr">Selector:</span> <span class="hljs-string">&quot;$.Payload.SnapshotIds&quot;</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">StringList</span>
+
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">notifySuccess</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">isEnd:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">sns</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">Publish</span>
+      <span class="hljs-attr">TopicArn:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ TopicArn }}</span>&quot;</span>
+      <span class="hljs-attr">Message:</span> <span class="hljs-string">&quot;Instancia <span class="hljs-template-variable">{{ InstanceId }}</span> aislada en <span class="hljs-template-variable">{{ getInstance.VpcId }}</span>&quot;</span>
+
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">notifyFailure</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">isEnd:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">sns</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">Publish</span>
+      <span class="hljs-attr">TopicArn:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ TopicArn }}</span>&quot;</span>
+      <span class="hljs-attr">Message:</span> <span class="hljs-string">&quot;No se pudo aislar <span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span></code></pre>
+<h3 id="7-3-aws-executescript">7.3 <code>aws:executeScript</code></h3>
+<ul>
+<li>Runtimes: Python 3.10, 3.11 y 3.12, y PowerShell 7.4.</li>
+<li><strong>Máximo de 600 segundos</strong> por paso, con 512 MB de memoria. Para trabajos más largos: <code>aws:invokeLambdaFunction</code> (hasta 15 minutos), Step Functions o CodeBuild.</li>
+<li>Los scripts no reintentan solos ante throttling: hay que programarlo.</li>
+<li>Para llamar a APIs, el runbook necesita <code>assumeRole</code>.</li>
+</ul>
+<h3 id="7-4-contexto-de-permisos">7.4 Contexto de permisos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Modo</th>
+<th>Con qué permisos corre</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Sin <code>assumeRole</code></td>
+<td>Los del usuario que lo lanza</td>
+<td>Tareas manuales de administradores</td>
+</tr>
+<tr>
+<td>Con <code>assumeRole</code></td>
+<td>Los del rol, que confía en <code>ssm.amazonaws.com</code></td>
+<td><strong>Delegar</strong> a usuarios sin permisos directos; EventBridge, Config, State Manager</td>
+</tr>
+</tbody></table></div>
+<p>Quien lanza un runbook con rol necesita <code>iam:PassRole</code> sobre ese rol. Es el patrón para que operadores ejecuten una tarea concreta <strong>sin</strong> tener permisos sobre los recursos. En contexto de usuario, la ejecución está limitada a 12 horas.</p>
+<h3 id="7-5-aprobaciones">7.5 Aprobaciones</h3>
+<p><code>aws:approve</code> pausa la ejecución y notifica por SNS. Parámetros: <code>Approvers</code> (users, roles o ARNs), <code>MinRequiredApprovals</code>, <code>Message</code> y <code>NotificationArn</code>. El nombre del SNS topic debe empezar por <code>Automation</code>. El timeout por defecto es de 7 días y el máximo, 30. <strong>No funciona en automatizaciones multi-cuenta o multi-Region.</strong></p>
+<pre><code class="hljs"><span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">approveReboot</span>
+  <span class="hljs-attr">action:</span> <span class="hljs-string">aws:approve</span>
+  <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-number">86400</span>
+  <span class="hljs-attr">onFailure:</span> <span class="hljs-string">Abort</span>
+  <span class="hljs-attr">inputs:</span>
+    <span class="hljs-attr">NotificationArn:</span> <span class="hljs-string">arn:aws:sns:eu-west-1:111122223333:AutomationApprovals</span>
+    <span class="hljs-attr">Message:</span> <span class="hljs-string">Aprobar</span> <span class="hljs-string">el</span> <span class="hljs-string">reinicio</span> <span class="hljs-string">de</span> <span class="hljs-string">la</span> <span class="hljs-string">base</span> <span class="hljs-string">de</span> <span class="hljs-string">datos</span>
+    <span class="hljs-attr">MinRequiredApprovals:</span> <span class="hljs-number">1</span>
+    <span class="hljs-attr">Approvers:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">arn:aws:iam::111122223333:role/OpsLead</span></code></pre>
+<h3 id="7-6-rate-control">7.6 Rate control</h3>
+<p>Al ejecutar un runbook sobre muchos targets se elige un parámetro que recibe cada recurso:</p>
+<pre><code class="hljs">aws ssm start-automation-execution \
+  <span class="hljs-attr">--document-name</span> AWS-RestartEC2Instance \
+  <span class="hljs-attr">--targets</span> Key=tag:Role,Values=web \
+  <span class="hljs-attr">--target-parameter-name</span> InstanceId \
+  <span class="hljs-attr">--max-concurrency</span> 10 \
+  <span class="hljs-attr">--max-errors</span> 2</code></pre>
+<p>Cuotas: 100 automatizaciones concurrentes por cuenta y Region (con concurrencia adaptativa opcional hasta 500), 5.000 en cola y 25 ejecuciones de rate control simultáneas.</p>
+<h3 id="7-7-multi-cuenta-y-multi-region">7.7 Multi-cuenta y multi-Region</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  C[&quot;Cuenta central&lt;br/&gt;(management o delegated administrator)&lt;br/&gt;AWS-SystemsManager-&lt;br/&gt;AutomationAdministrationRole&quot;]:::key
+  C --&gt;|&quot;sts:AssumeRole&quot;| A[&quot;Cuenta A&lt;br/&gt;us-east-1, eu-west-1&quot;]
+  C --&gt;|&quot;sts:AssumeRole&quot;| B[&quot;Cuenta B&lt;br/&gt;us-east-1, eu-west-1&quot;]
+  C --&gt;|&quot;sts:AssumeRole&quot;| O[&quot;OU Prod&lt;br/&gt;todas sus cuentas&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>En cada cuenta de destino, el rol que se asume es <code>AWS-SystemsManager-AutomationExecutionRole</code>.</p>
+<p>Pasos:</p>
+<ol>
+<li>Crear el rol de administración en la cuenta central.</li>
+<li>Desplegar el rol de ejecución en <strong>todas</strong> las cuentas de destino con StackSets. Debe tener el mismo nombre en todas.</li>
+<li><strong>Compartir el runbook personalizado</strong> con las cuentas de destino, si no es de AWS.</li>
+<li>Lanzar con <code>--target-locations</code>.</li>
+</ol>
+<pre><code class="hljs">aws ssm start-automation-execution \
+  <span class="hljs-attr">--document-name</span> arn:aws:ssm:eu-west-1:111122223333:document/Company-RotateLogs \
+  <span class="hljs-attr">--parameters</span> AutomationAssumeRole=arn:aws:iam::111122223333:role/AWS-SystemsManager-AutomationAdministrationRole \
+  <span class="hljs-attr">--targets</span> Key=tag:Role,Values=web \
+  <span class="hljs-attr">--target-parameter-name</span> InstanceId \
+  <span class="hljs-attr">--target-locations</span> <span class="hljs-string">&#x27;[{
+      &quot;Accounts&quot;: [&quot;ou-ab12-example&quot;],
+      &quot;Regions&quot;: [&quot;us-east-1&quot;, &quot;eu-west-1&quot;],
+      &quot;TargetLocationMaxConcurrency&quot;: &quot;5&quot;,
+      &quot;TargetLocationMaxErrors&quot;: &quot;1&quot;,
+      &quot;ExecutionRoleName&quot;: &quot;AWS-SystemsManager-AutomationExecutionRole&quot;
+  }]&#x27;</span></code></pre>
+<p>Al apuntar a una OU, las OUs hijas <strong>no</strong> se incluyen salvo que se indique <code>IncludeChildOrganizationUnits: true</code>. Por defecto se procesa una combinación de cuenta y Region a la vez y no se tolera ningún error.</p>
+<p>Para apuntar a OUs desde una cuenta que no es la management account se registra un delegated administrator para <code>ssm.amazonaws.com</code>.</p>
+<h3 id="7-8-que-puede-lanzar-un-runbook">7.8 Qué puede lanzar un runbook</h3>
+<p>Consola, CLI o SDK; <strong>EventBridge</strong> (respuesta a eventos); <strong>AWS Config</strong> (remediación); <strong>State Manager</strong> (programado); <strong>Maintenance Windows</strong>; <strong>OpsCenter</strong> (desde un OpsItem); acciones de alarma vía EventBridge.</p>
+<h2 id="8-patch-manager">8. Patch Manager</h2>
+<h3 id="8-1-piezas">8.1 Piezas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pieza</th>
+<th>Qué define</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Patch baseline</td>
+<td>Qué parches se aprueban, cuándo y con qué severidad</td>
+</tr>
+<tr>
+<td>Selección de nodos</td>
+<td>Patch policy (Quick Setup) o patch group (tag)</td>
+</tr>
+<tr>
+<td>Ejecución</td>
+<td><code>AWS-RunPatchBaseline</code> (<code>Scan</code> o <code>Install</code>)</td>
+</tr>
+<tr>
+<td>Cuándo</td>
+<td>Patch policy, maintenance window, State Manager o &quot;Patch now&quot;</td>
+</tr>
+<tr>
+<td>Resultado</td>
+<td>Compliance</td>
+</tr>
+</tbody></table></div>
+<h3 id="8-2-patch-baselines">8.2 Patch baselines</h3>
+<ul>
+<li>AWS ofrece una baseline predefinida por sistema operativo. La mayoría aprueba automáticamente a los <strong>7 días</strong> de la publicación los parches de seguridad de severidad Critical e Important; el detalle varía por sistema. En Debian y Ubuntu se aprueban de inmediato, porque los repositorios no dan fechas fiables.</li>
+<li>Una <strong>custom baseline</strong> define: filtros por producto, clasificación y severidad; <strong>auto-approval</strong> a los N días o hasta una fecha; <strong>approved patches</strong> explícitos; <strong>rejected patches</strong>; severidad de compliance y repositorios alternativos en Linux.</li>
+<li><strong>Rejected gana</strong> sobre approved y sobre las reglas. Con la acción por defecto, <code>ALLOW_AS_DEPENDENCY</code>, un paquete rechazado aún se instala en Linux si otro lo necesita como dependencia; con <code>BLOCK</code> no se instala nunca.</li>
+<li>Una baseline por sistema operativo se marca como <strong>default</strong>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">LinuxProdBaseline:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::PatchBaseline</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">al2023-prod</span>
+      <span class="hljs-attr">OperatingSystem:</span> <span class="hljs-string">AMAZON_LINUX_2023</span>
+      <span class="hljs-attr">ApprovalRules:</span>
+        <span class="hljs-attr">PatchRules:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">PatchFilterGroup:</span>
+              <span class="hljs-attr">PatchFilters:</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">CLASSIFICATION</span>
+                  <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;Security&quot;</span>]
+                <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">SEVERITY</span>
+                  <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;Critical&quot;</span>, <span class="hljs-string">&quot;Important&quot;</span>]
+            <span class="hljs-attr">ApproveAfterDays:</span> <span class="hljs-number">7</span>
+            <span class="hljs-attr">ComplianceLevel:</span> <span class="hljs-string">CRITICAL</span>
+      <span class="hljs-attr">RejectedPatches:</span> [<span class="hljs-string">&quot;kernel-6.1.99*&quot;</span>]
+      <span class="hljs-attr">RejectedPatchesAction:</span> <span class="hljs-string">BLOCK</span></code></pre>
+<p>El patrón <strong>dev, luego prod</strong> se hace con dos baselines: <code>ApproveAfterDays: 0</code> en dev y <code>7</code> en prod. Los parches llegan a producción una semana después de probarse.</p>
+<h3 id="8-3-patch-groups-y-patch-policies">8.3 Patch groups y patch policies</h3>
+<p><strong>Patch groups</strong> (clásico): tag <code>Patch Group</code> (o <code>PatchGroup</code>, sin espacio, si se permite el acceso a tags desde instance metadata) en la instancia, y el valor registrado en una baseline. Reglas: un nodo pertenece a <strong>un</strong> patch group; un patch group se asocia a <strong>una</strong> baseline por sistema operativo; si no hay grupo, se usa la baseline default.</p>
+<p><strong>Patch policies</strong> (recomendado hoy): se crean con <strong>Quick Setup</strong> y cubren varias cuentas, OUs y Regions con un solo documento de configuración. Definen programación de scan e install, baselines por sistema operativo y límites de concurrencia y errores. No usan patch groups.</p>
+<blockquote>
+<p>Estado actual: la consola no muestra patch groups en las combinaciones de cuenta y Region que no los usaban antes del 22 de diciembre de 2022, cuando salieron las patch policies. El examen puede preguntar por los dos métodos: &quot;single account, tags, maintenance window&quot; sugiere patch groups; &quot;all accounts in the organization, least overhead&quot; sugiere patch policy.</p>
+</blockquote>
+<h3 id="8-4-aws-runpatchbaseline">8.4 <code>AWS-RunPatchBaseline</code></h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Parámetro</th>
+<th>Valores</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Operation</code></td>
+<td><code>Scan</code> (solo informa) o <code>Install</code> (instala y reinicia si hace falta)</td>
+</tr>
+<tr>
+<td><code>RebootOption</code></td>
+<td><code>RebootIfNeeded</code> (default) o <code>NoReboot</code></td>
+</tr>
+<tr>
+<td><code>SnapshotId</code></td>
+<td>GUID que fija el mismo conjunto de parches para todos los nodos</td>
+</tr>
+<tr>
+<td><code>InstallOverrideList</code></td>
+<td>YAML en S3 con la lista exacta de parches</td>
+</tr>
+</tbody></table></div>
+<p>Matices:</p>
+<ul>
+<li><strong><code>NoReboot</code></strong> deja parches en <code>INSTALLED_PENDING_REBOOT</code>, que cuenta como <strong>no conforme</strong> hasta el reinicio.</li>
+<li><strong>SnapshotId</strong>: si todos los nodos deben recibir exactamente los mismos parches aunque se parcheen en días distintos, comparten snapshot. En una maintenance window se genera solo y <strong>no hay que indicarlo</strong>; fuera de ella se pasa un GUID. Dura hasta 3 días.</li>
+<li><strong>InstallOverrideList</strong> cambia qué se instala, pero el <strong>compliance se sigue calculando con la baseline</strong>.</li>
+</ul>
+<p>Variantes: <code>AWS-RunPatchBaselineWithHooks</code> ejecuta documentos <strong>antes de instalar, después de instalar y al salir tras el reinicio</strong>. Sirve para sacar el nodo del balanceador, parar una aplicación y validarla después. <code>AWS-RunPatchBaselineAssociation</code> se usa con State Manager.</p>
+<h3 id="8-5-estados-de-compliance">8.5 Estados de compliance</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estado</th>
+<th>Conforme</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>INSTALLED</code></td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>INSTALLED_OTHER</code> (instalado, fuera de la baseline)</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>INSTALLED_REJECTED</code> (instalado y presente en la lista de rechazados con acción <code>BLOCK</code>)</td>
+<td><strong>No</strong></td>
+</tr>
+<tr>
+<td><code>NOT_APPLICABLE</code> (solo Windows Server)</td>
+<td>No cuenta como incumplimiento</td>
+</tr>
+<tr>
+<td><code>INSTALLED_PENDING_REBOOT</code></td>
+<td><strong>No</strong></td>
+</tr>
+<tr>
+<td><code>MISSING</code></td>
+<td><strong>No</strong></td>
+</tr>
+<tr>
+<td><code>FAILED</code></td>
+<td><strong>No</strong></td>
+</tr>
+</tbody></table></div>
+<p>El dato refleja el <strong>último scan</strong>. Si se programan scans con baselines distintas (por ejemplo, Quick Setup y una maintenance window propia), el último sobrescribe al anterior y el resultado parece inestable.</p>
+<h3 id="8-6-maintenance-windows">8.6 Maintenance Windows</h3>
+<ul>
+<li><strong>Schedule</strong> (cron o rate) con <strong>timezone</strong>, y offset opcional para ejecutar días después de un día concreto, como el Patch Tuesday.</li>
+<li><strong>Duration</strong>: 1 a 24 horas. <strong>Cutoff</strong>: horas antes del final en las que ya no se <strong>inician</strong> tareas. Lo que está en marcha continúa por defecto.</li>
+<li><strong>Targets</strong> por tag, ID o resource group.</li>
+<li><strong>Tipos de tarea</strong>: Run Command, Automation, Lambda y Step Functions.</li>
+<li><strong>Prioridad</strong>: menor número, antes. Misma prioridad, en paralelo.</li>
+<li>Las tareas necesitan un service role si no se usa el rol vinculado al servicio.</li>
+</ul>
+<pre><code class="hljs">WINDOW_ID=$(aws ssm create-maintenance-window \
+  <span class="hljs-attr">--name</span> prod-patching \
+  <span class="hljs-attr">--schedule</span> <span class="hljs-string">&quot;cron(0 3 ? * SUN#2 *)&quot;</span> \
+  <span class="hljs-attr">--schedule-timezone</span> <span class="hljs-string">&quot;Europe/Madrid&quot;</span> \
+  <span class="hljs-attr">--duration</span> 4 <span class="hljs-attr">--cutoff</span> 1 \
+  <span class="hljs-attr">--no-allow-unassociated-targets</span> \
+  <span class="hljs-attr">--query</span> WindowId <span class="hljs-attr">--output</span> text)
+
+TARGET_ID=$(aws ssm register-target-with-maintenance-window \
+  <span class="hljs-attr">--window-id</span> <span class="hljs-string">&quot;<span class="hljs-variable">$WINDOW_ID</span>&quot;</span> \
+  <span class="hljs-attr">--resource-type</span> INSTANCE \
+  <span class="hljs-attr">--targets</span> <span class="hljs-string">&quot;Key=tag:Patch Group,Values=prod&quot;</span> \
+  <span class="hljs-attr">--query</span> WindowTargetId <span class="hljs-attr">--output</span> text)
+
+aws ssm register-task-with-maintenance-window \
+  <span class="hljs-attr">--window-id</span> <span class="hljs-string">&quot;<span class="hljs-variable">$WINDOW_ID</span>&quot;</span> \
+  <span class="hljs-attr">--task-type</span> RUN_COMMAND \
+  <span class="hljs-attr">--task-arn</span> AWS-RunPatchBaseline \
+  <span class="hljs-attr">--targets</span> <span class="hljs-string">&quot;Key=WindowTargetIds,Values=<span class="hljs-variable">$TARGET_ID</span>&quot;</span> \
+  <span class="hljs-attr">--max-concurrency</span> 20% <span class="hljs-attr">--max-errors</span> 5% <span class="hljs-attr">--priority</span> 1 \
+  <span class="hljs-attr">--task-invocation-parameters</span> \
+    <span class="hljs-string">&#x27;{&quot;RunCommand&quot;:{&quot;Parameters&quot;:{&quot;Operation&quot;:[&quot;Install&quot;],&quot;RebootOption&quot;:[&quot;RebootIfNeeded&quot;]}}}&#x27;</span></code></pre>
+<h2 id="9-inventory-y-compliance">9. Inventory y Compliance</h2>
+<h3 id="9-1-inventory">9.1 Inventory</h3>
+<p>Recoge metadatos del nodo (aplicaciones, componentes de AWS, configuración de red, servicios, roles de Windows, archivos y registro, y <strong>custom inventory</strong>) con una association que usa <code>AWS-GatherSoftwareInventory</code>. La frecuencia mínima es de 30 minutos. No recoge datos de las aplicaciones, solo metadatos. Los datos se conservan <strong>30 días</strong> desde la última actualización.</p>
+<h3 id="9-2-resource-data-sync-athena-y-multi-cuenta">9.2 Resource data sync, Athena y multi-cuenta</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Cuenta A&lt;br/&gt;eu-west-1&quot;] --&gt; R
+  B[&quot;Cuenta A&lt;br/&gt;us-east-1&quot;] --&gt; R
+  C[&quot;Cuenta B&lt;br/&gt;eu-west-1&quot;] --&gt; R
+  R[&quot;resource data sync&quot;]:::key --&gt; S[(&quot;S3 central&quot;)] --&gt; G[&quot;Glue crawler&quot;] --&gt; T[&quot;Athena&quot;] --&gt; Q[&quot;Quick&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>El <strong>resource data sync</strong> envía los datos a un bucket S3 central y los mantiene al día. Se crea en cada cuenta y Region, y la bucket policy debe permitir a <code>ssm.amazonaws.com</code> escribir. La consola de Inventory tiene una vista detallada que usa Athena y Glue sobre ese bucket. Los datos de un nodo terminado siguen en el bucket, lo que hay que tener en cuenta en las consultas.</p>
+<p>Consulta orientativa para localizar una versión vulnerable (los nombres de tabla y columna dependen del crawler):</p>
+<pre><code class="hljs"><span class="hljs-keyword">SELECT</span> resourceid, accountid, name, version
+<span class="hljs-keyword">FROM</span> aws_application
+<span class="hljs-keyword">WHERE</span> <span class="hljs-built_in">lower</span>(name) <span class="hljs-keyword">LIKE</span> <span class="hljs-string">&#x27;openssl%&#x27;</span>
+  <span class="hljs-keyword">AND</span> version <span class="hljs-operator">&lt;</span> <span class="hljs-string">&#x27;3.0.13&#x27;</span>;</code></pre>
+<p>La comparación de versiones como texto es aproximada; en la práctica se normaliza.</p>
+<p><strong>Inventory frente a Config</strong>: Inventory dice qué hay instalado ahora. Para tener <strong>historial de cambios</strong> del software, Config graba el tipo <code>AWS::SSM::ManagedInstanceInventory</code>. &quot;¿Cuándo se instaló este paquete?&quot; se responde con Config.</p>
+<h3 id="9-3-compliance">9.3 Compliance</h3>
+<p>Agrega el estado de parches, de associations y de <strong>custom compliance</strong> (<code>PutComplianceItems</code>). Se consulta por nodo o por tipo. Emite eventos a EventBridge y puede exportarse con resource data sync. La Config rule <code>ec2-managedinstance-patch-compliance-status-check</code> evalúa el cumplimiento de parches, y <code>ec2-instance-managed-by-systems-manager</code>, si la instancia está gestionada.</p>
+<h2 id="10-session-manager">10. Session Manager</h2>
+<p>Shell o túnel sin bastion, sin claves SSH y sin puertos de entrada. El acceso se controla con IAM y cada <code>StartSession</code> queda en CloudTrail.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ssm:StartSession&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ec2:eu-west-1:111122223333:instance/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ssm:resourceTag/Team&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;payments&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ssm:StartSession&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ssm:eu-west-1:111122223333:document/SSM-SessionManagerRunShell&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ssm:TerminateSession&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ssm:ResumeSession&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ssm:*:*:session/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;ssm:resourceTag/aws:ssmmessages:session-id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;${aws:userid}&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li><strong>Logging</strong>: el contenido se envía a <strong>S3</strong> al terminar la sesión o a <strong>CloudWatch Logs</strong>, con opción de streaming. Se configura en las preferencias (<code>SSM-SessionManagerRunShell</code>) y el <strong>instance profile</strong> necesita permisos de escritura y, si hay cifrado, de KMS.</li>
+<li><strong>Port forwarding y SSH sobre Session Manager no registran el contenido</strong>, porque el tráfico va dentro del túnel. Solo queda el evento de CloudTrail. Si el enunciado exige registrar comandos, SSH tunelizado no sirve.</li>
+<li><strong>KMS</strong> cifra los datos de la sesión además del TLS. Tanto el usuario (<code>kms:GenerateDataKey</code>) como la instancia (<code>kms:Decrypt</code>) necesitan permisos sobre la key.</li>
+<li><strong>Idle timeout</strong> de 20 minutos por defecto, configurable de 1 a 60, y duración máxima opcional.</li>
+<li><strong>Run As</strong> usa un usuario concreto del sistema operativo en Linux en lugar de <code>ssm-user</code>.</li>
+<li>El cliente necesita el <strong>Session Manager plugin</strong> para la CLI.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-comment"># Llegar a una base de datos privada a traves de una instancia</span>
+aws ssm start-session \
+  <span class="hljs-attr">--target</span> i-0123456789abcdef0 \
+  <span class="hljs-attr">--document-name</span> AWS-StartPortForwardingSessionToRemoteHost \
+  <span class="hljs-attr">--parameters</span> <span class="hljs-string">&#x27;{&quot;host&quot;:[&quot;db.example.internal&quot;],&quot;portNumber&quot;:[&quot;5432&quot;],&quot;localPortNumber&quot;:[&quot;15432&quot;]}&#x27;</span></code></pre>
+<blockquote>
+<p>Estado actual: la experiencia unificada incluye <strong>just-in-time node access</strong>, que sustituye los permisos permanentes por solicitudes con approval policies (automática, manual o de denegación). Es de pago tras el periodo de prueba.</p>
+</blockquote>
+<h2 id="11-parameter-store">11. Parameter Store</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Standard</th>
+<th>Advanced</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Parámetros por cuenta y Region</td>
+<td>10.000</td>
+<td>100.000</td>
+</tr>
+<tr>
+<td>Tamaño máximo</td>
+<td>4 KB</td>
+<td>8 KB</td>
+</tr>
+<tr>
+<td>Parameter policies</td>
+<td>No</td>
+<td>Sí, hasta 10</td>
+</tr>
+<tr>
+<td>Compartir entre cuentas con RAM</td>
+<td>No</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Coste</td>
+<td>Sin cargo de almacenamiento</td>
+<td>De pago</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Se pasa de standard a advanced, pero <strong>no al revés</strong>. <strong>Intelligent-Tiering</strong> elige el tier según haga falta.</li>
+<li>Tipos: <code>String</code>, <code>StringList</code> y <code>SecureString</code> (KMS). Para leer un <code>SecureString</code> hacen falta <code>ssm:GetParameter</code> y <code>kms:Decrypt</code>. Compartirlo con otra cuenta exige una <strong>customer managed key</strong> cuya key policy lo permita.</li>
+<li>Conserva <strong>100 versiones</strong> y admite labels. Se referencia una versión con <code>nombre:3</code> o <code>nombre:label</code>.</li>
+<li>Jerarquías: <code>/app/prod/db/url</code>, leídas de una vez con <code>GetParametersByPath</code> y acotables por IAM según la ruta.</li>
+<li><strong>Throughput</strong>: 40 TPS compartidos por defecto entre las tres APIs de lectura. El higher throughput, de pago, sube <code>GetParameter</code> a 10.000 TPS. Ante <code>ThrottlingException</code> en arranques masivos: caché (Lambda extension), <code>GetParametersByPath</code> o higher throughput.</li>
+<li><code>--data-type aws:ec2:image</code> valida que el valor sea una AMI existente. La validación es <strong>asíncrona</strong>: <code>PutParameter</code> responde bien y el resultado llega por EventBridge.</li>
+</ul>
+<p><strong>Parameter policies</strong> (solo advanced):</p>
+<pre><code class="hljs"><span class="hljs-punctuation">[</span>
+  <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Expiration&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1.0&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Attributes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2027-06-30T00:00:00.000Z&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ExpirationNotification&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1.0&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Attributes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Before&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;15&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Unit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Days&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;NoChangeNotification&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1.0&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Attributes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;After&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;60&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Unit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Days&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">]</span></code></pre>
+<p><code>Expiration</code> <strong>borra</strong> el parámetro. Las otras dos emiten eventos <code>Parameter Store Policy Action</code>. <strong>NoChangeNotification avisa de que no se ha rotado; no rota.</strong> Si piden rotación automática gestionada, la respuesta es Secrets Manager.</p>
+<h2 id="12-distributor-opscenter-y-fleet-manager">12. Distributor, OpsCenter y Fleet Manager</h2>
+<p><strong>Distributor</strong> empaqueta software (ZIP por plataforma más un manifest) y lo publica como documento de tipo Package, con versiones. Se instala con <code>AWS-ConfigureAWSPackage</code>: con Run Command una vez, o con <strong>State Manager</strong> para mantenerlo y cubrir nodos nuevos. Incluye paquetes de AWS y de terceros.</p>
+<p><strong>OpsCenter</strong> agrupa incidencias como <strong>OpsItems</strong>, creados desde alarmas de CloudWatch, reglas de EventBridge, Security Hub CSPM o a mano. Cada OpsItem muestra recursos relacionados, permite lanzar runbooks y evita duplicados con una deduplication string.</p>
+<p><strong>Fleet Manager</strong> es la vista de nodos: sistema de archivos, procesos, usuarios, registro de Windows y RDP desde el navegador, sin abrir puertos.</p>
+<h3 id="incident-manager-y-change-manager">Incident Manager y Change Manager</h3>
+<blockquote>
+<p>Estado actual: ambos cerrados a clientes nuevos desde el 7 de noviembre de 2025. Los clientes existentes pueden continuar.</p>
+</blockquote>
+<ul>
+<li><strong>Incident Manager</strong>: response plans con contacts, escalation plans, engagement por SMS, voz o correo, runbook automático y análisis posterior. Una alarma o una regla de EventBridge crea el incidente. En una pregunta, &quot;on-call, escalation y runbook automático ante una alarma&quot; apunta aquí.</li>
+<li><strong>Change Manager</strong>: change templates con aprobaciones, que ejecutan runbooks y respetan <strong>Change Calendar</strong>. En una pregunta, &quot;proceso formal de aprobación de cambios operativos&quot; apunta aquí. Sin él: <code>aws:approve</code> en el runbook más una comprobación de calendario con <code>aws:assertAwsResourceProperty</code>.</li>
+</ul>
+<p><strong>Change Calendar</strong> define periodos <code>OPEN</code> o <code>CLOSED</code>. Una automatización consulta <code>GetCalendarState</code> y se detiene si está cerrado. State Manager también admite calendarios.</p>
+<h2 id="13-quick-setup-y-la-consola-unificada">13. Quick Setup y la consola unificada</h2>
+<p><strong>Quick Setup</strong> despliega configuraciones recomendadas en una cuenta o en <strong>toda la organización</strong>, con CloudFormation por debajo, y repara la deriva de forma periódica. Tipos: host management, DHMC, patch policy, Config recording, conformance packs, Distributor, DevOps Guru, resource scheduler (parar y arrancar instancias por tag), OpsCenter y Resource Explorer.</p>
+<p><strong>Host management</strong> configura en un paso el rol, la actualización del agente cada dos semanas, el inventario cada 30 minutos y el scan diario de parches.</p>
+<blockquote>
+<p>Estado actual: la <strong>experiencia unificada</strong> (noviembre de 2024) da una vista centralizada de los nodos de toda la organización desde un delegated administrator. Muestra también instancias EC2 <strong>no gestionadas</strong>, diagnostica la causa (permisos, red, endpoints) y ofrece runbooks para corregirla.</p>
+</blockquote>
+<h2 id="14-aws-config-para-inventario-y-remediacion">14. AWS Config para inventario y remediación</h2>
+<p>Config aporta tres cosas que Systems Manager no da: <strong>historial de configuración</strong> de recursos de AWS, <strong>evaluación</strong> contra reglas y <strong>relaciones</strong> entre recursos. El capítulo de seguridad y cumplimiento lo desarrolla; aquí interesa la automatización.</p>
+<h3 id="14-1-del-hallazgo-a-la-correccion">14.1 Del hallazgo a la corrección</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Cambio en un recurso&quot;] --&gt; B[&quot;Configuration item&quot;] --&gt; C[&quot;La Config rule evalúa&quot;] --&gt; D[&quot;NON_COMPLIANT&quot;]:::bad
+  D --&gt; E[&quot;Remediación&lt;br/&gt;runbook de SSM Automation&quot;]:::ok
+  D --&gt;|&quot;Config Rules&lt;br/&gt;Compliance Change&quot;| F[&quot;EventBridge&quot;] --&gt; G[&quot;Lambda / SNS&quot;]
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<ul>
+<li>La acción de remediación de una regla es siempre un <strong>runbook de Systems Manager Automation</strong>. Para usar Lambda, el runbook la invoca con <code>aws:invokeLambdaFunction</code>, o se pasa por EventBridge.</li>
+<li><strong>Manual</strong> o <strong>automática</strong>. La automática necesita <code>AutomationAssumeRole</code>.</li>
+<li><code>MaximumAutomaticAttempts</code> (5 por defecto) y <code>RetryAttemptSeconds</code> (60 por defecto) definen cuántos intentos caben en qué ventana. Si se agotan, Config crea una <strong>remediation exception</strong> para ese recurso y deja de intentarlo.</li>
+<li><code>RESOURCE_ID</code> pasa al runbook el identificador del recurso no conforme.</li>
+</ul>
+<h3 id="14-2-config-eventbridge-o-state-manager">14.2 Config, EventBridge o State Manager</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Elige</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Que un security group con 22 abierto se corrija, y ver el historial</td>
+<td>Config rule + remediación</td>
+</tr>
+<tr>
+<td>Reaccionar en segundos a una llamada de API concreta</td>
+<td>EventBridge sobre el evento de CloudTrail + Lambda o Automation</td>
+</tr>
+<tr>
+<td>Que un paquete o servicio <strong>dentro</strong> del sistema operativo esté siempre presente</td>
+<td>State Manager</td>
+</tr>
+<tr>
+<td>Evaluar en periodos regulares algo que no genera cambios</td>
+<td>Config rule periódica</td>
+</tr>
+</tbody></table></div>
+<h2 id="15-step-functions-a-fondo">15. Step Functions a fondo</h2>
+<h3 id="15-1-standard-y-express">15.1 Standard y Express</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Standard</th>
+<th>Express</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Duración máxima</td>
+<td><strong>1 año</strong></td>
+<td><strong>5 minutos</strong></td>
+</tr>
+<tr>
+<td>Semántica</td>
+<td>Exactly-once</td>
+<td>At-least-once (asíncrono); at-most-once (síncrono)</td>
+</tr>
+<tr>
+<td>Cobro</td>
+<td>Por transición de estado</td>
+<td>Por ejecuciones, duración y memoria</td>
+</tr>
+<tr>
+<td>Historial</td>
+<td>En el servicio, 90 días; máximo 25.000 eventos</td>
+<td>En CloudWatch Logs, si se activa</td>
+</tr>
+<tr>
+<td><code>.sync</code> y <code>.waitForTaskToken</code></td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+</tr>
+<tr>
+<td>Distributed Map</td>
+<td>Sí</td>
+<td>No como padre; sí como ejecuciones hijas</td>
+</tr>
+<tr>
+<td>Uso</td>
+<td>Procesos largos, no idempotentes, aprobaciones</td>
+<td>Gran volumen, ingestión de eventos, APIs</td>
+</tr>
+</tbody></table></div>
+<p>El tipo <strong>no se puede cambiar</strong> después de crear la state machine. Un patrón frecuente es una Standard que lanza Express anidadas para las partes de mucho volumen.</p>
+<h3 id="15-2-estados">15.2 Estados</h3>
+<ul>
+<li><strong>Task</strong>: hace trabajo. <strong>Choice</strong>: ramifica. <strong>Parallel</strong>: ramas fijas simultáneas. <strong>Map</strong>: el mismo flujo para cada elemento. <strong>Wait</strong>, <strong>Pass</strong>, <strong>Succeed</strong> y <strong>Fail</strong>.</li>
+<li>Datos: con JSONPath, <code>InputPath</code>, <code>Parameters</code>, <code>ResultSelector</code>, <code>ResultPath</code> y <code>OutputPath</code>; con JSONata, <code>Arguments</code>, <code>Assign</code> y <code>Output</code>.</li>
+<li><code>ResultPath: &quot;$.error&quot;</code> en un <code>Catch</code> conserva la entrada original junto al error. Sin él, el error <strong>sustituye</strong> a la entrada.</li>
+<li>El payload entre estados está limitado a <strong>256 KiB</strong>: para más, se guarda en S3 y se pasa la referencia.</li>
+</ul>
+<h3 id="15-3-integraciones">15.3 Integraciones</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Patrón</th>
+<th>Sufijo</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Request response</td>
+<td>ninguno</td>
+<td>Llama y continúa al recibir la respuesta HTTP</td>
+</tr>
+<tr>
+<td>Run a job</td>
+<td><code>.sync</code></td>
+<td>Espera a que el trabajo termine (CodeBuild, Batch, ECS, Glue, otra state machine...)</td>
+</tr>
+<tr>
+<td>Callback</td>
+<td><code>.waitForTaskToken</code></td>
+<td>Pausa hasta <code>SendTaskSuccess</code> o <code>SendTaskFailure</code></td>
+</tr>
+</tbody></table></div>
+<p>Las <strong>AWS SDK integrations</strong> (<code>arn:aws:states:::aws-sdk:servicio:accion</code>) llaman a casi cualquier API sin Lambda. No admiten <code>.sync</code>: para esperar se hace un bucle con Wait y Choice, o se usa la integración optimizada si existe.</p>
+<p>Fallo típico: usar <code>startBuild</code> sin <code>.sync</code> y ver que el flujo sigue antes de que acabe el build. Con <code>.sync</code>, el rol necesita además permisos de EventBridge (<code>events:PutRule</code>, <code>events:PutTargets</code>, <code>events:DescribeRule</code>) para seguir el trabajo.</p>
+<h3 id="15-4-errores-retry-y-catch">15.4 Errores: Retry y Catch</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::lambda:invoke&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;FunctionName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:lambda:eu-west-1:111122223333:function:provision:live&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Payload.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;TimeoutSeconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">120</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Retry&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;ErrorEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;Lambda.ServiceException&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;Lambda.SdkClientException&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;Lambda.TooManyRequestsException&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;IntervalSeconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;MaxAttempts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">6</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;BackoffRate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;MaxDelaySeconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;JitterStrategy&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;FULL&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ErrorEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ValidationError&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;MaxAttempts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Catch&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;ErrorEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;States.ALL&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;ResultPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.error&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Rollback&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Configure&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li><code>Retry</code> y <code>Catch</code> valen en Task, Parallel y Map. Primero se agotan los reintentos y después actúa <code>Catch</code>.</li>
+<li>Valores por defecto: <code>IntervalSeconds</code> 1, <code>MaxAttempts</code> 3, <code>BackoffRate</code> 2.0.</li>
+<li><code>States.ALL</code> va solo y en el último lugar. <strong>No captura</strong> <code>States.DataLimitExceeded</code> ni <code>States.Runtime</code>.</li>
+<li><code>States.TaskFailed</code> abarca cualquier error de tarea excepto <code>States.Timeout</code>.</li>
+<li>Cada reintento cuenta como transición facturada en Standard.</li>
+<li>Sin <code>TimeoutSeconds</code>, una tarea que no responde puede dejar la ejecución colgada mucho tiempo.</li>
+<li><strong>Redrive</strong> reanuda una ejecución Standard fallida desde el paso que falló, sin repetir los correctos.</li>
+<li><strong>Saga</strong>: cada paso que crea algo tiene un <code>Catch</code> que lleva a su compensación.</li>
+</ul>
+<h3 id="15-5-callback-con-task-token">15.5 Callback con task token</h3>
+<p>Para aprobaciones humanas o sistemas externos:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;RequestApproval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::sqs:sendMessage.waitForTaskToken&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;QueueUrl&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://sqs.eu-west-1.amazonaws.com/111122223333/approvals&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;MessageBody&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;change.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.change&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;taskToken.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$$.Task.Token&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;HeartbeatSeconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">3600</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;TimeoutSeconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">604800</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Catch&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ErrorEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;States.Timeout&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;States.HeartbeatTimeout&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Expired&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Apply&quot;</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El sistema externo llama a <code>SendTaskSuccess --task-token</code>, y a <code>SendTaskHeartbeat</code> si el trabajo es largo. Durante la espera no se paga cómputo, solo la transición. Solo funciona en Standard.</p>
+<h3 id="15-6-map-inline-y-distributed">15.6 Map: inline y distributed</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Inline</th>
+<th>Distributed</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Concurrencia</td>
+<td>Hasta 40</td>
+<td>Hasta <strong>10.000</strong> ejecuciones hijas</td>
+</tr>
+<tr>
+<td>Entrada</td>
+<td>Array en el estado (256 KiB)</td>
+<td>Array, JSON, CSV o listado de objetos en <strong>S3</strong></td>
+</tr>
+<tr>
+<td>Historial</td>
+<td>En la ejecución padre</td>
+<td>Cada hija tiene el suyo</td>
+</tr>
+</tbody></table></div>
+<p>Distributed Map se elige con conjuntos de datos grandes, más de 40 iteraciones paralelas o riesgo de pasar de 25.000 eventos.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Map&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ItemProcessor&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;ProcessorConfig&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Mode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DISTRIBUTED&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ExecutionType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EXPRESS&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;StartAt&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;TagResource&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;States&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;TagResource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::lambda:invoke&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;FunctionName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;tag-resource&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;Payload.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$&quot;</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;End&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ItemReader&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::s3:getObject&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ReaderConfig&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;InputType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CSV&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;CSVHeaderLocation&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;FIRST_ROW&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Bucket&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;example-inventory&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;resources.csv&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ItemBatcher&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;MaxItemsPerBatch&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;MaxConcurrency&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">200</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ToleratedFailurePercentage&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ResultWriter&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::s3:putObject&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Bucket&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;example-results&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Prefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;tagging&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;End&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El rol necesita <code>states:StartExecution</code> sobre la propia state machine. Limita <code>MaxConcurrency</code> para no saturar los servicios de destino.</p>
+<h3 id="15-7-versiones-aliases-y-cross-account">15.7 Versiones, aliases y cross-account</h3>
+<ul>
+<li>Una <strong>version</strong> es inmutable. Un <strong>alias</strong> apunta a una o dos versiones con pesos, lo que permite despliegues canary o lineales. En CloudFormation, <code>AWS::StepFunctions::StateMachineAlias</code> con <code>DeploymentPreference</code> (<code>LINEAR</code>, <code>CANARY</code>, <code>ALL_AT_ONCE</code>) y alarmas para revertir.</li>
+<li>Los disparadores deben invocar el <strong>ARN del alias</strong>, no el de la state machine.</li>
+<li><strong>Cross-account</strong>: campo <code>Credentials</code> con <code>RoleArn</code> en el Task. Step Functions asume ese rol en la otra cuenta. No permite llamar a recursos de otra Region de forma directa.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::aws-sdk:ec2:describeInstances&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Credentials&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;RoleArn.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;States.Format(&#x27;arn:aws:iam::{}:role/automation-target&#x27;, $.accountId)&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;End&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h2 id="16-lambda-para-automatizacion">16. Lambda para automatización</h2>
+<h3 id="16-1-codigo-que-aguanta-en-produccion">16.1 Código que aguanta en producción</h3>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> os
+
+<span class="hljs-keyword">import</span> boto3
+<span class="hljs-keyword">from</span> botocore.config <span class="hljs-keyword">import</span> Config
+<span class="hljs-keyword">from</span> botocore.exceptions <span class="hljs-keyword">import</span> ClientError
+
+<span class="hljs-comment"># Los clientes se crean fuera del handler para reutilizarlos entre invocaciones</span>
+CONFIG = Config(retries={<span class="hljs-string">&quot;mode&quot;</span>: <span class="hljs-string">&quot;adaptive&quot;</span>, <span class="hljs-string">&quot;max_attempts&quot;</span>: <span class="hljs-number">8</span>})
+STS = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;sts&quot;</span>, config=CONFIG)
+DDB = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;dynamodb&quot;</span>, config=CONFIG)
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">session_for</span>(<span class="hljs-params">account_id: <span class="hljs-built_in">str</span></span>) -&gt; boto3.<span class="hljs-property">Session</span>:
+    creds = STS.<span class="hljs-title function_ invoke__">assume_role</span>(
+        RoleArn=<span class="hljs-string">f&quot;arn:aws:iam::<span class="hljs-subst">{account_id}</span>:role/automation-target&quot;</span>,
+        RoleSessionName=<span class="hljs-string">&quot;tag-enforcer&quot;</span>,
+    )[<span class="hljs-string">&quot;Credentials&quot;</span>]
+    <span class="hljs-keyword">return</span> boto3.<span class="hljs-title function_ invoke__">Session</span>(
+        aws_access_key_id=creds[<span class="hljs-string">&quot;AccessKeyId&quot;</span>],
+        aws_secret_access_key=creds[<span class="hljs-string">&quot;SecretAccessKey&quot;</span>],
+        aws_session_token=creds[<span class="hljs-string">&quot;SessionToken&quot;</span>],
+    )
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">already_processed</span>(<span class="hljs-params">event_id: <span class="hljs-built_in">str</span></span>) -&gt; <span class="hljs-built_in">bool</span>:
+    <span class="hljs-string">&quot;&quot;&quot;La escritura condicional hace idempotente la funcion.&quot;&quot;&quot;</span>
+    <span class="hljs-keyword">try</span>:
+        DDB.<span class="hljs-title function_ invoke__">put_item</span>(
+            TableName=os.<span class="hljs-property">enviro</span>n[<span class="hljs-string">&quot;IDEMPOTENCY_TABLE&quot;</span>],
+            Item={<span class="hljs-string">&quot;id&quot;</span>: {<span class="hljs-string">&quot;S&quot;</span>: event_id}},
+            ConditionExpression=<span class="hljs-string">&quot;attribute_not_exists(id)&quot;</span>,
+        )
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span>
+    <span class="hljs-keyword">except</span> ClientError <span class="hljs-keyword">as</span> err:
+        <span class="hljs-keyword">if</span> err.<span class="hljs-property">respons</span>e[<span class="hljs-string">&quot;Error&quot;</span>][<span class="hljs-string">&quot;Code&quot;</span>] == <span class="hljs-string">&quot;ConditionalCheckFailedException&quot;</span>:
+            <span class="hljs-keyword">return</span> <span class="hljs-literal">True</span>
+        <span class="hljs-keyword">raise</span>
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    <span class="hljs-keyword">if</span> already_processed(event[<span class="hljs-string">&quot;id&quot;</span>]):
+        <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;skipped&quot;</span>: <span class="hljs-literal">True</span>}
+
+    ec2 = session_for(event[<span class="hljs-string">&quot;account&quot;</span>]).<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;ec2&quot;</span>, config=CONFIG)
+    untagged = []
+    <span class="hljs-comment"># Sin paginador solo se veria la primera pagina de resultados</span>
+    <span class="hljs-keyword">for</span> page <span class="hljs-keyword">in</span> ec2.<span class="hljs-title function_ invoke__">get_paginator</span>(<span class="hljs-string">&quot;describe_instances&quot;</span>).<span class="hljs-title function_ invoke__">paginate</span>():
+        <span class="hljs-keyword">for</span> reservation <span class="hljs-keyword">in</span> page[<span class="hljs-string">&quot;Reservations&quot;</span>]:
+            <span class="hljs-keyword">for</span> instance <span class="hljs-keyword">in</span> reservation[<span class="hljs-string">&quot;Instances&quot;</span>]:
+                keys = {t[<span class="hljs-string">&quot;Key&quot;</span>] <span class="hljs-keyword">for</span> t <span class="hljs-keyword">in</span> instance.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;Tags&quot;</span>, [])}
+                <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;CostCenter&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> keys:
+                    untagged.<span class="hljs-title function_ invoke__">append</span>(instance[<span class="hljs-string">&quot;InstanceId&quot;</span>])
+
+    <span class="hljs-comment"># create_tags admite un numero limitado de recursos por llamada</span>
+    <span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(untagged), <span class="hljs-number">100</span>):
+        ec2.<span class="hljs-title function_ invoke__">create_tags</span>(
+            Resources=untagged[i : i + <span class="hljs-number">100</span>],
+            Tags=[{<span class="hljs-string">&quot;Key&quot;</span>: <span class="hljs-string">&quot;CostCenter&quot;</span>, <span class="hljs-string">&quot;Value&quot;</span>: <span class="hljs-string">&quot;unassigned&quot;</span>}],
+        )
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;tagged&quot;</span>: <span class="hljs-built_in">len</span>(untagged)}</code></pre>
+<p>Cuatro ideas del ejemplo que se preguntan:</p>
+<ul>
+<li><strong>Paginación</strong>: las APIs <code>List*</code> y <code>Describe*</code> devuelven resultados parciales. &quot;La función solo procesa parte de los recursos&quot; suele ser falta de paginación.</li>
+<li><strong>Reintentos con backoff</strong>: los SDK reintentan; los modos <code>standard</code> y <code>adaptive</code> se comportan mejor ante throttling que el <code>legacy</code>.</li>
+<li><strong>Idempotencia</strong>: EventBridge, SQS standard y la invocación asíncrona entregan <strong>al menos una vez</strong>.</li>
+<li><strong>Cross-account</strong>: STS con un rol en cada cuenta.</li>
+</ul>
+<p>El ejemplo registra el evento antes de trabajar. Si el trabajo falla después, el reintento se saltaría. En producción se guarda un estado (<code>IN_PROGRESS</code>, <code>COMPLETED</code>) con caducidad, que es lo que hace el módulo de idempotencia de Powertools for AWS Lambda.</p>
+<h3 id="16-2-invocacion-asincrona">16.2 Invocación asíncrona</h3>
+<ul>
+<li>EventBridge, SNS y S3 invocan de forma <strong>asíncrona</strong>. Lambda encola el evento y responde 202.</li>
+<li><strong>Errores de la función</strong>: 2 reintentos por defecto (configurable de 0 a 2).</li>
+<li><strong>Throttling y errores del sistema</strong>: reintenta hasta <strong>6 horas</strong> (configurable de 60 a 21.600 segundos).</li>
+<li>Agotados los intentos, el evento se <strong>descarta</strong> si no hay DLQ ni destination.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Dead-letter queue</th>
+<th>Destinations</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cuándo</td>
+<td>Solo fallo</td>
+<td>Éxito y fallo, por separado</td>
+</tr>
+<tr>
+<td>Contenido</td>
+<td>El evento original</td>
+<td>Evento, respuesta, error, número de intentos</td>
+</tr>
+<tr>
+<td>Destinos</td>
+<td>SQS, SNS</td>
+<td>SQS, SNS, Lambda, EventBridge; <strong>S3 solo para fallo</strong></td>
+</tr>
+</tbody></table></div>
+<p>AWS recomienda destinations. <strong>No confundas</strong> la DLQ de la función con la de la cola SQS: cuando Lambda <strong>consume de SQS</strong>, la DLQ se configura en la <strong>cola de origen</strong> con una redrive policy, porque esa invocación no es asíncrona.</p>
+<h3 id="16-3-concurrencia">16.3 Concurrencia</h3>
+<ul>
+<li>1.000 ejecuciones concurrentes por cuenta y Region por defecto, ampliable. Siempre quedan 100 sin reservar.</li>
+<li><strong>Reserved concurrency</strong>: garantiza y a la vez <strong>limita</strong> una función. Sirve para proteger una base de datos. Con valor 0, la función se detiene.</li>
+<li><strong>Provisioned concurrency</strong>: entornos ya inicializados, sin cold start. De pago.</li>
+<li>Cada función escala hasta 1.000 entornos nuevos cada 10 segundos.</li>
+</ul>
+<h3 id="16-4-limite-de-15-minutos">16.4 Límite de 15 minutos</h3>
+<p>900 segundos como máximo. Para más: Step Functions con varios pasos, CodeBuild, ECS, Batch, Automation o durable functions.</p>
+<h3 id="16-5-lambda-durable-functions">16.5 Lambda durable functions</h3>
+<blockquote>
+<p>Novedad: las <strong>durable functions</strong> guardan checkpoints del progreso y, tras una espera o un fallo, <strong>reejecutan</strong> el handler saltando los pasos completados. Una ejecución dura hasta <strong>1 año</strong>, sin pagar cómputo durante las esperas.</p>
+</blockquote>
+<p>Restricciones: el código entre pasos debe ser <strong>determinista</strong>, la configuración durable solo se activa <strong>al crear</strong> la función, se invoca con un <strong>ARN cualificado</strong> (versión o alias) y el rol necesita permisos de checkpoint (<code>AWSLambdaBasicDurableExecutionRolePolicy</code>).</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Elige durable functions</th>
+<th>Elige Step Functions</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>La lógica vive sobre todo en Lambda</td>
+<td>Se orquestan muchos servicios de AWS</td>
+</tr>
+<tr>
+<td>El equipo prefiere código y pruebas unitarias</td>
+<td>Se necesita ver el flujo de forma gráfica</td>
+</tr>
+<tr>
+<td>Transacciones y estado de aplicación</td>
+<td>Procesos entre equipos, integraciones nativas</td>
+</tr>
+</tbody></table></div>
+<h2 id="17-eventbridge-scheduler">17. EventBridge Scheduler</h2>
+<p>Servicio de programación independiente de las event bus rules.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>EventBridge Scheduler</th>
+<th>Scheduled rules</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cuota</td>
+<td>1 millón de schedules por cuenta y Region</td>
+<td>300 reglas por bus</td>
+</tr>
+<tr>
+<td>Zona horaria</td>
+<td>Sí, con cambio de hora</td>
+<td>Solo UTC</td>
+</tr>
+<tr>
+<td>Una sola vez</td>
+<td><code>at(...)</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Ventana flexible</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Targets</td>
+<td>Más de 270 servicios con universal targets</td>
+<td>Conjunto limitado</td>
+</tr>
+<tr>
+<td>Reintentos</td>
+<td>Hasta 24 horas y 185 intentos, DLQ opcional</td>
+<td>Hasta 24 horas y 185 intentos</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws scheduler create-schedule \
+  <span class="hljs-attr">--name</span> stop-dev-instances \
+  <span class="hljs-attr">--schedule-expression</span> <span class="hljs-string">&quot;cron(0 20 ? * MON-FRI *)&quot;</span> \
+  <span class="hljs-attr">--schedule-expression-timezone</span> <span class="hljs-string">&quot;America/Mexico_City&quot;</span> \
+  <span class="hljs-attr">--flexible-time-window</span> Mode=FLEXIBLE,MaximumWindowInMinutes=15 \
+  <span class="hljs-attr">--target</span> <span class="hljs-string">&#x27;{
+    &quot;Arn&quot;: &quot;arn:aws:scheduler:::aws-sdk:ec2:stopInstances&quot;,
+    &quot;RoleArn&quot;: &quot;arn:aws:iam::111122223333:role/scheduler-ec2&quot;,
+    &quot;Input&quot;: &quot;{\&quot;InstanceIds\&quot;:[\&quot;i-0123456789abcdef0\&quot;]}&quot;,
+    &quot;DeadLetterConfig&quot;: { &quot;Arn&quot;: &quot;arn:aws:sqs:eu-west-1:111122223333:scheduler-dlq&quot; }
+  }&#x27;</span></code></pre>
+<p>La entrega es at-least-once y la precisión, de un minuto. Sin DLQ, un evento que agota sus reintentos se pierde.</p>
+<h2 id="18-compute-optimizer-y-trusted-advisor">18. Compute Optimizer y Trusted Advisor</h2>
+<p><strong>Compute Optimizer</strong> analiza métricas y recomienda tamaños para EC2, Auto Scaling groups, EBS, Lambda, ECS en Fargate y RDS, entre otros. Usa 14 días de historial; las <strong>enhanced infrastructure metrics</strong>, de pago, lo amplían a 93. Para tener en cuenta la <strong>memoria</strong> de EC2 hace falta el CloudWatch agent. Admite organización y delegated administrator.</p>
+<blockquote>
+<p>Estado actual: incluye automatización de algunas recomendaciones de EBS, como borrar volúmenes sin adjuntar (con snapshot previo) y actualizar el tipo de volumen, con reglas a nivel de organización.</p>
+</blockquote>
+<p><strong>Trusted Advisor</strong> revisa coste, rendimiento, seguridad, tolerancia a fallos, límites de servicio y excelencia operativa.</p>
+<ul>
+<li>Con los planes básicos solo hay un subconjunto de checks de seguridad y los de límites de servicio. El conjunto completo y la API requieren <strong>Business Support+</strong> o superior (antes, Business o Enterprise).</li>
+<li>La API de Support usa <strong>us-east-1</strong>.</li>
+<li>Los cambios de estado de un check llegan a EventBridge, lo que permite automatizar la respuesta.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pregunta</th>
+<th>Herramienta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Tamaño óptimo de instancias según uso&quot;</td>
+<td>Compute Optimizer</td>
+</tr>
+<tr>
+<td>&quot;Aviso al acercarse a cuotas en muchos servicios&quot;</td>
+<td>Trusted Advisor o alarmas de Service Quotas</td>
+</tr>
+<tr>
+<td>&quot;Evaluar la configuración con reglas propias&quot;</td>
+<td>Config</td>
+</tr>
+</tbody></table></div>
+<h2 id="19-parcheo-mutable-frente-a-inmutable">19. Parcheo: mutable frente a inmutable</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Mutable (Patch Manager)</th>
+<th>Inmutable (golden AMI)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Qué cambia</td>
+<td>El servidor en ejecución</td>
+<td>Se sustituye el servidor</td>
+</tr>
+<tr>
+<td>Adecuado para</td>
+<td>Servidores con estado, on-premises, licencias por host</td>
+<td>Auto Scaling groups, flotas sin estado</td>
+</tr>
+<tr>
+<td>Deriva</td>
+<td>Se acumula y hay que medirla</td>
+<td>Desaparece con cada reemplazo</td>
+</tr>
+<tr>
+<td>Rollback</td>
+<td>Difícil</td>
+<td>Volver a la AMI anterior</td>
+</tr>
+<tr>
+<td>Riesgo típico</td>
+<td>Un nodo nuevo del ASG nace <strong>sin parchear</strong> desde la AMI antigua</td>
+<td>Pipeline más largo</td>
+</tr>
+</tbody></table></div>
+<p>El último punto es una pregunta habitual: Patch Manager parchea las instancias de un ASG, pero el siguiente scale-out las lanza con la AMI vieja. La solución es actualizar la AMI, no parchear más a menudo.</p>
+<h3 id="pipeline-de-golden-ami">Pipeline de golden AMI</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph IB[&quot;EC2 Image Builder (schedule o cambio de componente)&quot;]
+    A[&quot;Parent image + componentes de build&lt;br/&gt;parches, agentes, hardening&quot;] --&gt; B[&quot;Componentes de test +&lt;br/&gt;escaneo con Inspector&quot;] --&gt; C[&quot;Distribución: copia a Regions y cuentas,&lt;br/&gt;cifrado con KMS, permisos de lanzamiento&quot;]
+  end
+  C --&gt; P[&quot;Parameter Store&lt;br/&gt;/golden/al2023/latest&lt;br/&gt;data type aws:ec2:image&quot;]:::key
+  L[&quot;Launch template con ImageId =&lt;br/&gt;resolve:ssm:/golden/al2023/latest&quot;] --&gt;|&quot;lee&quot;| P
+  P --&gt;|&quot;EventBridge:&lt;br/&gt;Parameter Store Change&quot;| R[&quot;Auto Scaling instance refresh&lt;br/&gt;MinHealthyPercentage, checkpoints,&lt;br/&gt;auto rollback&quot;]
+  R --&gt;|&quot;usa&quot;| L
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li><strong>EC2 Image Builder</strong> es la opción gestionada. Alternativa: runbooks como <code>AWS-UpdateLinuxAmi</code> o <code>AWS-CreateImage</code>.</li>
+<li>El launch template que usa <code>resolve:ssm:</code> toma el valor <strong>al lanzar cada instancia</strong>, pero las existentes <strong>no se reemplazan solas</strong>: hace falta un instance refresh.</li>
+<li>Para compartir una AMI cifrada entre cuentas se necesita una <strong>customer managed key</strong> con permisos para la cuenta de destino. Con la key por defecto de EBS no se puede.</li>
+<li>Config <code>approved-amis-by-id</code> o <code>approved-amis-by-tag</code> detecta instancias con AMIs no aprobadas; <strong>Allowed AMIs</strong> en una EC2 policy de Organizations lo impide.</li>
+</ul>
+<h2 id="20-tablas-de-decision">20. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ejecutar un script una vez en 500 instancias, por lotes</td>
+<td>Run Command con <code>max-concurrency</code> y <code>max-errors</code></td>
+<td>State Manager es para estado continuo</td>
+</tr>
+<tr>
+<td>El agente debe estar en todas las instancias, también en las que se creen</td>
+<td>State Manager</td>
+<td>Run Command solo alcanza a las que existen</td>
+</tr>
+<tr>
+<td>Parchear los domingos de 2 a 6, sin empezar nada en la última hora</td>
+<td>Maintenance window con cutoff de 1 hora</td>
+<td>State Manager no tiene corte</td>
+</tr>
+<tr>
+<td>Parchear toda la organización con una sola configuración</td>
+<td>Patch policy de Quick Setup</td>
+<td>Patch groups exigen configurar cada cuenta</td>
+</tr>
+<tr>
+<td>Sacar el nodo del ALB, parchear y devolverlo</td>
+<td><code>AWS-RunPatchBaselineWithHooks</code> o un runbook</td>
+<td><code>AWS-RunPatchBaseline</code> no tiene hooks</td>
+</tr>
+<tr>
+<td>Operadores que ejecutan una tarea sin permisos directos</td>
+<td>Runbook de Automation con <code>assumeRole</code></td>
+<td>Dar permisos de EC2 incumple least privilege</td>
+</tr>
+<tr>
+<td>Runbook en 40 cuentas y 3 Regions</td>
+<td>Automation con <code>TargetLocations</code></td>
+<td>Una Lambda propia hay que mantenerla</td>
+</tr>
+<tr>
+<td>Sin puertos abiertos, sin bastion, con auditoría de comandos</td>
+<td>Session Manager con logs a S3 o CloudWatch Logs</td>
+<td>SSH sobre Session Manager no registra comandos</td>
+</tr>
+<tr>
+<td>Acceso a una base de datos privada desde un portátil</td>
+<td>Port forwarding a remote host</td>
+<td>Un bastion exige puertos y claves</td>
+</tr>
+<tr>
+<td>Rotación automática de credenciales de RDS</td>
+<td>Secrets Manager</td>
+<td>Parameter Store no rota</td>
+</tr>
+<tr>
+<td>Configuración no secreta con jerarquía y bajo coste</td>
+<td>Parameter Store standard</td>
+<td>Secrets Manager cobra por secreto</td>
+</tr>
+<tr>
+<td>Qué versión de un paquete hay en 30 cuentas, con SQL</td>
+<td>Inventory + resource data sync + Athena</td>
+<td>Config no está pensado para esa consulta</td>
+</tr>
+<tr>
+<td>Cuándo cambió el software instalado</td>
+<td>Config sobre el inventario de managed instances</td>
+<td>Inventory solo guarda el estado actual</td>
+</tr>
+<tr>
+<td>Proceso de 3 días con aprobación humana</td>
+<td>Step Functions Standard con task token</td>
+<td>Express dura 5 minutos</td>
+</tr>
+<tr>
+<td>100.000 eventos por segundo, cortos e idempotentes</td>
+<td>Step Functions Express</td>
+<td>Standard cobra por transición</td>
+</tr>
+<tr>
+<td>Procesar millones de objetos de S3 en paralelo</td>
+<td>Distributed Map</td>
+<td>Inline llega a 40 iteraciones</td>
+</tr>
+<tr>
+<td>Esperar a que acabe CodeBuild</td>
+<td><code>.sync</code></td>
+<td>Request response sigue sin esperar</td>
+</tr>
+<tr>
+<td>Conservar eventos fallidos con el detalle del error</td>
+<td>Lambda destination on-failure</td>
+<td>La DLQ solo guarda el evento</td>
+</tr>
+<tr>
+<td>Tarea única dentro de 30 días, en hora local</td>
+<td>EventBridge Scheduler</td>
+<td>Las reglas no tienen ejecución única ni zona horaria</td>
+</tr>
+<tr>
+<td>Instancias de un ASG siempre parcheadas</td>
+<td>Golden AMI + instance refresh</td>
+<td>Parchear en caliente no cubre las nuevas</td>
+</tr>
+</tbody></table></div>
+<h2 id="21-trampas-tipicas">21. Trampas típicas</h2>
+<ol>
+<li><strong>&quot;La instancia no aparece en Systems Manager, hay que abrir el puerto 22&quot;</strong>: nunca hacen falta puertos de entrada.</li>
+<li><strong>Interface endpoints sin el gateway de S3</strong>: Session Manager va, Patch Manager no.</li>
+<li><strong>State Manager con runbooks de Automation</strong> y nodos nuevos: no se incorporan solos.</li>
+<li><strong>Umbral de errores como tope exacto</strong>: las ejecuciones en curso terminan.</li>
+<li><strong><code>aws:approve</code> en ejecuciones multi-cuenta</strong>: no está soportado.</li>
+<li><strong><code>NoReboot</code></strong> y luego sorpresa porque el nodo no es conforme.</li>
+<li><strong>Cambiar <code>InstallOverrideList</code> para arreglar el compliance</strong>: el compliance usa la baseline.</li>
+<li><strong><code>SnapshotId</code> en una maintenance window</strong>: no se indica.</li>
+<li><strong><code>aws:executeScript</code> para tareas de más de 10 minutos</strong>: no llega.</li>
+<li><strong>Olvidar compartir el runbook</strong> con las cuentas de destino.</li>
+<li><strong><code>NoChangeNotification</code> como rotación</strong>: solo avisa.</li>
+<li><strong><code>SecureString</code> compartido con la key <code>aws/ssm</code></strong>: no funciona entre cuentas.</li>
+<li><strong>Express con <code>.sync</code> o <code>.waitForTaskToken</code></strong>: no soportado.</li>
+<li><strong><code>States.ALL</code> captura todo</strong>: no <code>DataLimitExceeded</code> ni <code>Runtime</code>.</li>
+<li><strong>DLQ en la función Lambda para un origen SQS</strong>: va en la cola.</li>
+<li><strong>Reserved concurrency para eliminar cold starts</strong>: eso es provisioned concurrency.</li>
+<li><strong>Actualizar el parámetro de la AMI y esperar que cambien las instancias</strong>: falta el instance refresh.</li>
+<li><strong>Config aplica la remediación con Lambda directamente</strong>: es con un runbook de Automation.</li>
+</ol>
+<h2 id="22-troubleshooting">22. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Instancia ausente en Fleet Manager</td>
+<td>Agente parado, sin permisos o sin salida a los endpoints</td>
+<td><code>AWSSupport-TroubleshootManagedInstance</code>, <code>ssm-cli get-diagnostics</code> o el diagnóstico de la consola unificada</td>
+</tr>
+<tr>
+<td>Ausente aunque el rol es correcto</td>
+<td>Rol añadido tras el arranque y agente sin refrescar</td>
+<td>Reiniciar el agente o esperar</td>
+</tr>
+<tr>
+<td>DHMC activo pero la instancia no se registra</td>
+<td>IMDSv1, agente antiguo o instance profile con permisos parciales</td>
+<td>Exigir IMDSv2, actualizar el agente, revisar el perfil</td>
+</tr>
+<tr>
+<td>Run Command en <code>Delivery Timed Out</code></td>
+<td>Nodo apagado o agente sin conexión</td>
+<td>Comprobar <code>PingStatus</code> en <code>describe-instance-information</code></td>
+</tr>
+<tr>
+<td>Salida de comando cortada</td>
+<td>Límite de 24.000 caracteres</td>
+<td>Enviar a S3 o CloudWatch Logs</td>
+</tr>
+<tr>
+<td>Patch Manager falla en subnet privada</td>
+<td>Sin ruta a S3 o a los repositorios</td>
+<td>Gateway endpoint de S3; repositorio alternativo o proxy</td>
+</tr>
+<tr>
+<td>Nodo no conforme tras instalar</td>
+<td><code>INSTALLED_PENDING_REBOOT</code></td>
+<td>Reiniciar y repetir el scan</td>
+</tr>
+<tr>
+<td>El compliance oscila</td>
+<td>Dos scans con baselines distintas</td>
+<td>Dejar un solo mecanismo</td>
+</tr>
+<tr>
+<td>Sesión termina con error de handshake de KMS</td>
+<td>Falta <code>kms:Decrypt</code> en la instancia o no hay ruta a KMS</td>
+<td>Añadir permisos y endpoint <code>kms</code></td>
+</tr>
+<tr>
+<td>No hay logs de sesión</td>
+<td>El instance profile no puede escribir en S3 o CloudWatch, o la sesión es de port forwarding</td>
+<td>Añadir permisos; usar una sesión de shell</td>
+</tr>
+<tr>
+<td>Automation multi-cuenta: <code>AccessDenied</code></td>
+<td>Falta el rol de ejecución o su trust policy</td>
+<td>Desplegarlo con StackSets con el nombre exacto</td>
+</tr>
+<tr>
+<td>Automation multi-cuenta: documento no encontrado</td>
+<td>Runbook personalizado sin compartir</td>
+<td>Compartirlo y usar el ARN</td>
+</tr>
+<tr>
+<td>Config no vuelve a remediar un recurso</td>
+<td>Existe una remediation exception</td>
+<td>Corregir la causa y borrar la excepción</td>
+</tr>
+<tr>
+<td>La ejecución de Step Functions falla con 25.000 eventos</td>
+<td>Límite de historial</td>
+<td>Distributed Map o state machines anidadas</td>
+</tr>
+<tr>
+<td>Una tarea <code>.sync</code> tarda en darse por terminada, o falla por permisos</td>
+<td>Faltan permisos de EventBridge en el rol (Step Functions recurre a polling, con retraso) o los de <code>Describe</code>/<code>Get</code> del servicio</td>
+<td>Añadir <code>events:PutRule</code>, <code>PutTargets</code> y <code>DescribeRule</code></td>
+</tr>
+<tr>
+<td>Lambda procesa duplicados</td>
+<td>Entrega at-least-once</td>
+<td>Idempotencia con escritura condicional</td>
+</tr>
+<tr>
+<td><code>ThrottlingException</code> en <code>GetParameter</code></td>
+<td>40 TPS compartidos</td>
+<td>Caché, <code>GetParametersByPath</code> o higher throughput</td>
+</tr>
+</tbody></table></div>
+<h2 id="23-laboratorio-opcional">23. Laboratorio opcional</h2>
+<p>Usa una cuenta de pruebas. Coste bajo, pero no nulo: dos instancias pequeñas, volúmenes y, si los creas, interface endpoints, que se cobran por hora.</p>
+<ol>
+<li>Activar DHMC en una Region y lanzar una instancia Amazon Linux 2023 <strong>sin</strong> instance profile, con tag <code>Environment=lab</code>. Comprobar que aparece en Fleet Manager.</li>
+<li>Abrir una sesión con Session Manager. Verificar que el security group no tiene reglas de entrada.</li>
+<li>Lanzar <code>AWS-RunShellScript</code> con Run Command sobre el tag, con <code>--max-concurrency 1</code>.</li>
+<li>Crear una association que instale el CloudWatch agent en <code>Environment=lab</code>. Lanzar una <strong>segunda</strong> instancia con el mismo tag y observar que lo recibe sola.</li>
+<li>Crear una patch baseline propia y ejecutar <code>AWS-RunPatchBaseline</code> con <code>Scan</code>. Revisar Compliance. Repetir con <code>Install</code> y <code>NoReboot</code>, y observar <code>INSTALLED_PENDING_REBOOT</code>.</li>
+<li>Escribir un runbook con <code>aws:approve</code> y un paso que pare la instancia. Aprobarlo.</li>
+<li>Activar la Config rule <code>s3-bucket-versioning-enabled</code> con remediación <code>AWS-ConfigureS3BucketVersioning</code> y crear un bucket sin versioning.</li>
+<li>Crear una state machine Standard con <code>.waitForTaskToken</code> y completarla desde la CLI con <code>send-task-success</code>.</li>
+</ol>
+<p>Limpieza: borrar associations, runbook, baseline, regla de Config, buckets y state machine; terminar las instancias; eliminar endpoints; desactivar DHMC y Config si no se usaban.</p>
+<h2 id="24-repaso-rapido">24. Repaso rápido</h2>
+<ul>
+<li>Managed node = agente + permisos + 443 de salida. Ningún puerto de entrada.</li>
+<li>DHMC: por cuenta y Region, IMDSv2, agente 3.2.582.0 o posterior.</li>
+<li>Endpoints: <code>ssm</code>, <code>ssmmessages</code>, <code>ec2messages</code> y S3 gateway; <code>kms</code> y <code>logs</code> si se usan.</li>
+<li>Nodos híbridos: activation code + ID, prefijo <code>mi-</code>.</li>
+<li>Command document 2.2; runbook 0.3.</li>
+<li>Run Command: 50 de concurrencia por defecto, 5 claves por 5 valores, salida de 24.000 caracteres.</li>
+<li>Exit code 194 (Linux) y 3010 (Windows) para reiniciar y continuar.</li>
+<li>State Manager = continuo y nodos nuevos, salvo con runbooks.</li>
+<li><code>aws:executeScript</code>: 600 segundos. <code>aws:approve</code>: 7 días por defecto, 30 como máximo, no multi-cuenta.</li>
+<li>Multi-cuenta: AdministrationRole en la central y ExecutionRole en cada destino.</li>
+<li>Patch: <code>Scan</code> o <code>Install</code>; rejected gana; compliance según la baseline y el último scan.</li>
+<li>Maintenance window: 1 a 24 horas; cutoff impide <strong>iniciar</strong> tareas.</li>
+<li>Inventory: 30 días; historial largo con Config o S3.</li>
+<li>Session Manager: port forwarding y SSH no registran contenido.</li>
+<li>Parameter Store: 4 KB y 10.000 (standard); 8 KB y 100.000 (advanced). RAM solo advanced. No hay rotación.</li>
+<li>Config remedia con runbooks de Automation.</li>
+<li>Standard: 1 año, exactly-once. Express: 5 minutos, sin <code>.sync</code> ni callback.</li>
+<li>Distributed Map: 10.000 en paralelo, entrada desde S3.</li>
+<li>Lambda asíncrona: 2 reintentos por error, hasta 6 horas por throttling.</li>
+<li>Destinations dan más contexto que una DLQ. S3 solo en fallo.</li>
+<li>EventBridge Scheduler: zonas horarias, one-time, 1 millón de schedules.</li>
+<li>ASG: golden AMI + <code>resolve:ssm</code> + instance refresh.</li>
+<li>Change Manager e Incident Manager: cerrados a clientes nuevos.</li>
+</ul>
+<h2 id="25-fuentes">25. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/what-is-systems-manager.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/what-is-systems-manager.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-instance-permissions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/setup-instance-permissions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/fleet-manager-default-host-management-configuration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-setting-up-messageAPIs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-setting-up-messageAPIs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/activations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/activations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-ssm-sharing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/documents-ssm-sharing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/send-commands-multiple.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/send-commands-multiple.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/send-commands-reboot.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/send-commands-reboot.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-associations-creating.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-associations-creating.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-state-manager-targets-and-rate-controls.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-state-manager-targets-and-rate-controls.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_TargetLocation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/APIReference/API_TargetLocation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-scale-controls.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-scale-controls.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-branch-condition.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-branch-condition.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-action-approve.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-action-approve.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-action-executeScript.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/automation-action-executeScript.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-aws-runpatchbaseline.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-aws-runpatchbaseline.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-aws-runpatchbaselinewithhooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-aws-runpatchbaselinewithhooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-predefined-and-custom-patch-baselines.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-predefined-and-custom-patch-baselines.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-compliance-states.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/patch-manager-compliance-states.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/maintenance-windows-schedule-options.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/maintenance-windows-schedule-options.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/inventory-create-resource-data-sync.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/inventory-create-resource-data-sync.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-inventory-query.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-inventory-query.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-restrict-access-examples.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/getting-started-restrict-access-examples.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-logging.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/session-preferences-enable-encryption.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/session-preferences-enable-encryption.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-just-in-time-node-access.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-just-in-time-node-access.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-shared-parameters.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-shared-parameters.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/reference-eventbridge-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/reference-eventbridge-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/distributor-working-with-packages-deploy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/distributor-working-with-packages-deploy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/quick-setup-config-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/quick-setup-config-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/application-manager-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/application-manager-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/changes-to-explorer.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/changes-to-explorer.html</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/ssm.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/ssm.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/migrate-your-aws-opsworks-stacks-to-aws-systems-manager/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/migrate-your-aws-opsworks-stacks-to-aws-systems-manager/</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/APIReference/API_PutRemediationExceptions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/APIReference/API_PutRemediationExceptions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html</a></li>
+<li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/step-functions/latest/dg/concepts-error-handling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/step-functions/latest/dg/connect-to-resource.html</a></li>
+<li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/state-map.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/step-functions/latest/dg/state-map.html</a></li>
+<li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/tutorial-access-cross-acct-resources.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/step-functions/latest/dg/tutorial-access-cross-acct-resources.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-stepfunctions-statemachinealias.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-stepfunctions-statemachinealias.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/invocation-async-retain-records.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/lambda-concurrency.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/durable-basic-concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/durable-basic-concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/durable-step-functions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/durable-step-functions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/scheduler/latest/UserGuide/what-is-scheduler.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/introducing-amazon-eventbridge-scheduler/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/introducing-amazon-eventbridge-scheduler/</a></li>
+<li><a href="https://docs.aws.amazon.com/compute-optimizer/latest/ug/enhanced-infrastructure-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/compute-optimizer/latest/ug/enhanced-infrastructure-metrics.html</a></li>
+<li><a href="https://aws.amazon.com/premiumsupport/faqs/" target="_blank" rel="noopener">https://aws.amazon.com/premiumsupport/faqs/</a></li>
+<li><a href="https://docs.aws.amazon.com/awssupport/latest/user/cloudwatch-ta.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awssupport/latest/user/cloudwatch-ta.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/simplify-ami-discovery-with-amazon-ec2-and-ssm-parameter-store/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/simplify-ami-discovery-with-amazon-ec2-and-ssm-parameter-store/</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="08-automatizacion-ssm"> Capítulo estudiado</label><div class="pn"><a href="07-multicuenta-gobierno.html">Anterior: Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="09-resiliencia-alta-disponibilidad.html">Siguiente: Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-mapa-de-systems-manager">2. Mapa de Systems Manager</a><a class="d3" href="#estado-actual-de-las-herramientas-diciembre-de-2026">Estado actual de las herramientas (diciembre de 2026)</a><a class="d2" href="#3-managed-nodes-el-requisito-de-todo-lo-demas">3. Managed nodes: el requisito de todo lo demás</a><a class="d3" href="#3-1-default-host-management-configuration-dhmc">3.1 Default Host Management Configuration (DHMC)</a><a class="d3" href="#3-2-vpc-endpoints-para-subnets-privadas">3.2 VPC endpoints para subnets privadas</a><a class="d3" href="#3-3-hybrid-activations">3.3 Hybrid activations</a><a class="d3" href="#3-4-agente-actualizado">3.4 Agente actualizado</a><a class="d2" href="#4-documentos-de-systems-manager">4. Documentos de Systems Manager</a><a class="d2" href="#5-run-command">5. Run Command</a><a class="d3" href="#targets">Targets</a><a class="d3" href="#rate-control">Rate control</a><a class="d3" href="#salida">Salida</a><a class="d3" href="#exit-codes-y-reinicios">Exit codes y reinicios</a><a class="d3" href="#permisos">Permisos</a><a class="d2" href="#6-state-manager">6. State Manager</a><a class="d3" href="#state-manager-o-maintenance-windows">State Manager o Maintenance Windows</a><a class="d2" href="#7-automation">7. Automation</a><a class="d3" href="#7-1-conceptos">7.1 Conceptos</a><a class="d3" href="#7-2-runbook-completo-comentado">7.2 Runbook completo comentado</a><a class="d3" href="#7-3-aws-executescript">7.3 aws:executeScript</a><a class="d3" href="#7-4-contexto-de-permisos">7.4 Contexto de permisos</a><a class="d3" href="#7-5-aprobaciones">7.5 Aprobaciones</a><a class="d3" href="#7-6-rate-control">7.6 Rate control</a><a class="d3" href="#7-7-multi-cuenta-y-multi-region">7.7 Multi-cuenta y multi-Region</a><a class="d3" href="#7-8-que-puede-lanzar-un-runbook">7.8 Qué puede lanzar un runbook</a><a class="d2" href="#8-patch-manager">8. Patch Manager</a><a class="d3" href="#8-1-piezas">8.1 Piezas</a><a class="d3" href="#8-2-patch-baselines">8.2 Patch baselines</a><a class="d3" href="#8-3-patch-groups-y-patch-policies">8.3 Patch groups y patch policies</a><a class="d3" href="#8-4-aws-runpatchbaseline">8.4 AWS-RunPatchBaseline</a><a class="d3" href="#8-5-estados-de-compliance">8.5 Estados de compliance</a><a class="d3" href="#8-6-maintenance-windows">8.6 Maintenance Windows</a><a class="d2" href="#9-inventory-y-compliance">9. Inventory y Compliance</a><a class="d3" href="#9-1-inventory">9.1 Inventory</a><a class="d3" href="#9-2-resource-data-sync-athena-y-multi-cuenta">9.2 Resource data sync, Athena y multi-cuenta</a><a class="d3" href="#9-3-compliance">9.3 Compliance</a><a class="d2" href="#10-session-manager">10. Session Manager</a><a class="d2" href="#11-parameter-store">11. Parameter Store</a><a class="d2" href="#12-distributor-opscenter-y-fleet-manager">12. Distributor, OpsCenter y Fleet Manager</a><a class="d3" href="#incident-manager-y-change-manager">Incident Manager y Change Manager</a><a class="d2" href="#13-quick-setup-y-la-consola-unificada">13. Quick Setup y la consola unificada</a><a class="d2" href="#14-aws-config-para-inventario-y-remediacion">14. AWS Config para inventario y remediación</a><a class="d3" href="#14-1-del-hallazgo-a-la-correccion">14.1 Del hallazgo a la corrección</a><a class="d3" href="#14-2-config-eventbridge-o-state-manager">14.2 Config, EventBridge o State Manager</a><a class="d2" href="#15-step-functions-a-fondo">15. Step Functions a fondo</a><a class="d3" href="#15-1-standard-y-express">15.1 Standard y Express</a><a class="d3" href="#15-2-estados">15.2 Estados</a><a class="d3" href="#15-3-integraciones">15.3 Integraciones</a><a class="d3" href="#15-4-errores-retry-y-catch">15.4 Errores: Retry y Catch</a><a class="d3" href="#15-5-callback-con-task-token">15.5 Callback con task token</a><a class="d3" href="#15-6-map-inline-y-distributed">15.6 Map: inline y distributed</a><a class="d3" href="#15-7-versiones-aliases-y-cross-account">15.7 Versiones, aliases y cross-account</a><a class="d2" href="#16-lambda-para-automatizacion">16. Lambda para automatización</a><a class="d3" href="#16-1-codigo-que-aguanta-en-produccion">16.1 Código que aguanta en producción</a><a class="d3" href="#16-2-invocacion-asincrona">16.2 Invocación asíncrona</a><a class="d3" href="#16-3-concurrencia">16.3 Concurrencia</a><a class="d3" href="#16-4-limite-de-15-minutos">16.4 Límite de 15 minutos</a><a class="d3" href="#16-5-lambda-durable-functions">16.5 Lambda durable functions</a><a class="d2" href="#17-eventbridge-scheduler">17. EventBridge Scheduler</a><a class="d2" href="#18-compute-optimizer-y-trusted-advisor">18. Compute Optimizer y Trusted Advisor</a><a class="d2" href="#19-parcheo-mutable-frente-a-inmutable">19. Parcheo: mutable frente a inmutable</a><a class="d3" href="#pipeline-de-golden-ami">Pipeline de golden AMI</a><a class="d2" href="#20-tablas-de-decision">20. Tablas de decisión</a><a class="d2" href="#21-trampas-tipicas">21. Trampas típicas</a><a class="d2" href="#22-troubleshooting">22. Troubleshooting</a><a class="d2" href="#23-laboratorio-opcional">23. Laboratorio opcional</a><a class="d2" href="#24-repaso-rapido">24. Repaso rápido</a><a class="d2" href="#25-fuentes">25. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

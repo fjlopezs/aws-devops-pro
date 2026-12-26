@@ -1,0 +1,1347 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html" class="on" aria-current="page">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="sam-cdk-service-catalog-appconfig-opsworks-y-terraform-en-aws">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</h1>
+<h2 id="1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</h2>
+<p>CloudFormation es el motor; este capítulo cubre lo que se construye encima y alrededor. La guía del examen lo distribuye entre la <strong>task 2.1</strong> (componentes de infraestructura reutilizables), la <strong>2.2</strong> (estandarizar cuentas y catálogos) y la <strong>2.3</strong> (automatizar la configuración a escala), y reaparece en el dominio 1 cuando se despliega serverless con canary.</p>
+<p>La mayoría de las preguntas son de <strong>elección</strong>: varias herramientas resuelven el problema y una encaja mejor con la restricción (&quot;mínimo esfuerzo operativo&quot;, &quot;sin redeploy&quot;, &quot;autoservicio sin permisos directos&quot;, &quot;el equipo conoce TypeScript&quot;). Por eso el capítulo dedica tanto espacio a los límites entre herramientas como a su funcionamiento.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  C[&quot;Código&lt;br/&gt;TypeScript, Python&quot;] --&gt;|&quot;CDK synth&quot;| F[&quot;&lt;b&gt;CloudFormation&lt;/b&gt;&quot;]:::key
+  S[&quot;Template SAM&quot;] --&gt;|&quot;transform&quot;| F
+  P[&quot;Producto de&lt;br/&gt;Service Catalog&quot;] --&gt;|&quot;autoservicio&lt;br/&gt;con gobierno&quot;| F
+  F --&gt; R[&quot;Recursos&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>La configuración va aparte:</p>
+<ul>
+<li><strong>En ejecución:</strong> AppConfig, Parameter Store y Secrets Manager.</li>
+<li><strong>Del sistema operativo:</strong> Systems Manager State Manager (antes, OpsWorks).</li>
+</ul>
+<h2 id="2-aws-sam">2. AWS SAM</h2>
+<p>SAM es una extensión de CloudFormation: la transform <code>AWS::Serverless-2016-10-31</code> convierte recursos abreviados en recursos normales. Todo lo aprendido de stacks (change sets, rollback, drift, stack policies) se aplica igual. El <strong>SAM CLI</strong> añade build, pruebas locales, empaquetado y despliegue.</p>
+<h3 id="2-1-recursos">2.1 Recursos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Recurso SAM</th>
+<th>Genera</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AWS::Serverless::Function</code></td>
+<td>Lambda function, execution role, event source mappings, permisos, y opcionalmente version, alias y recursos de CodeDeploy</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::Api</code></td>
+<td>API Gateway REST API, deployment y stage</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::HttpApi</code></td>
+<td>API Gateway HTTP API</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::SimpleTable</code></td>
+<td>Tabla DynamoDB con clave simple</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::StateMachine</code></td>
+<td>Step Functions con su role y eventos</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::LayerVersion</code></td>
+<td>Lambda layer</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::Application</code></td>
+<td>Nested stack, desde S3 o Serverless Application Repository</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::GraphQLApi</code></td>
+<td>AppSync</td>
+</tr>
+<tr>
+<td><code>AWS::Serverless::Connector</code></td>
+<td>Permisos IAM entre dos recursos</td>
+</tr>
+</tbody></table></div>
+<p>Template de referencia:</p>
+<pre><code class="hljs"><span class="hljs-attr">AWSTemplateFormatVersion:</span> <span class="hljs-string">&quot;2010-09-09&quot;</span>
+<span class="hljs-attr">Transform:</span> <span class="hljs-string">AWS::Serverless-2016-10-31</span>
+
+<span class="hljs-attr">Parameters:</span>
+  <span class="hljs-attr">Stage:</span> { <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>, <span class="hljs-attr">Default:</span> <span class="hljs-string">dev</span> }
+
+<span class="hljs-attr">Conditions:</span>
+  <span class="hljs-attr">IsProd:</span> <span class="hljs-type">!Equals</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">Stage</span>, <span class="hljs-string">prod</span>]
+
+<span class="hljs-attr">Globals:</span>
+  <span class="hljs-attr">Function:</span>
+    <span class="hljs-attr">Runtime:</span> <span class="hljs-string">python3.13</span>
+    <span class="hljs-attr">Timeout:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">MemorySize:</span> <span class="hljs-number">256</span>
+    <span class="hljs-attr">Tracing:</span> <span class="hljs-string">Active</span>
+    <span class="hljs-attr">Environment:</span>
+      <span class="hljs-attr">Variables:</span>
+        <span class="hljs-attr">TABLE:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Orders</span>
+
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Orders:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::SimpleTable</span>
+
+  <span class="hljs-attr">CreateOrder:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">CodeUri:</span> <span class="hljs-string">src/create_order/</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">app.handler</span>
+      <span class="hljs-attr">AutoPublishAlias:</span> <span class="hljs-string">live</span>                  <span class="hljs-comment"># publica version y mueve el alias</span>
+      <span class="hljs-attr">DeploymentPreference:</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-type">!If</span> [<span class="hljs-string">IsProd</span>, <span class="hljs-string">Canary10Percent5Minutes</span>, <span class="hljs-string">AllAtOnce</span>]
+        <span class="hljs-attr">Alarms:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CreateOrderErrors</span>
+        <span class="hljs-attr">Hooks:</span>
+          <span class="hljs-attr">PreTraffic:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PreTrafficCheck</span>
+      <span class="hljs-attr">Policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">DynamoDBCrudPolicy:</span>                 <span class="hljs-comment"># policy template</span>
+            <span class="hljs-attr">TableName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Orders</span>
+      <span class="hljs-attr">Events:</span>
+        <span class="hljs-attr">Post:</span>
+          <span class="hljs-attr">Type:</span> <span class="hljs-string">HttpApi</span>
+          <span class="hljs-attr">Properties:</span> { <span class="hljs-attr">Path:</span> <span class="hljs-string">/orders</span>, <span class="hljs-attr">Method:</span> <span class="hljs-string">post</span> }
+
+  <span class="hljs-attr">PreTrafficCheck:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">CodeUri:</span> <span class="hljs-string">src/hooks/</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">pre.handler</span>
+      <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;CodeDeployHook_${AWS::StackName}-pre&quot;</span>   <span class="hljs-comment"># prefijo requerido por la policy por defecto</span>
+      <span class="hljs-attr">DeploymentPreference:</span> { <span class="hljs-attr">Enabled:</span> <span class="hljs-literal">false</span> }
+      <span class="hljs-attr">Policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+          <span class="hljs-attr">Statement:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+              <span class="hljs-attr">Action:</span> <span class="hljs-string">codedeploy:PutLifecycleEventHookExecutionStatus</span>
+              <span class="hljs-attr">Resource:</span> <span class="hljs-string">&quot;*&quot;</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+              <span class="hljs-attr">Action:</span> <span class="hljs-string">lambda:InvokeFunction</span>
+              <span class="hljs-attr">Resource:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;arn:${AWS::Partition}:lambda:${AWS::Region}:${AWS::AccountId}:function:*&quot;</span>
+      <span class="hljs-attr">Environment:</span>
+        <span class="hljs-attr">Variables:</span>
+          <span class="hljs-attr">NEW_VERSION:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CreateOrder.Version</span>
+
+  <span class="hljs-attr">CreateOrderErrors:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudWatch::Alarm</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/Lambda</span>
+      <span class="hljs-attr">MetricName:</span> <span class="hljs-string">Errors</span>
+      <span class="hljs-attr">Dimensions:</span>
+        <span class="hljs-bullet">-</span> { <span class="hljs-attr">Name:</span> <span class="hljs-string">FunctionName</span>, <span class="hljs-attr">Value:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CreateOrder</span> }
+        <span class="hljs-bullet">-</span> { <span class="hljs-attr">Name:</span> <span class="hljs-string">Resource</span>, <span class="hljs-attr">Value:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;${CreateOrder}:live&quot;</span> }
+      <span class="hljs-attr">Statistic:</span> <span class="hljs-string">Sum</span>
+      <span class="hljs-attr">Period:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">EvaluationPeriods:</span> <span class="hljs-number">1</span>
+      <span class="hljs-attr">Threshold:</span> <span class="hljs-number">1</span>
+      <span class="hljs-attr">ComparisonOperator:</span> <span class="hljs-string">GreaterThanOrEqualToThreshold</span>
+      <span class="hljs-attr">TreatMissingData:</span> <span class="hljs-string">notBreaching</span></code></pre>
+<h3 id="2-2-deployment-preferences">2.2 Deployment preferences</h3>
+<p>Al combinar <code>AutoPublishAlias</code> con <code>DeploymentPreference</code>, SAM crea una aplicación y un deployment group de CodeDeploy y añade <code>CodeDeployLambdaAliasUpdate</code> al alias.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Canary10Percent5Minutes</code>, <code>10</code>, <code>15</code>, <code>30Minutes</code></td>
+<td>10 % y, pasado el tiempo, el 90 % restante</td>
+</tr>
+<tr>
+<td><code>Linear10PercentEvery1Minute</code>, <code>2</code>, <code>3</code>, <code>10Minutes</code></td>
+<td>10 % adicional en cada intervalo</td>
+</tr>
+<tr>
+<td><code>AllAtOnce</code></td>
+<td>Todo de golpe</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>Alarms</code>: si alguna pasa a <code>ALARM</code> durante el despliegue, CodeDeploy devuelve el alias a la versión anterior y el stack hace rollback.</li>
+<li><code>Hooks</code>: <code>PreTraffic</code> corre antes de mover tráfico (smoke tests contra la versión nueva) y <code>PostTraffic</code> al final. La Lambda <strong>debe llamar</strong> a <code>codedeploy:PutLifecycleEventHookExecutionStatus</code> con <code>Succeeded</code> o <code>Failed</code>. Si no lo hace, el despliegue espera hasta el timeout y falla.</li>
+<li><code>AutoPublishAlias</code> publica una versión cuando cambia <code>CodeUri</code>. Si solo cambia la configuración o el código vive en la misma URI, puede no detectarlo; <code>AutoPublishAliasAllProperties: true</code> amplía la detección.</li>
+<li>La primera vez no hay versión anterior con la que comparar. Se activa en dos pasos: primero <code>AutoPublishAlias</code>, después <code>DeploymentPreference</code>.</li>
+<li>Los clientes deben invocar el <strong>alias</strong>. Si API Gateway apunta a <code>$LATEST</code>, no hay canary. SAM conecta los eventos al alias automáticamente.</li>
+</ul>
+<h3 id="2-3-policy-templates-connectors-y-globals">2.3 Policy templates, connectors y Globals</h3>
+<p>Las <strong>policy templates</strong> generan políticas de mínimo privilegio a partir de un nombre: <code>DynamoDBCrudPolicy</code>, <code>DynamoDBReadPolicy</code>, <code>S3ReadPolicy</code>, <code>S3CrudPolicy</code>, <code>SQSPollerPolicy</code>, <code>SQSSendMessagePolicy</code>, <code>SSMParameterReadPolicy</code>, <code>AWSSecretsManagerGetSecretValuePolicy</code>, <code>LambdaInvokePolicy</code>, <code>StepFunctionsExecutionPolicy</code>, <code>KMSDecryptPolicy</code>. Si la template no necesita parámetros, se pasa un objeto vacío (<code>CloudWatchPutMetricPolicy: {}</code>).</p>
+<p>Los <strong>connectors</strong> expresan la intención (<code>Read</code>, <code>Write</code>) entre un origen y un destino, y SAM genera los permisos.</p>
+<p><strong>Globals</strong> define valores comunes. Los valores simples se sustituyen, los mapas se combinan y las listas se <strong>concatenan</strong>. Un recurso no puede &quot;quitar&quot; un valor global. No afecta a recursos <code>AWS::Lambda::Function</code> normales.</p>
+<h3 id="2-4-sam-cli">2.4 SAM CLI</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Comando</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>sam init</code></td>
+<td>Crear proyecto</td>
+</tr>
+<tr>
+<td><code>sam validate --lint</code></td>
+<td>Validar con cfn-lint</td>
+</tr>
+<tr>
+<td><code>sam build</code> (<code>--use-container</code>)</td>
+<td>Compilar dependencias, en un contenedor parecido al runtime si hay binarios nativos</td>
+</tr>
+<tr>
+<td><code>sam local invoke</code> / <code>start-api</code> / <code>start-lambda</code></td>
+<td>Ejecutar en local con Docker</td>
+</tr>
+<tr>
+<td><code>sam local generate-event s3 put</code></td>
+<td>Generar eventos de prueba</td>
+</tr>
+<tr>
+<td><code>sam package</code></td>
+<td>Subir artefactos a S3 o ECR y reescribir el template</td>
+</tr>
+<tr>
+<td><code>sam deploy --guided</code></td>
+<td>Desplegar; guarda opciones en <code>samconfig.toml</code></td>
+</tr>
+<tr>
+<td><code>sam sync --watch</code></td>
+<td>SAM Accelerate</td>
+</tr>
+<tr>
+<td><code>sam logs --tail</code>, <code>sam traces</code></td>
+<td>Observabilidad</td>
+</tr>
+<tr>
+<td><code>sam remote invoke</code></td>
+<td>Invocar la función desplegada</td>
+</tr>
+<tr>
+<td><code>sam pipeline bootstrap</code> / <code>init</code></td>
+<td>Generar infraestructura y pipeline de CI/CD</td>
+</tr>
+<tr>
+<td><code>sam delete</code></td>
+<td>Borrar el stack y sus artefactos</td>
+</tr>
+</tbody></table></div>
+<p><code>samconfig.toml</code> guarda parámetros por entorno (<code>sam deploy --config-env prod</code>):</p>
+<pre><code class="hljs"><span class="hljs-attr">version</span> = <span class="hljs-number">0.1</span>
+<span class="hljs-section">[prod.deploy.parameters]</span>
+<span class="hljs-attr">stack_name</span> = <span class="hljs-string">&quot;orders-prod&quot;</span>
+<span class="hljs-attr">s3_bucket</span> = <span class="hljs-string">&quot;example-artifacts&quot;</span>
+<span class="hljs-attr">region</span> = <span class="hljs-string">&quot;us-east-1&quot;</span>
+<span class="hljs-attr">capabilities</span> = <span class="hljs-string">&quot;CAPABILITY_IAM&quot;</span>
+<span class="hljs-attr">parameter_overrides</span> = <span class="hljs-string">&quot;Stage=prod&quot;</span>
+<span class="hljs-attr">confirm_changeset</span> = <span class="hljs-literal">true</span>
+<span class="hljs-attr">fail_on_empty_changeset</span> = <span class="hljs-literal">false</span></code></pre>
+<p><strong>SAM Accelerate</strong> (<code>sam sync</code>): sincroniza cambios de código llamando directamente a las APIs de los servicios, sin pasar por CloudFormation, y despliega cambios de infraestructura por CloudFormation. Provoca drift a propósito. Es para <strong>desarrollo</strong>, no para producción.</p>
+<p><strong><code>sam pipeline</code></strong>: <code>bootstrap</code> crea por etapa los roles, el bucket y, si procede, el repositorio ECR; <code>init</code> genera la definición para CodePipeline, GitHub Actions, GitLab, Jenkins o Bitbucket. Para CI externos puede usar OIDC en lugar de claves permanentes.</p>
+<p>En CodePipeline, el patrón manual es: CodeBuild ejecuta <code>sam build</code> y <code>sam package</code> (o <code>aws cloudformation package</code>), y una acción de CloudFormation despliega <code>packaged.yaml</code> con <code>CAPABILITY_IAM</code> y <code>CAPABILITY_AUTO_EXPAND</code>.</p>
+<h3 id="2-5-serverless-application-repository">2.5 Serverless Application Repository</h3>
+<p>Repositorio de aplicaciones SAM reutilizables, con versionado semántico.</p>
+<ul>
+<li>Visibilidad: privada (por defecto), compartida con cuentas concretas o con una organización, o pública.</li>
+<li>Se consumen por consola o anidadas con <code>AWS::Serverless::Application</code>, que exige <code>CAPABILITY_AUTO_EXPAND</code>.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">SlackNotifier:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::Application</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Location:</span>
+        <span class="hljs-attr">ApplicationId:</span> <span class="hljs-string">arn:aws:serverlessrepo:us-east-1:111122223333:applications/slack-notifier</span>
+        <span class="hljs-attr">SemanticVersion:</span> <span class="hljs-number">1.4</span><span class="hljs-number">.0</span>
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">Channel:</span> <span class="hljs-string">ops</span></code></pre>
+<p>Diferencia con Service Catalog: SAR distribuye aplicaciones serverless como código reutilizable; Service Catalog controla quién puede lanzar qué, con qué restricciones y con qué role.</p>
+<h2 id="3-aws-cdk">3. AWS CDK</h2>
+<p>CDK define infraestructura en TypeScript, Python, Java, C# o Go. <code>cdk synth</code> genera templates de CloudFormation y <code>cdk deploy</code> los despliega. Se parece a CDK for Terraform y a Pulumi, pero aquí el estado sigue siendo el del stack de CloudFormation.</p>
+<h3 id="3-1-conceptos">3.1 Conceptos</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;App&quot;] --&gt; S[&quot;Stage (opcional)&lt;br/&gt;agrupa stacks de un entorno&quot;] --&gt; K[&quot;Stack: un stack de CloudFormation&lt;br/&gt;con env (account, region)&quot;]:::key --&gt; L3[&quot;Construct (L3)&quot;] --&gt; L2[&quot;Construct (L2)&quot;] --&gt; L1[&quot;CfnResource (L1)&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Nivel</th>
+<th>Qué es</th>
+<th>Ejemplo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>L1</td>
+<td>Generado uno a uno desde el schema. Prefijo <code>Cfn</code></td>
+<td><code>CfnBucket</code></td>
+</tr>
+<tr>
+<td>L2</td>
+<td>API con valores por defecto sensatos y métodos <code>grant*</code>, <code>metric*</code>, <code>on*</code></td>
+<td><code>s3.Bucket</code>, <code>bucket.grantRead(fn)</code></td>
+</tr>
+<tr>
+<td>L3 (<em>patterns</em>)</td>
+<td>Combina varios recursos</td>
+<td><code>ApplicationLoadBalancedFargateService</code></td>
+</tr>
+</tbody></table></div>
+<p><em>Escape hatch</em>: cuando un L2 no expone una propiedad, se accede a su L1.</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> * <span class="hljs-keyword">as</span> cdk <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;aws-cdk-lib&#x27;</span>;
+<span class="hljs-keyword">import</span> { aws_s3 <span class="hljs-keyword">as</span> s3, aws_lambda <span class="hljs-keyword">as</span> lambda, aws_dynamodb <span class="hljs-keyword">as</span> ddb } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;aws-cdk-lib&#x27;</span>;
+<span class="hljs-keyword">import</span> { <span class="hljs-title class_">Construct</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;constructs&#x27;</span>;
+
+<span class="hljs-keyword">export</span> <span class="hljs-keyword">class</span> <span class="hljs-title class_">OrdersStack</span> <span class="hljs-keyword">extends</span> <span class="hljs-title class_ inherited__">cdk.Stack</span> {
+  <span class="hljs-title function_">constructor</span>(<span class="hljs-params"><span class="hljs-attr">scope</span>: <span class="hljs-title class_">Construct</span>, <span class="hljs-attr">id</span>: <span class="hljs-built_in">string</span>, <span class="hljs-attr">props</span>?: cdk.<span class="hljs-title class_">StackProps</span></span>) {
+    <span class="hljs-variable language_">super</span>(scope, id, props);
+
+    <span class="hljs-keyword">const</span> table = <span class="hljs-keyword">new</span> ddb.<span class="hljs-title class_">TableV2</span>(<span class="hljs-variable language_">this</span>, <span class="hljs-string">&#x27;Orders&#x27;</span>, {
+      <span class="hljs-attr">partitionKey</span>: { <span class="hljs-attr">name</span>: <span class="hljs-string">&#x27;pk&#x27;</span>, <span class="hljs-attr">type</span>: ddb.<span class="hljs-property">AttributeType</span>.<span class="hljs-property">STRING</span> },
+      <span class="hljs-attr">removalPolicy</span>: cdk.<span class="hljs-property">RemovalPolicy</span>.<span class="hljs-property">RETAIN</span>,        <span class="hljs-comment">// DeletionPolicy y UpdateReplacePolicy</span>
+    });
+
+    <span class="hljs-keyword">const</span> fn = <span class="hljs-keyword">new</span> lambda.<span class="hljs-title class_">Function</span>(<span class="hljs-variable language_">this</span>, <span class="hljs-string">&#x27;Create&#x27;</span>, {
+      <span class="hljs-attr">runtime</span>: lambda.<span class="hljs-property">Runtime</span>.<span class="hljs-property">PYTHON_3_13</span>,
+      <span class="hljs-attr">handler</span>: <span class="hljs-string">&#x27;app.handler&#x27;</span>,
+      <span class="hljs-attr">code</span>: lambda.<span class="hljs-property">Code</span>.<span class="hljs-title function_">fromAsset</span>(<span class="hljs-string">&#x27;src/create_order&#x27;</span>), <span class="hljs-comment">// asset: se sube al bucket de bootstrap</span>
+      <span class="hljs-attr">environment</span>: { <span class="hljs-attr">TABLE</span>: table.<span class="hljs-property">tableName</span> },
+    });
+    table.<span class="hljs-title function_">grantReadWriteData</span>(fn);                      <span class="hljs-comment">// policy de minimo privilegio</span>
+
+    <span class="hljs-keyword">const</span> bucket = <span class="hljs-keyword">new</span> s3.<span class="hljs-title class_">Bucket</span>(<span class="hljs-variable language_">this</span>, <span class="hljs-string">&#x27;Uploads&#x27;</span>, { <span class="hljs-attr">enforceSSL</span>: <span class="hljs-literal">true</span> });
+    <span class="hljs-keyword">const</span> cfn = bucket.<span class="hljs-property">node</span>.<span class="hljs-property">defaultChild</span> <span class="hljs-keyword">as</span> s3.<span class="hljs-property">CfnBucket</span>;   <span class="hljs-comment">// escape hatch</span>
+    cfn.<span class="hljs-title function_">addPropertyOverride</span>(<span class="hljs-string">&#x27;AccelerateConfiguration.AccelerationStatus&#x27;</span>, <span class="hljs-string">&#x27;Enabled&#x27;</span>);
+  }
+}</code></pre>
+<p>El <strong>logical ID</strong> se deriva de la ruta del construct. Renombrar un construct o moverlo a otro scope cambia el logical ID y <strong>reemplaza el recurso</strong>. En recursos con estado, eso significa pérdida de datos si no hay <code>RETAIN</code>. Contramedidas: pruebas que fijen logical IDs, <code>overrideLogicalId</code>, o <code>cdk refactor</code> (en preview, sobre stack refactoring).</p>
+<h3 id="3-2-environments-context-y-tokens">3.2 Environments, context y tokens</h3>
+<ul>
+<li>Un stack <strong>sin</strong> <code>env</code> es <em>environment-agnostic</em>: se despliega donde apunten las credenciales, pero no puede hacer lookups. Para producción se fijan cuenta y Region.</li>
+<li>Los <em>lookups</em> (<code>Vpc.fromLookup</code>, <code>HostedZone.fromLookup</code>, <code>MachineImage.lookup</code>) consultan la cuenta al sintetizar y guardan el resultado en <code>cdk.context.json</code>. <strong>Ese archivo se versiona en Git</strong>: hace que la síntesis sea determinista. Sin él, un CI sin credenciales falla o una AMI nueva provoca reemplazos inesperados. Se refresca con <code>cdk context --reset</code> o <code>--clear</code>.</li>
+<li>Los <em>tokens</em> son valores que solo se conocen al desplegar (<code>bucket.bucketName</code> parece un string, pero es un <code>Ref</code>). Por eso no sirven en un <code>if</code>.</li>
+</ul>
+<h3 id="3-3-bootstrap">3.3 Bootstrap</h3>
+<p>Antes de desplegar en una combinación de cuenta y Region hay que ejecutar <code>cdk bootstrap</code>. Crea el stack <code>CDKToolkit</code> con:</p>
+<ul>
+<li>Bucket S3 y repositorio ECR para <strong>assets</strong>.</li>
+<li>Roles: deployment action, file publishing, image publishing, lookup y <strong>CloudFormation execution</strong>.</li>
+<li>El parámetro SSM <code>/cdk-bootstrap/&lt;qualifier&gt;/version</code>.</li>
+</ul>
+<p>El qualifier por defecto es <code>hnb659fds</code>.</p>
+<p>Cross-account: la cuenta destino tiene que <strong>confiar</strong> en la del pipeline.</p>
+<pre><code class="hljs"><span class="hljs-comment"># En la cuenta destino 222233334444, confiando en la cuenta de herramientas 111122223333</span>
+cdk bootstrap aws://222233334444/us-east-1 \
+  <span class="hljs-attr">--trust</span> 111122223333 \
+  <span class="hljs-attr">--cloudformation-execution-policies</span> arn:aws:iam::222233334444:policy/CdkExecBoundary \
+  <span class="hljs-attr">--termination-protection</span></code></pre>
+<ul>
+<li><code>--trust</code> exige indicar <code>--cloudformation-execution-policies</code>. La lista reemplaza a la anterior: hay que repetir todas las cuentas de confianza.</li>
+<li>El execution role tiene <code>AdministratorAccess</code> por defecto. Reducirlo es la respuesta a &quot;cumplir mínimo privilegio con CDK&quot;.</li>
+<li>Para bootstrap en toda una organización: <code>cdk bootstrap --show-template &gt; bootstrap.yaml</code> y desplegar con StackSets.</li>
+<li>Quien ejecuta <code>cdk deploy</code> solo necesita <code>sts:AssumeRole</code> sobre los roles de bootstrap.</li>
+</ul>
+<div class="dg"><pre class="mermaid">flowchart TB
+  P[&quot;Pipeline&lt;br/&gt;111122223333&quot;] --&gt;|&quot;AssumeRole&quot;| D
+  subgraph B[&quot;Cuenta 222233334444&quot;]
+    D[&quot;deploy-role&quot;]:::key --&gt;|&quot;PassRole&quot;| C[&quot;cfn-exec-role&quot;] --&gt;|&quot;crea&quot;| R[&quot;Recursos&quot;]
+  end
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<h3 id="3-4-cli">3.4 CLI</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Comando</th>
+<th>Qué hace</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cdk synth</code></td>
+<td>Genera <code>cdk.out</code> (cloud assembly)</td>
+</tr>
+<tr>
+<td><code>cdk diff</code></td>
+<td>Compara con lo desplegado. Es el <code>plan</code>, sin ver drift</td>
+</tr>
+<tr>
+<td><code>cdk deploy --require-approval never/any-change/broadening</code></td>
+<td><code>broadening</code> por defecto: pide confirmación si se amplían permisos. En CI se usa <code>never</code></td>
+</tr>
+<tr>
+<td><code>cdk deploy --hotswap</code></td>
+<td>Actualiza Lambda, Step Functions o imágenes de ECS sin CloudFormation. Provoca drift: solo desarrollo</td>
+</tr>
+<tr>
+<td><code>cdk watch</code></td>
+<td>Despliegue continuo en desarrollo</td>
+</tr>
+<tr>
+<td><code>cdk drift</code></td>
+<td>Detecta drift</td>
+</tr>
+<tr>
+<td><code>cdk import</code></td>
+<td>Adopta recursos existentes en un stack</td>
+</tr>
+<tr>
+<td><code>cdk migrate</code></td>
+<td>Genera una app desde un stack, template o recursos escaneados</td>
+</tr>
+<tr>
+<td><code>cdk rollback</code></td>
+<td>Recupera un stack fallido desplegado con <code>--no-rollback</code></td>
+</tr>
+<tr>
+<td><code>cdk gc</code></td>
+<td>Limpia assets sin uso</td>
+</tr>
+<tr>
+<td><code>cdk destroy</code></td>
+<td>Borra</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-5-aspects-cdk-nag-y-validacion">3.5 Aspects, cdk-nag y validación</h3>
+<p>Un <strong>Aspect</strong> recorre el árbol de constructs durante la síntesis y puede validar o modificar. Se usa para tags, cifrado obligatorio o normas de seguridad:</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> { <span class="hljs-title class_">Aspects</span>, <span class="hljs-title class_">Annotations</span>, <span class="hljs-title class_">IAspect</span>, <span class="hljs-title class_">Tags</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;aws-cdk-lib&#x27;</span>;
+<span class="hljs-keyword">import</span> { <span class="hljs-title class_">IConstruct</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;constructs&#x27;</span>;
+<span class="hljs-keyword">import</span> { <span class="hljs-title class_">AwsSolutionsChecks</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;cdk-nag&#x27;</span>;
+
+<span class="hljs-keyword">class</span> <span class="hljs-title class_">RequireVersioning</span> <span class="hljs-keyword">implements</span> <span class="hljs-title class_">IAspect</span> {
+  <span class="hljs-title function_">visit</span>(<span class="hljs-params"><span class="hljs-attr">node</span>: <span class="hljs-title class_">IConstruct</span></span>) {
+    <span class="hljs-keyword">if</span> (node <span class="hljs-keyword">instanceof</span> s3.<span class="hljs-property">CfnBucket</span> &amp;&amp; !node.<span class="hljs-property">versioningConfiguration</span>) {
+      <span class="hljs-title class_">Annotations</span>.<span class="hljs-title function_">of</span>(node).<span class="hljs-title function_">addError</span>(<span class="hljs-string">&#x27;El bucket debe tener versioning&#x27;</span>);  <span class="hljs-comment">// synth falla</span>
+    }
+  }
+}
+<span class="hljs-title class_">Tags</span>.<span class="hljs-title function_">of</span>(app).<span class="hljs-title function_">add</span>(<span class="hljs-string">&#x27;Team&#x27;</span>, <span class="hljs-string">&#x27;orders&#x27;</span>);
+<span class="hljs-title class_">Aspects</span>.<span class="hljs-title function_">of</span>(app).<span class="hljs-title function_">add</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">RequireVersioning</span>());
+<span class="hljs-title class_">Aspects</span>.<span class="hljs-title function_">of</span>(app).<span class="hljs-title function_">add</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">AwsSolutionsChecks</span>());</code></pre>
+<p><code>cdk-nag</code> empaqueta reglas (AWS Solutions, HIPAA, NIST 800-53, PCI DSS). CDK admite además plugins de validación, como <code>CfnGuardValidator</code> con reglas de Guard. Los controles en la síntesis <strong>son evitables</strong>: un desarrollador puede quitarlos. Para imponerlos, CloudFormation Hooks.</p>
+<h3 id="3-6-pruebas">3.6 Pruebas</h3>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> { <span class="hljs-title class_">Template</span>, <span class="hljs-title class_">Match</span> } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;aws-cdk-lib/assertions&#x27;</span>;
+
+<span class="hljs-title function_">test</span>(<span class="hljs-string">&#x27;la tabla se conserva&#x27;</span>, <span class="hljs-function">() =&gt;</span> {
+  <span class="hljs-keyword">const</span> app = <span class="hljs-keyword">new</span> cdk.<span class="hljs-title class_">App</span>();
+  <span class="hljs-keyword">const</span> t = <span class="hljs-title class_">Template</span>.<span class="hljs-title function_">fromStack</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">OrdersStack</span>(app, <span class="hljs-string">&#x27;T&#x27;</span>));
+  t.<span class="hljs-title function_">resourceCountIs</span>(<span class="hljs-string">&#x27;AWS::DynamoDB::GlobalTable&#x27;</span>, <span class="hljs-number">1</span>);
+  t.<span class="hljs-title function_">hasResource</span>(<span class="hljs-string">&#x27;AWS::DynamoDB::GlobalTable&#x27;</span>, { <span class="hljs-title class_">DeletionPolicy</span>: <span class="hljs-string">&#x27;Retain&#x27;</span> });
+  t.<span class="hljs-title function_">hasResourceProperties</span>(<span class="hljs-string">&#x27;AWS::Lambda::Function&#x27;</span>, { <span class="hljs-title class_">Runtime</span>: <span class="hljs-title class_">Match</span>.<span class="hljs-title function_">stringLikeRegexp</span>(<span class="hljs-string">&#x27;python&#x27;</span>) });
+});</code></pre>
+<ul>
+<li><strong>Fine-grained assertions</strong>: comprueban propiedades concretas. Son la base.</li>
+<li><strong>Snapshot tests</strong>: comparan el template completo. Útiles al refactorizar; ruidosos al actualizar CDK.</li>
+<li><strong>Integration tests</strong> (<code>integ-tests</code>): despliegan de verdad.</li>
+</ul>
+<h3 id="3-7-cdk-pipelines">3.7 CDK Pipelines</h3>
+<p>Un construct que crea un CodePipeline <strong>self-mutating</strong>: tras el <code>synth</code>, el pipeline se actualiza a sí mismo si el código cambió su definición. Solo el primer <code>cdk deploy</code> es manual.</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> { pipelines } <span class="hljs-keyword">from</span> <span class="hljs-string">&#x27;aws-cdk-lib&#x27;</span>;
+
+<span class="hljs-keyword">const</span> pipeline = <span class="hljs-keyword">new</span> pipelines.<span class="hljs-title class_">CodePipeline</span>(<span class="hljs-variable language_">this</span>, <span class="hljs-string">&#x27;Pipeline&#x27;</span>, {
+  <span class="hljs-attr">crossAccountKeys</span>: <span class="hljs-literal">true</span>,                    <span class="hljs-comment">// KMS key, necesaria para otras cuentas</span>
+  <span class="hljs-attr">synth</span>: <span class="hljs-keyword">new</span> pipelines.<span class="hljs-title class_">ShellStep</span>(<span class="hljs-string">&#x27;Synth&#x27;</span>, {
+    <span class="hljs-attr">input</span>: pipelines.<span class="hljs-property">CodePipelineSource</span>.<span class="hljs-title function_">connection</span>(<span class="hljs-string">&#x27;example-org/orders&#x27;</span>, <span class="hljs-string">&#x27;main&#x27;</span>, {
+      <span class="hljs-attr">connectionArn</span>: <span class="hljs-string">&#x27;arn:aws:codeconnections:us-east-1:111122223333:connection/EXAMPLE&#x27;</span>,
+    }),
+    <span class="hljs-attr">commands</span>: [<span class="hljs-string">&#x27;npm ci&#x27;</span>, <span class="hljs-string">&#x27;npm test&#x27;</span>, <span class="hljs-string">&#x27;npx cdk synth&#x27;</span>],
+  }),
+});
+
+pipeline.<span class="hljs-title function_">addStage</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">OrdersStage</span>(<span class="hljs-variable language_">this</span>, <span class="hljs-string">&#x27;Staging&#x27;</span>, {
+  <span class="hljs-attr">env</span>: { <span class="hljs-attr">account</span>: <span class="hljs-string">&#x27;222233334444&#x27;</span>, <span class="hljs-attr">region</span>: <span class="hljs-string">&#x27;us-east-1&#x27;</span> },
+}), {
+  <span class="hljs-attr">post</span>: [<span class="hljs-keyword">new</span> pipelines.<span class="hljs-title class_">ShellStep</span>(<span class="hljs-string">&#x27;Smoke&#x27;</span>, { <span class="hljs-attr">commands</span>: [<span class="hljs-string">&#x27;curl -Ssf https://staging.example.com/health&#x27;</span>] })],
+});
+
+pipeline.<span class="hljs-title function_">addStage</span>(<span class="hljs-keyword">new</span> <span class="hljs-title class_">OrdersStage</span>(<span class="hljs-variable language_">this</span>, <span class="hljs-string">&#x27;Prod&#x27;</span>, {
+  <span class="hljs-attr">env</span>: { <span class="hljs-attr">account</span>: <span class="hljs-string">&#x27;333344445555&#x27;</span>, <span class="hljs-attr">region</span>: <span class="hljs-string">&#x27;us-east-1&#x27;</span> },
+}), { <span class="hljs-attr">pre</span>: [<span class="hljs-keyword">new</span> pipelines.<span class="hljs-title class_">ManualApprovalStep</span>(<span class="hljs-string">&#x27;Aprobar&#x27;</span>)] });</code></pre>
+<p><code>addWave</code> despliega varios stages en paralelo, por ejemplo varias Regions.</p>
+<h3 id="3-8-problemas-frecuentes-de-cdk">3.8 Problemas frecuentes de CDK</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SSM parameter /cdk-bootstrap/hnb659fds/version not found</code></td>
+<td>Cuenta o Region sin bootstrap</td>
+<td><code>cdk bootstrap</code> en ese environment</td>
+</tr>
+<tr>
+<td><code>Policy contains a statement with one or more invalid principals</code></td>
+<td>La cuenta destino del pipeline no tiene bootstrap</td>
+<td>Bootstrap con <code>--trust</code></td>
+</tr>
+<tr>
+<td><code>Need to perform AWS calls for account X, but no credentials</code></td>
+<td>Lookup sin entrada en <code>cdk.context.json</code></td>
+<td>Sintetizar en local y hacer commit del archivo</td>
+</tr>
+<tr>
+<td><code>Export X cannot be deleted as it is in use</code></td>
+<td>CDK creó un export automático por una referencia entre stacks</td>
+<td>Desplegar en dos pasos con <code>this.exportValue(...)</code></td>
+</tr>
+<tr>
+<td>Un refactor reemplaza la base de datos</td>
+<td>Cambió la ruta del construct</td>
+<td><code>overrideLogicalId</code>, <code>cdk refactor</code>, revisar <code>cdk diff</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="4-aws-service-catalog">4. AWS Service Catalog</h2>
+<p>Permite publicar <strong>productos</strong> aprobados que los usuarios lanzan sin tener permisos sobre los servicios subyacentes.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  PF[&quot;Portfolio&quot;] --&gt;|&quot;contiene&quot;| PR[&quot;Product&lt;br/&gt;versiones = provisioning artifacts&quot;]
+  PF --&gt; IAM[&quot;Acceso IAM&quot;]
+  PF --&gt; SH[&quot;Shares&lt;br/&gt;cuentas / OU&quot;]
+  PR --&gt; CO[&quot;Constraints&lt;br/&gt;launch, template, stack set...&quot;]
+  U[&quot;Usuario final&quot;] --&gt;|&quot;lanza&quot;| PP[&quot;Provisioned product&lt;br/&gt;un stack de CloudFormation&quot;]:::key
+  CO --&gt;|&quot;limitan&quot;| PP
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<h3 id="4-1-permisos">4.1 Permisos</h3>
+<ul>
+<li><strong>Administrador</strong>: <code>AWSServiceCatalogAdminFullAccess</code>. Crea portfolios y productos.</li>
+<li><strong>Usuario final</strong>: <code>AWSServiceCatalogEndUserFullAccess</code>, y además debe estar asociado al portfolio (usuario, grupo o role).</li>
+</ul>
+<h3 id="4-2-constraints">4.2 Constraints</h3>
+<p>Se aplican a la combinación de portfolio y producto.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Constraint</th>
+<th>Para qué</th>
+<th>Detalle</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Launch</strong></td>
+<td>Role que Service Catalog asume para lanzar, actualizar y terminar</td>
+<td>Sin ella, el usuario necesita permisos sobre EC2, RDS, etc.</td>
+</tr>
+<tr>
+<td><strong>Template</strong></td>
+<td>Restringe parámetros con <code>Rules</code></td>
+<td>Por ejemplo, solo <code>t3.micro</code> en este portfolio</td>
+</tr>
+<tr>
+<td><strong>Stack set</strong></td>
+<td>Lanza el producto en varias cuentas y Regions con StackSets</td>
+<td>Define cuentas, Regions y roles</td>
+</tr>
+<tr>
+<td><strong>Tag update</strong></td>
+<td>Permite o no cambiar tags del provisioned product</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Notification</strong></td>
+<td>Eventos del stack a un topic SNS</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p>La <strong>launch constraint</strong> es la pieza más preguntada: &quot;usuarios sin permisos de EC2 ni RDS deben desplegar entornos aprobados&quot;. El role confía en <code>servicecatalog.amazonaws.com</code> y necesita permisos de CloudFormation, de los servicios del producto y lectura del template:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;cloudformation:CreateStack&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudformation:UpdateStack&quot;</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-string">&quot;cloudformation:DeleteStack&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudformation:DescribeStacks&quot;</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-string">&quot;cloudformation:DescribeStackEvents&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudformation:GetTemplateSummary&quot;</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-string">&quot;cloudformation:SetStackPolicy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudformation:ValidateTemplate&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:GetObject&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;s3:ExistingObjectTag/servicecatalog:provisioning&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;true&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;rds:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ec2:*SecurityGroup*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>En portfolios compartidos se define por <strong>nombre</strong> de role (<em>local role name</em>), no por ARN: el role se resuelve en la cuenta donde se lanza, y debe existir allí. Suele crearse con StackSets.</p>
+<p>Ejemplo de template constraint:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Rules&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;SoloInstanciasPequenas&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Assertions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Assert&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Fn::Contains&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">[</span><span class="hljs-string">&quot;t3.micro&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;t3.small&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Ref&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;InstanceType&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;AssertDescription&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;InstanceType debe ser t3.micro o t3.small&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="4-3-compartir-entre-cuentas">4.3 Compartir entre cuentas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Método</th>
+<th>Cómo funciona</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Account-to-account</td>
+<td>Se comparte con un account ID; el administrador destino <strong>importa</strong> el portfolio</td>
+</tr>
+<tr>
+<td>Organizations</td>
+<td>Se comparte con la organización, OUs o cuentas, desde la management account o un delegated administrator. No hace falta importarlo</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Lo compartido es una <strong>referencia</strong>: los cambios del origen se propagan.</li>
+<li>El destinatario no puede modificar productos ni constraints. Puede dar acceso a sus roles, o agregar productos importados a un <strong>portfolio local</strong> para poner sus propias constraints.</li>
+<li><em>Principal name sharing</em> permite asociar un nombre de role que existe en todas las cuentas, solo con Organizations.</li>
+</ul>
+<h3 id="4-4-versiones-tagoptions-y-service-actions">4.4 Versiones, TagOptions y service actions</h3>
+<ul>
+<li>Publicar una <strong>versión nueva</strong> no actualiza lo ya lanzado: cada usuario (o un proceso) actualiza su provisioned product. Una versión antigua se puede marcar como <em>deprecated</em> o inactiva.</li>
+<li><strong>TagOptions</strong>: biblioteca de pares clave-valor asociados a portfolios o productos. Obligan a elegir tags válidos al lanzar.</li>
+<li><strong>Service actions</strong>: permiten al usuario final ejecutar un documento de Systems Manager Automation (por ejemplo, reiniciar la instancia) sobre su producto, sin darle permisos de SSM ni EC2.</li>
+</ul>
+<h3 id="4-5-terraform">4.5 Terraform</h3>
+<p>Service Catalog admite configuraciones de Terraform como productos de tipo <code>EXTERNAL</code> (antes <em>Terraform Open Source</em>) y <code>TERRAFORM_CLOUD</code>. Requiere un <strong>provisioning engine</strong> instalado en una cuenta hub y una launch constraint. No admite stack set constraints, service actions ni TagOptions.</p>
+<h3 id="4-6-escenarios">4.6 Escenarios</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Y no</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Autoservicio de entornos aprobados sin permisos directos</td>
+<td>Service Catalog + launch constraint</td>
+<td>Dar acceso a CloudFormation</td>
+<td>El usuario podría lanzar cualquier template</td>
+</tr>
+<tr>
+<td>Limitar tipos de instancia según el equipo</td>
+<td>Template constraint por portfolio</td>
+<td>Dos templates distintos</td>
+<td>Un solo producto, dos portfolios</td>
+</tr>
+<tr>
+<td>Mismo catálogo en 60 cuentas</td>
+<td>Portfolio compartido por Organizations</td>
+<td>Copiar productos</td>
+<td>Referencia sincronizada</td>
+</tr>
+<tr>
+<td>Baseline obligatoria, sin que nadie la pida</td>
+<td>StackSets</td>
+<td>Service Catalog</td>
+<td>El catálogo es a demanda</td>
+</tr>
+<tr>
+<td>Crear cuentas nuevas con autoservicio</td>
+<td>Control Tower Account Factory</td>
+<td>Producto propio</td>
+<td>Account Factory ya es un producto de Service Catalog</td>
+</tr>
+</tbody></table></div>
+<h2 id="5-aws-appconfig">5. AWS AppConfig</h2>
+<p>Despliega <strong>configuración</strong> (feature flags, límites, listas) separada del código, con validación, despliegue gradual y rollback automático. Es una capacidad de Systems Manager.</p>
+<h3 id="5-1-componentes">5.1 Componentes</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Application</strong></td>
+<td>Agrupa todo lo de una aplicación</td>
+</tr>
+<tr>
+<td><strong>Environment</strong></td>
+<td>Destino lógico (<code>prod</code>, <code>beta</code>). Aquí se asocian <strong>alarmas</strong> de CloudWatch y el role para leerlas</td>
+</tr>
+<tr>
+<td><strong>Configuration profile</strong></td>
+<td>Origen de los datos, tipo (feature flags o freeform) y <strong>validators</strong></td>
+</tr>
+<tr>
+<td><strong>Deployment strategy</strong></td>
+<td>Velocidad del despliegue y bake time</td>
+</tr>
+<tr>
+<td><strong>Deployment</strong></td>
+<td>Una versión de la configuración hacia un environment</td>
+</tr>
+</tbody></table></div>
+<p>Orígenes de la configuración: AppConfig hosted configuration store (el más simple; imprescindible para feature flags), S3, Parameter Store, Secrets Manager, documentos de SSM y CodePipeline.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Origen</th>
+<th>Tamaño</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Hosted</td>
+<td>2 MB por defecto, 4 MB máximo</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>2 MB</td>
+</tr>
+<tr>
+<td>Parameter Store</td>
+<td>4 KB (standard), 8 KB (advanced)</td>
+</tr>
+<tr>
+<td>Secrets Manager y documentos SSM</td>
+<td>64 KB</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-2-validators">5.2 Validators</h3>
+<p>Hasta dos por profile. Se ejecutan <strong>antes</strong> de empezar el despliegue; si fallan, no llega a ningún cliente.</p>
+<ul>
+<li><strong>JSON Schema</strong>: valida estructura, tipos y rangos.</li>
+<li><strong>Lambda</strong>: valida lógica de negocio (&quot;el límite no puede superar la capacidad de la tabla&quot;). Tiene 15 segundos, y falla si lanza una excepción. Necesita permiso de invocación para <code>appconfig.amazonaws.com</code>.</li>
+</ul>
+<h3 id="5-3-deployment-strategies">5.3 Deployment strategies</h3>
+<p>Una estrategia define tipo (linear o exponential), <em>growth factor</em>, duración y <strong>bake time</strong>, el periodo de vigilancia tras llegar al 100 %.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Predefinida</th>
+<th>Comportamiento</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AppConfig.Linear20PercentEvery6Minutes</code></td>
+<td>20 % cada 6 min, 30 min, bake 30 min</td>
+<td>Recomendada en producción</td>
+</tr>
+<tr>
+<td><code>AppConfig.Canary10Percent20Minutes</code></td>
+<td>Crecimiento exponencial desde 10 % en 20 min, bake 10 min</td>
+<td>Producción</td>
+</tr>
+<tr>
+<td><code>AppConfig.AllAtOnce</code></td>
+<td>Inmediato, bake 10 min</td>
+<td>Cambios urgentes</td>
+</tr>
+<tr>
+<td><code>AppConfig.Linear50PercentEvery30Seconds</code></td>
+<td>50 % cada 30 s, bake 1 min</td>
+<td>Pruebas</td>
+</tr>
+</tbody></table></div>
+<p>Si una alarma del environment entra en <code>ALARM</code> durante el despliegue <strong>o el bake time</strong>, AppConfig revierte a la versión anterior. Sin alarmas asociadas no hay rollback automático: es el distractor clásico. El environment necesita un role con <code>cloudwatch:DescribeAlarms</code>.</p>
+<h3 id="5-4-leer-la-configuracion">5.4 Leer la configuración</h3>
+<p>El cliente abre una sesión y consulta periódicamente:</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> boto3, json, time
+client = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;appconfigdata&quot;</span>)
+token = client.<span class="hljs-title function_ invoke__">start_configuration_session</span>(
+    ApplicationIdentifier=<span class="hljs-string">&quot;orders&quot;</span>, EnvironmentIdentifier=<span class="hljs-string">&quot;prod&quot;</span>,
+    ConfigurationProfileIdentifier=<span class="hljs-string">&quot;flags&quot;</span>,
+)[<span class="hljs-string">&quot;InitialConfigurationToken&quot;</span>]
+config = {}
+<span class="hljs-keyword">while</span> <span class="hljs-literal">True</span>:
+    r = client.<span class="hljs-title function_ invoke__">get_latest_configuration</span>(ConfigurationToken=token)
+    token = r[<span class="hljs-string">&quot;NextPollConfigurationToken&quot;</span>]     <span class="hljs-comment"># cada token sirve una sola vez</span>
+    body = r[<span class="hljs-string">&quot;Configuration&quot;</span>].<span class="hljs-title function_ invoke__">read</span>()
+    <span class="hljs-keyword">if</span> body:                                    <span class="hljs-comment"># vacio = sin cambios</span>
+        config = json.<span class="hljs-title function_ invoke__">loads</span>(body)
+    time.<span class="hljs-title function_ invoke__">sleep</span>(r[<span class="hljs-string">&quot;NextPollIntervalInSeconds&quot;</span>])</code></pre>
+<p>Lo recomendado es <strong>AWS AppConfig Agent</strong>, que lo hace por ti y guarda caché. En Lambda va como <strong>extension</strong> (un layer):</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> json, urllib.request
+URL = <span class="hljs-string">&quot;http://localhost:2772/applications/orders/environments/prod/configurations/flags&quot;</span>
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    flags = json.<span class="hljs-title function_ invoke__">loads</span>(urllib.<span class="hljs-property">request</span>.<span class="hljs-title function_ invoke__">urlopen</span>(URL).<span class="hljs-title function_ invoke__">read</span>())
+    <span class="hljs-keyword">if</span> flags[<span class="hljs-string">&quot;new_checkout&quot;</span>][<span class="hljs-string">&quot;enabled&quot;</span>]:
+        ...</code></pre>
+<ul>
+<li>Variables: <code>AWS_APPCONFIG_EXTENSION_POLL_INTERVAL_SECONDS</code> (45 por defecto) y <code>AWS_APPCONFIG_EXTENSION_PREFETCH_LIST</code> (reduce el cold start).</li>
+<li>El execution role necesita <code>appconfig:StartConfigurationSession</code> y <code>appconfig:GetLatestConfiguration</code>.</li>
+<li>En EC2, ECS y EKS el agente corre como proceso o sidecar con el mismo endpoint.</li>
+<li>Un cambio llega <strong>sin redeploy</strong>. Cambiar una environment variable de Lambda exige actualizar la función.</li>
+</ul>
+<p>Ejemplo en CloudFormation:</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">App:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AppConfig::Application</span>
+    <span class="hljs-attr">Properties:</span> { <span class="hljs-attr">Name:</span> <span class="hljs-string">orders</span> }
+  <span class="hljs-attr">Prod:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AppConfig::Environment</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ApplicationId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">App</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">prod</span>
+      <span class="hljs-attr">Monitors:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">AlarmArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">ErrorAlarm.Arn</span>
+          <span class="hljs-attr">AlarmRoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">AlarmRole.Arn</span>
+  <span class="hljs-attr">Limits:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AppConfig::ConfigurationProfile</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ApplicationId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">App</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">limits</span>
+      <span class="hljs-attr">LocationUri:</span> <span class="hljs-string">hosted</span>
+      <span class="hljs-attr">Validators:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Type:</span> <span class="hljs-string">JSON_SCHEMA</span>
+          <span class="hljs-attr">Content:</span> <span class="hljs-string">&#x27;{&quot;type&quot;:&quot;object&quot;,&quot;properties&quot;:{&quot;maxItems&quot;:{&quot;type&quot;:&quot;integer&quot;,&quot;maximum&quot;:500}},&quot;required&quot;:[&quot;maxItems&quot;]}&#x27;</span></code></pre>
+<h3 id="5-5-appconfig-parameter-store-y-secrets-manager">5.5 AppConfig, Parameter Store y Secrets Manager</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>AppConfig</th>
+<th>Parameter Store</th>
+<th>Secrets Manager</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Para</td>
+<td>Configuración dinámica y feature flags</td>
+<td>Valores simples, jerarquías, AMI IDs</td>
+<td>Credenciales</td>
+</tr>
+<tr>
+<td>Validación previa</td>
+<td>JSON Schema o Lambda</td>
+<td>Solo <code>AllowedPattern</code> y tipo de dato</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Despliegue gradual</td>
+<td>Sí</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Rollback por alarma</td>
+<td>Sí</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Rotación</td>
+<td>No</td>
+<td>No integrada</td>
+<td>Sí, administrada o con Lambda</td>
+</tr>
+<tr>
+<td>Cifrado</td>
+<td>Sí</td>
+<td><code>SecureString</code> con KMS</td>
+<td>Siempre</td>
+</tr>
+<tr>
+<td>Réplica multi-Region</td>
+<td>No integrada</td>
+<td>No integrada</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Cross-account</td>
+<td>Con roles</td>
+<td>Advanced tier, con AWS RAM</td>
+<td>Resource policy + KMS key propia</td>
+</tr>
+<tr>
+<td>Tamaño</td>
+<td>Hasta 4 MB hosted</td>
+<td>4 KB / 8 KB</td>
+<td>64 KB</td>
+</tr>
+<tr>
+<td>Costo</td>
+<td>Por solicitudes y configuraciones recibidas</td>
+<td>Standard gratis</td>
+<td>Por secreto y llamadas</td>
+</tr>
+</tbody></table></div>
+<p>Parameter Store: el tier standard admite 10,000 parámetros por cuenta y Region; el advanced, 100,000, y añade <strong>parameter policies</strong> (<code>Expiration</code>, <code>ExpirationNotification</code>, <code>NoChangeNotification</code>). De advanced no se puede volver a standard sin borrar y recrear.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Activar una función al 10 % de los clientes y revertir si suben los errores</td>
+<td>AppConfig</td>
+</tr>
+<tr>
+<td>Un cambio de configuración mal escrito tumbó producción; evitar que se repita</td>
+<td>AppConfig con validator</td>
+</tr>
+<tr>
+<td>Rotar contraseñas de RDS cada 30 días</td>
+<td>Secrets Manager</td>
+</tr>
+<tr>
+<td>Guardar cientos de valores no secretos sin costo</td>
+<td>Parameter Store standard</td>
+</tr>
+<tr>
+<td>Avisar si un parámetro no cambia en 60 días</td>
+<td>Parameter Store advanced, <code>NoChangeNotification</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="6-aws-opsworks">6. AWS OpsWorks</h2>
+<p><strong>Estado actual</strong>: los tres servicios están <strong>retirados</strong>. OpsWorks Stacks llegó a su fin de vida el 26 de mayo de 2024 y OpsWorks for Puppet Enterprise dejó de estar disponible el 31 de marzo de 2024. OpsWorks for Chef Automate terminó el 5 de mayo de 2024 (sin verificar). Ninguna respuesta correcta actual debería proponer OpsWorks para algo nuevo, pero puede aparecer como distractor o en un escenario de migración.</p>
+<h3 id="6-1-conceptos">6.1 Conceptos</h3>
+<ul>
+<li><strong>OpsWorks Stacks</strong>: aplicaciones por <em>layers</em> (load balancer, app, base de datos) configuradas con recetas de <strong>Chef</strong> en modo local, sin servidor Chef.</li>
+<li><strong>OpsWorks for Chef Automate</strong> y <strong>for Puppet Enterprise</strong>: servidores administrados de Chef y Puppet, con copias de seguridad y parches.</li>
+</ul>
+<p>Lifecycle events de Stacks, que aún se reconocen en preguntas antiguas:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Evento</th>
+<th>Cuándo corre</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Setup</strong></td>
+<td>Al terminar de arrancar una instancia</td>
+</tr>
+<tr>
+<td><strong>Configure</strong></td>
+<td>En <strong>todas</strong> las instancias del stack cuando una entra o sale de <code>online</code>, o cambia una Elastic IP o un load balancer</td>
+</tr>
+<tr>
+<td><strong>Deploy</strong></td>
+<td>Al desplegar una app</td>
+</tr>
+<tr>
+<td><strong>Undeploy</strong></td>
+<td>Al borrar una app</td>
+</tr>
+<tr>
+<td><strong>Shutdown</strong></td>
+<td>Antes de terminar la instancia</td>
+</tr>
+</tbody></table></div>
+<p>La pista típica era &quot;todas las instancias deben actualizar su lista de pares cuando el grupo escala&quot; → <code>Configure</code>.</p>
+<h3 id="6-2-a-que-se-migra">6.2 A qué se migra</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Reemplazo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ejecutar recetas de Chef</td>
+<td>SSM <code>AWS-ApplyChefRecipes</code> con State Manager</td>
+</tr>
+<tr>
+<td>Ejecutar playbooks de Ansible</td>
+<td>SSM <code>AWS-ApplyAnsiblePlaybooks</code></td>
+</tr>
+<tr>
+<td>Configuración deseada continua</td>
+<td>State Manager associations</td>
+</tr>
+<tr>
+<td>Layers y escalado</td>
+<td>CloudFormation + Auto Scaling + ALB</td>
+</tr>
+<tr>
+<td>Evento <code>Configure</code></td>
+<td>EventBridge + Run Command, o service discovery</td>
+</tr>
+<tr>
+<td>Evento <code>Shutdown</code></td>
+<td>Auto Scaling lifecycle hook de terminación</td>
+</tr>
+<tr>
+<td>Despliegue de apps</td>
+<td>CodeDeploy</td>
+</tr>
+<tr>
+<td>Servidor Chef o Puppet propio</td>
+<td>Instalación en EC2 o un SaaS del proveedor</td>
+</tr>
+</tbody></table></div>
+<p>AWS ofrecía un script que separa las instancias del stack de OpsWorks sin recrearlas, para seguir administrándolas con Systems Manager.</p>
+<h2 id="7-otras-herramientas-y-su-estado">7. Otras herramientas y su estado</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Herramienta</th>
+<th>Qué era</th>
+<th>Estado actual</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS Copilot CLI</td>
+<td>CLI para desplegar en ECS y App Runner</td>
+<td>Fin de soporte el 12 de junio de 2026. AWS sugiere ECS Express Mode o constructs L3 de CDK</td>
+</tr>
+<tr>
+<td>AWS Proton</td>
+<td>Templates de entornos y servicios administrados por un equipo de plataforma</td>
+<td>Descontinuado el 7 de octubre de 2026. La infraestructura desplegada permanece</td>
+</tr>
+<tr>
+<td>AWS Infrastructure Composer</td>
+<td>Diseñador visual de templates (antes Application Composer)</td>
+<td>Terminó el 21 de diciembre de 2026</td>
+</tr>
+<tr>
+<td>Systems Manager Application Manager</td>
+<td>Vista de recursos por aplicación</td>
+<td>Cerrado a clientes nuevos</td>
+</tr>
+<tr>
+<td>CDK v1</td>
+<td>Primera versión de CDK</td>
+<td>Fin de soporte el 1 de junio de 2023</td>
+</tr>
+</tbody></table></div>
+<p>Si una pregunta usa <strong>Proton</strong>, el patrón es &quot;un equipo de plataforma define templates versionados de entornos y servicios, y los desarrolladores despliegan contra ellos con CI/CD incluido&quot;. Service Catalog cubre el autoservicio, pero no el pipeline del servicio.</p>
+<p><strong>AWS Elastic Beanstalk</strong> (sección de otro capítulo) sigue siendo la respuesta a &quot;subir código y que AWS administre la plataforma&quot;. Sus <code>.ebextensions</code> son configuración con sintaxis de CloudFormation.</p>
+<h2 id="8-terraform-en-aws">8. Terraform en AWS</h2>
+<p>El examen no evalúa HCL. Aparece como contexto (&quot;la empresa usa Terraform...&quot;) o al hablar de estado y pipelines.</p>
+<h3 id="8-1-backend-en-s3">8.1 Backend en S3</h3>
+<pre><code class="hljs">terraform {
+  backend &quot;s3&quot; {
+    bucket       = &quot;example-tfstate-111122223333&quot;
+    key          = &quot;network/prod/terraform.tfstate&quot;
+    region       = &quot;us-east-1&quot;
+    encrypt      = true
+    kms_key_id   = &quot;alias/tfstate&quot;
+    use_lockfile = true          # bloqueo nativo con un objeto .tflock
+    assume_role  = { role_arn = &quot;arn:aws:iam::111122223333:role/tfstate-access&quot; }
+  }
+}</code></pre>
+<ul>
+<li><strong>Bloqueo</strong>: el nativo de S3 (<code>use_lockfile</code>) está disponible de forma general desde Terraform 1.11. El bloqueo con <strong>DynamoDB</strong> (<code>dynamodb_table</code>, clave <code>LockID</code>) está <strong>deprecado</strong>, pero es el patrón que una pregunta puede mostrar como correcto. Durante la migración se pueden configurar los dos.</li>
+<li>Permisos: <code>s3:ListBucket</code> en el bucket, <code>s3:GetObject</code> y <code>s3:PutObject</code> en el estado, y además <code>s3:DeleteObject</code> en el lock file. Más <code>kms:Encrypt</code>, <code>kms:Decrypt</code> y <code>kms:GenerateDataKey</code> si hay KMS.</li>
+<li>El bucket: <strong>versioning</strong> (recuperar un estado corrupto), cifrado, Block Public Access, y acceso restringido. El estado contiene secretos en claro.</li>
+<li>Separar estados por entorno, idealmente en cuentas distintas, limita el impacto de un error.</li>
+</ul>
+<h3 id="8-2-terraform-en-pipelines">8.2 Terraform en pipelines</h3>
+<ul>
+<li>CodeBuild ejecuta <code>terraform plan -out=tfplan</code>, guarda el plan como artifact, una manual approval lo revisa, y otro CodeBuild aplica <strong>ese</strong> archivo. Aplicar sin el plan guardado puede ejecutar algo distinto de lo aprobado.</li>
+<li>Acceso cross-account con <code>assume_role</code> en el provider. CI externo con OIDC, sin claves permanentes.</li>
+<li>Policy as code: cfn-guard sobre el plan en JSON, OPA o Sentinel. Los Hooks de CloudFormation solo ven recursos del provider <code>awscc</code>, que usa Cloud Control API.</li>
+<li>Drift: un <code>terraform plan -detailed-exitcode</code> programado (código 2 = hay cambios).</li>
+</ul>
+<h3 id="8-3-diferencias-que-ayudan-a-elegir">8.3 Diferencias que ayudan a elegir</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>CloudFormation / CDK</th>
+<th>Terraform</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Estado</td>
+<td>Administrado por AWS</td>
+<td>Lo administras tú</td>
+</tr>
+<tr>
+<td>Fallo</td>
+<td>Rollback automático</td>
+<td>Se detiene; se corrige hacia adelante</td>
+</tr>
+<tr>
+<td>Multi-cloud</td>
+<td>Mediante extensiones</td>
+<td>Nativo</td>
+</tr>
+<tr>
+<td>Cuentas nuevas de la organización</td>
+<td>StackSets con auto-deployment</td>
+<td>Automatización propia o Account Factory for Terraform (AFT)</td>
+</tr>
+<tr>
+<td>Integración con Service Catalog, SAR, Hooks</td>
+<td>Nativa</td>
+<td>Parcial</td>
+</tr>
+<tr>
+<td>Permisos de despliegue</td>
+<td>Service role</td>
+<td>Credenciales del runner</td>
+</tr>
+</tbody></table></div>
+<p>En una pregunta, &quot;sin administrar estado&quot;, &quot;rollback automático&quot; y &quot;nativo de AWS&quot; apuntan a CloudFormation. &quot;Terraform y Control Tower&quot; apunta a <strong>AFT</strong>.</p>
+<h2 id="9-change-management-para-iac">9. Change management para IaC</h2>
+<p>La guía habla de aplicar controles al cambio de infraestructura. Un flujo completo:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph PR[&quot;Pull request&quot;]
+    direction TB
+    A[&quot;lint&lt;br/&gt;cfn-lint, sam validate&quot;] --&gt; B[&quot;policy&lt;br/&gt;cfn-guard, cdk-nag&quot;] --&gt; C[&quot;tests&quot;] --&gt; D[&quot;change set / cdk diff&lt;br/&gt;comentado en el PR&quot;] --&gt; E[&quot;revisión&quot;]:::key
+  end
+  subgraph M[&quot;Merge&quot;]
+    direction TB
+    F[&quot;despliegue en staging&quot;] --&gt; G[&quot;pruebas&quot;] --&gt; H[&quot;manual approval&quot;]:::key --&gt; I[&quot;prod con rollback triggers&quot;] --&gt; J[&quot;drift detection programada&quot;]
+  end
+  PR --&gt;|&quot;merge&quot;| M
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Control</th>
+<th>Implementación</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Nadie cambia producción a mano</td>
+<td>SCP o IAM que solo permite cambios al role del pipeline (<code>aws:PrincipalArn</code>), con un role <em>break-glass</em> auditado</td>
+</tr>
+<tr>
+<td>Separación de funciones</td>
+<td>Service role; el autor no aprueba; <code>codepipeline:PutApprovalResult</code> solo para aprobadores</td>
+</tr>
+<tr>
+<td>Ventanas de cambio</td>
+<td>CodePipeline stage conditions con la regla <code>DeploymentWindow</code>, o Systems Manager <strong>Change Calendar</strong> consultado antes de desplegar</td>
+</tr>
+<tr>
+<td>Aprobación formal de operaciones</td>
+<td>Integración con el ITSM de la empresa. Systems Manager Change Manager ofrece plantillas y aprobadores, pero está cerrado a clientes nuevos desde el 7 de noviembre de 2025</td>
+</tr>
+<tr>
+<td>Trazabilidad</td>
+<td>CloudTrail, AWS Config timeline, tags con el commit</td>
+</tr>
+<tr>
+<td>Reversión</td>
+<td><code>git revert</code> y redeploy; rollback triggers</td>
+</tr>
+<tr>
+<td>Artefactos inmutables</td>
+<td>Templates y assets versionados en S3 o ECR; el mismo artefacto en todas las etapas</td>
+</tr>
+</tbody></table></div>
+<p>El tema de fondo que se evalúa: <strong>promover el mismo artefacto con distintos parámetros</strong>, en vez de mantener un template por entorno.</p>
+<h2 id="10-tabla-general-de-eleccion">10. Tabla general de elección</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Y no</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lambda + API con canary y rollback, poco código</td>
+<td>SAM con <code>DeploymentPreference</code></td>
+<td>CloudFormation puro</td>
+<td>Habría que declarar CodeDeploy a mano</td>
+</tr>
+<tr>
+<td>Probar funciones en local</td>
+<td>SAM CLI</td>
+<td>CDK solo</td>
+<td>CDK no emula; se puede usar SAM CLI sobre <code>cdk.out</code></td>
+</tr>
+<tr>
+<td>El equipo prefiere TypeScript y quiere componentes reutilizables con pruebas unitarias</td>
+<td>CDK</td>
+<td>SAM</td>
+<td>Lenguaje real, constructs</td>
+</tr>
+<tr>
+<td>Pipeline multicuenta que se actualiza solo</td>
+<td>CDK Pipelines</td>
+<td>Pipeline escrito a mano</td>
+<td>Self-mutating</td>
+</tr>
+<tr>
+<td>Aplicar una norma a todos los recursos de una app CDK</td>
+<td>Aspect / cdk-nag</td>
+<td>Revisar cada stack</td>
+<td>Recorre el árbol</td>
+</tr>
+<tr>
+<td>Norma que ningún equipo pueda saltarse</td>
+<td>CloudFormation Hooks</td>
+<td>Aspect</td>
+<td>El Aspect está en su código</td>
+</tr>
+<tr>
+<td>Usuarios no técnicos lanzan entornos aprobados</td>
+<td>Service Catalog</td>
+<td>CDK</td>
+<td>Interfaz de autoservicio</td>
+</tr>
+<tr>
+<td>Cambiar un límite sin desplegar código</td>
+<td>AppConfig</td>
+<td>Environment variable</td>
+<td>Esta requiere actualizar la función</td>
+</tr>
+<tr>
+<td>Publicar una app serverless para otros equipos</td>
+<td>SAR</td>
+<td>Copiar el repositorio</td>
+<td>Versionado y permisos</td>
+</tr>
+<tr>
+<td>Migrar recetas de Chef</td>
+<td>Systems Manager <code>AWS-ApplyChefRecipes</code></td>
+<td>OpsWorks</td>
+<td>Retirado</td>
+</tr>
+<tr>
+<td>Miles de recursos sin código</td>
+<td>IaC generator, <code>cdk migrate</code></td>
+<td>Reescribir</td>
+<td>Escaneo automático</td>
+</tr>
+</tbody></table></div>
+<h2 id="11-trampas-tipicas">11. Trampas típicas</h2>
+<ul>
+<li><strong><code>sam sync</code> o <code>--hotswap</code> en producción</strong>: crean drift y no tienen rollback.</li>
+<li><strong><code>DeploymentPreference</code> sin <code>AutoPublishAlias</code></strong>: no hay alias que desplazar.</li>
+<li><strong>Hook de Lambda que termina bien pero no llama a <code>PutLifecycleEventHookExecutionStatus</code></strong>: el despliegue queda esperando y falla.</li>
+<li><strong>&quot;AppConfig revierte solo&quot;</strong>: únicamente si hay alarmas en el environment.</li>
+<li><strong>&quot;Publicar una versión nueva del producto actualiza los entornos&quot;</strong>: no.</li>
+<li><strong>Launch constraint con ARN en un portfolio compartido</strong>: apunta al role de otra cuenta. Se usa el nombre.</li>
+<li><strong>Portfolio compartido, pero el usuario no lo ve</strong>: falta asociar sus roles en la cuenta destino, o importarlo si no se compartió por Organizations.</li>
+<li><strong>&quot;Bootstrap una vez por cuenta&quot;</strong>: es por cuenta <strong>y Region</strong>.</li>
+<li><strong><code>cdk.context.json</code> en <code>.gitignore</code></strong>: síntesis no determinista.</li>
+<li><strong>Parameter Store para feature flags con rollout gradual</strong>: no tiene despliegue gradual ni rollback.</li>
+<li><strong>Secretos en AppConfig freeform o en variables de entorno</strong>: use Secrets Manager.</li>
+</ul>
+<h2 id="12-troubleshooting">12. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SAM: <code>Error: Requires capabilities: [CAPABILITY_AUTO_EXPAND]</code></td>
+<td>Template con <code>AWS::Serverless::Application</code> o macros</td>
+<td>Añadir la capability</td>
+</tr>
+<tr>
+<td>SAM: el canary no ocurre, 100 % inmediato</td>
+<td>Los clientes invocan <code>$LATEST</code>, o es la primera versión</td>
+<td>Invocar el alias; desplegar dos veces</td>
+</tr>
+<tr>
+<td>SAM: <code>Runtime.ImportModuleError</code> con binarios nativos</td>
+<td>Dependencias compiladas para otro sistema</td>
+<td><code>sam build --use-container</code></td>
+</tr>
+<tr>
+<td>CodeDeploy: hook con timeout</td>
+<td>No notificó el resultado, o faltan permisos</td>
+<td>Llamar a <code>PutLifecycleEventHookExecutionStatus</code>; revisar el role</td>
+</tr>
+<tr>
+<td>Service Catalog: <code>AccessDenied</code> al lanzar</td>
+<td>Sin launch constraint, o el role no tiene permisos</td>
+<td>Revisar constraint, trust y permisos</td>
+</tr>
+<tr>
+<td>Service Catalog: <code>Access denied when assuming the role</code> en cuenta destino</td>
+<td>El role no existe allí con ese nombre</td>
+<td>Crearlo con StackSets</td>
+</tr>
+<tr>
+<td>AppConfig: <code>BadRequestException</code> al desplegar</td>
+<td>Falló un validator</td>
+<td>Revisar el schema o los logs de la Lambda</td>
+</tr>
+<tr>
+<td>AppConfig: despliegue en estado de rollback</td>
+<td>Alarma activa</td>
+<td>Resolver la alarma y volver a desplegar</td>
+</tr>
+<tr>
+<td>AppConfig en Lambda: conexión rechazada en <code>localhost:2772</code></td>
+<td>Falta el layer, o la arquitectura es otra</td>
+<td>Añadir el layer correcto</td>
+</tr>
+<tr>
+<td>Terraform: <code>Error acquiring the state lock</code></td>
+<td>Otro proceso, o un lock huérfano</td>
+<td>Esperar; <code>force-unlock</code> solo si no hay ejecución activa</td>
+</tr>
+</tbody></table></div>
+<h2 id="13-laboratorio-opcional">13. Laboratorio opcional</h2>
+<p>Costo: prácticamente nulo con poco tráfico (Lambda, HTTP API, DynamoDB on-demand, CloudWatch alarms). AppConfig cobra por solicitudes.</p>
+<ol>
+<li><code>sam init</code> con la plantilla <em>Hello World</em>. Añade <code>AutoPublishAlias: live</code> y despliega con <code>sam deploy --guided</code>.</li>
+<li>Añade <code>DeploymentPreference: { Type: Linear10PercentEvery1Minute }</code> y una alarma de <code>Errors</code>. Despliega un cambio y observa el despliegue en CodeDeploy.</li>
+<li>Despliega una versión que lance una excepción, genera tráfico y comprueba el rollback del alias y del stack.</li>
+<li>Crea una aplicación de AppConfig con un profile hosted y un JSON Schema. Intenta desplegar un valor inválido y observa el rechazo. Después añade el layer del agente a la función y cambia un valor sin redeploy.</li>
+<li>Limpieza: <code>sam delete</code>, y borra el profile, el environment y la aplicación de AppConfig.</li>
+</ol>
+<h2 id="14-repaso-rapido">14. Repaso rápido</h2>
+<ul>
+<li>SAM = transform <code>AWS::Serverless-2016-10-31</code>. <code>AutoPublishAlias</code> + <code>DeploymentPreference</code> = CodeDeploy.</li>
+<li>Hooks de tráfico: la Lambda notifica con <code>PutLifecycleEventHookExecutionStatus</code>.</li>
+<li><code>sam sync</code>, <code>cdk deploy --hotswap</code>, <code>cdk watch</code>: solo desarrollo.</li>
+<li><code>AWS::Serverless::Application</code> y SAR requieren <code>CAPABILITY_AUTO_EXPAND</code>.</li>
+<li>CDK: bootstrap por cuenta y Region; <code>--trust</code> para cross-account; execution role con <code>AdministratorAccess</code> por defecto.</li>
+<li>Cambiar la ruta de un construct cambia el logical ID y reemplaza el recurso.</li>
+<li><code>cdk.context.json</code> va a Git. <code>crossAccountKeys: true</code> para CDK Pipelines cross-account.</li>
+<li>Aspects y cdk-nag: en la síntesis, evitables. Hooks: en el servidor.</li>
+<li>Service Catalog: launch constraint = lanzar sin permisos; template constraint = limitar parámetros; stack set constraint = varias cuentas.</li>
+<li>Compartir por Organizations no requiere importar. Constraints por nombre de role.</li>
+<li>AppConfig: application, environment (alarmas), configuration profile (validators), deployment strategy (bake time).</li>
+<li>Validators: JSON Schema o Lambda, máximo dos, antes del despliegue. Agente en <code>localhost:2772</code>, 45 s.</li>
+<li>Secrets Manager rota y replica. Parameter Store advanced: 8 KB, policies, compartible.</li>
+<li>OpsWorks retirado en 2024; su sustituto es Systems Manager.</li>
+<li>Terraform: S3 con versioning y bloqueo. <code>use_lockfile</code> es lo actual; DynamoDB, lo que puede mostrar el examen.</li>
+</ul>
+<h2 id="15-fuentes">15. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/what-is-sam.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/what-is-sam.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-policy-templates.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-policy-templates.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-policy-template-list.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-policy-template-list.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-specification-template-anatomy-globals.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/sam-specification-template-anatomy-globals.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-sync.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/using-sam-cli-sync.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-generating-example-ci-cd.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-generating-example-ci-cd.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-template-publishing-applications.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-template-publishing-applications.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverlessrepo/latest/devguide/serverlessrepo-how-to-publish.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverlessrepo/latest/devguide/serverlessrepo-how-to-publish.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-env.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-env.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-customizing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/bootstrapping-customizing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/cdk-pipeline.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/cdk-pipeline.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/cli.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/cli.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/aspects.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/aspects.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/context.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/context.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/ref-cli-cmd-refactor.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/ref-cli-cmd-refactor.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cdk/v2/guide/policy-validation-synthesis.md" target="_blank" rel="noopener">https://docs.aws.amazon.com/cdk/v2/guide/policy-validation-synthesis.md</a></li>
+<li><a href="https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-launch.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-launch.html</a></li>
+<li><a href="https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-stackset.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/servicecatalog/latest/adminguide/constraints-stackset.html</a></li>
+<li><a href="https://docs.aws.amazon.com/servicecatalog/latest/adminguide/catalogs_portfolios_sharing_how-to-share.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/servicecatalog/latest/adminguide/catalogs_portfolios_sharing_how-to-share.html</a></li>
+<li><a href="https://docs.aws.amazon.com/servicecatalog/latest/adminguide/getstarted-Terraform.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/servicecatalog/latest/adminguide/getstarted-Terraform.html</a></li>
+<li><a href="https://docs.aws.amazon.com/servicecatalog/latest/adminguide/tagoptions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/servicecatalog/latest/adminguide/tagoptions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/servicecatalog/latest/adminguide/using-service-actions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/servicecatalog/latest/adminguide/using-service-actions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy-predefined.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy-predefined.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-environment.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-environment.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-configuration-and-profile-validators.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-configuration-and-profile-validators.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-configuration-and-profile-quotas.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-configuration-and-profile-quotas.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-integration-lambda-extensions-how-it-works.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-integration-lambda-extensions-how-it-works.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-advanced-parameters.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/parameter-store-advanced-parameters.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/migrate-your-aws-opsworks-stacks-to-aws-systems-manager/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/migrate-your-aws-opsworks-stacks-to-aws-systems-manager/</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/seamlessly-off-board-from-aws-opsworks-stacks-by-detaching-resources/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/seamlessly-off-board-from-aws-opsworks-stacks-by-detaching-resources/</a></li>
+<li><a href="https://aws.amazon.com/blogs/desktop-and-application-streaming/managing-amazon-linux-2-amazon-workspaces-with-aws-opsworks-for-puppet-enterprise/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/desktop-and-application-streaming/managing-amazon-linux-2-amazon-workspaces-with-aws-opsworks-for-puppet-enterprise/</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/copilot-install.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/copilot-install.html</a></li>
+<li><a href="https://aws.amazon.com/proton/" target="_blank" rel="noopener">https://aws.amazon.com/proton/</a></li>
+<li><a href="https://docs.aws.amazon.com/infrastructure-composer/latest/dg/infrastructure-composer-end-of-support.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/infrastructure-composer/latest/dg/infrastructure-composer-end-of-support.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/application-manager-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/application-manager-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/rule-reference-DeploymentWindow.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/rule-reference-DeploymentWindow.html</a></li>
+<li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/terraform-aws-provider-best-practices/backend.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/prescriptive-guidance/latest/terraform-aws-provider-best-practices/backend.html</a></li>
+<li><a href="https://developer.hashicorp.com/terraform/language/backend/s3" target="_blank" rel="noopener">https://developer.hashicorp.com/terraform/language/backend/s3</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="06-iac-sam-cdk-service-catalog-appconfig"> Capítulo estudiado</label><div class="pn"><a href="05b-iac-cloudformation-avanzado.html">Anterior: CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="07-multicuenta-gobierno.html">Siguiente: Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</a><a class="d2" href="#2-aws-sam">2. AWS SAM</a><a class="d3" href="#2-1-recursos">2.1 Recursos</a><a class="d3" href="#2-2-deployment-preferences">2.2 Deployment preferences</a><a class="d3" href="#2-3-policy-templates-connectors-y-globals">2.3 Policy templates, connectors y Globals</a><a class="d3" href="#2-4-sam-cli">2.4 SAM CLI</a><a class="d3" href="#2-5-serverless-application-repository">2.5 Serverless Application Repository</a><a class="d2" href="#3-aws-cdk">3. AWS CDK</a><a class="d3" href="#3-1-conceptos">3.1 Conceptos</a><a class="d3" href="#3-2-environments-context-y-tokens">3.2 Environments, context y tokens</a><a class="d3" href="#3-3-bootstrap">3.3 Bootstrap</a><a class="d3" href="#3-4-cli">3.4 CLI</a><a class="d3" href="#3-5-aspects-cdk-nag-y-validacion">3.5 Aspects, cdk-nag y validación</a><a class="d3" href="#3-6-pruebas">3.6 Pruebas</a><a class="d3" href="#3-7-cdk-pipelines">3.7 CDK Pipelines</a><a class="d3" href="#3-8-problemas-frecuentes-de-cdk">3.8 Problemas frecuentes de CDK</a><a class="d2" href="#4-aws-service-catalog">4. AWS Service Catalog</a><a class="d3" href="#4-1-permisos">4.1 Permisos</a><a class="d3" href="#4-2-constraints">4.2 Constraints</a><a class="d3" href="#4-3-compartir-entre-cuentas">4.3 Compartir entre cuentas</a><a class="d3" href="#4-4-versiones-tagoptions-y-service-actions">4.4 Versiones, TagOptions y service actions</a><a class="d3" href="#4-5-terraform">4.5 Terraform</a><a class="d3" href="#4-6-escenarios">4.6 Escenarios</a><a class="d2" href="#5-aws-appconfig">5. AWS AppConfig</a><a class="d3" href="#5-1-componentes">5.1 Componentes</a><a class="d3" href="#5-2-validators">5.2 Validators</a><a class="d3" href="#5-3-deployment-strategies">5.3 Deployment strategies</a><a class="d3" href="#5-4-leer-la-configuracion">5.4 Leer la configuración</a><a class="d3" href="#5-5-appconfig-parameter-store-y-secrets-manager">5.5 AppConfig, Parameter Store y Secrets Manager</a><a class="d2" href="#6-aws-opsworks">6. AWS OpsWorks</a><a class="d3" href="#6-1-conceptos">6.1 Conceptos</a><a class="d3" href="#6-2-a-que-se-migra">6.2 A qué se migra</a><a class="d2" href="#7-otras-herramientas-y-su-estado">7. Otras herramientas y su estado</a><a class="d2" href="#8-terraform-en-aws">8. Terraform en AWS</a><a class="d3" href="#8-1-backend-en-s3">8.1 Backend en S3</a><a class="d3" href="#8-2-terraform-en-pipelines">8.2 Terraform en pipelines</a><a class="d3" href="#8-3-diferencias-que-ayudan-a-elegir">8.3 Diferencias que ayudan a elegir</a><a class="d2" href="#9-change-management-para-iac">9. Change management para IaC</a><a class="d2" href="#10-tabla-general-de-eleccion">10. Tabla general de elección</a><a class="d2" href="#11-trampas-tipicas">11. Trampas típicas</a><a class="d2" href="#12-troubleshooting">12. Troubleshooting</a><a class="d2" href="#13-laboratorio-opcional">13. Laboratorio opcional</a><a class="d2" href="#14-repaso-rapido">14. Repaso rápido</a><a class="d2" href="#15-fuentes">15. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

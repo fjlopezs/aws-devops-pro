@@ -1,0 +1,1290 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cambios de configuración y remediación automática (task 5.2) | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html" class="on" aria-current="page">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="cambios-de-configuracion-y-remediacion-automatica-task-5-2">Cambios de configuración y remediación automática (task 5.2)</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p><strong>Domain 5: Incident and Event Response (14%)</strong>. Task statement 5.2: implementar cambios de configuración en respuesta a eventos.</p>
+<ul>
+<li>Conocimientos: gestión de flotas (AWS Systems Manager, Amazon EC2 Auto Scaling) y gestión de configuración (AWS Config).</li>
+<li>Skills: aplicar cambios de configuración a los sistemas, modificar la infraestructura en respuesta a eventos o incidentes y remediar un estado no deseado.</li>
+</ul>
+<p>Casi todas las preguntas siguen el esquema <strong>detectar, decidir, actuar, verificar</strong>, y piden la opción con menos trabajo operativo que cumpla las restricciones:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Detectar</th>
+<th>Decidir / enrutar</th>
+<th>Actuar</th>
+<th>Verificar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AWS Config (estado)</td>
+<td>Remediation action</td>
+<td>SSM Automation</td>
+<td>Config reevalúa</td>
+</tr>
+<tr>
+<td>CloudTrail (llamada)</td>
+<td>EventBridge rule</td>
+<td>Lambda / Automation</td>
+<td>Evento, métrica</td>
+</tr>
+<tr>
+<td>CloudWatch (métrica)</td>
+<td>Alarm action</td>
+<td>EC2, ASG, Lambda, OpsItem</td>
+<td>Alarma en OK</td>
+</tr>
+<tr>
+<td>Health / GuardDuty</td>
+<td>EventBridge rule</td>
+<td>Step Functions, Automation</td>
+<td>OpsItem cerrado</td>
+</tr>
+<tr>
+<td>State Manager (horario)</td>
+<td>Association</td>
+<td>Command / Automation</td>
+<td>Association compliance</td>
+</tr>
+</tbody></table></div>
+<div class="dg"><pre class="mermaid">flowchart LR
+  A[&quot;Detectar&quot;] --&gt; B[&quot;Decidir /&lt;br/&gt;enrutar&quot;] --&gt; C[&quot;Actuar&quot;] --&gt; D[&quot;Verificar&quot;]
+  D -.-&gt;|&quot;si no se corrigió&quot;| B</pre></div>
+<p>Primera decisión de cualquier escenario: <strong>¿evento o estado?</strong></p>
+<ul>
+<li>Si hay que reaccionar <strong>a una acción</strong> en segundos o saber quién la hizo: EventBridge sobre CloudTrail.</li>
+<li>Si hay que garantizar que <strong>todos los recursos, también los que ya existían,</strong> cumplen: AWS Config.</li>
+<li>Si hay que <strong>impedir</strong> la acción: SCP, IAM, CloudFormation Hooks o Block Public Access. Ni Config ni EventBridge previenen.</li>
+</ul>
+<h2 id="2-aws-config-a-fondo">2. AWS Config a fondo</h2>
+<h3 id="2-1-componentes">2.1 Componentes</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Qué es</th>
+<th>Detalle de examen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Configuration recorder</strong></td>
+<td>Registra cambios de los tipos de recurso elegidos</td>
+<td>Uno gestionado por el cliente por cuenta y Region. Si está parado, las reglas dan resultados obsoletos</td>
+</tr>
+<tr>
+<td><strong>Configuration item (CI)</strong></td>
+<td>Foto de un recurso: atributos, relaciones, tags y eventos</td>
+<td>Base de la línea de tiempo</td>
+</tr>
+<tr>
+<td><strong>Delivery channel</strong></td>
+<td>Entrega a S3 (obligatorio) y a SNS (opcional)</td>
+<td>La bucket policy debe permitir <code>config.amazonaws.com</code>, también si es de otra cuenta</td>
+</tr>
+<tr>
+<td><strong>Rule</strong></td>
+<td>Evalúa el cumplimiento</td>
+<td><code>COMPLIANT</code>, <code>NON_COMPLIANT</code>, <code>NOT_APPLICABLE</code>, <code>ERROR</code></td>
+</tr>
+<tr>
+<td><strong>Remediation configuration</strong></td>
+<td>Asocia una regla con un documento de SSM Automation</td>
+<td>Manual o automática</td>
+</tr>
+<tr>
+<td><strong>Conformance pack</strong></td>
+<td>Paquete de reglas y remediaciones</td>
+<td>Desplegable en toda la organización</td>
+</tr>
+<tr>
+<td><strong>Aggregator</strong></td>
+<td>Vista de varias cuentas y Regions</td>
+<td><strong>Solo lectura</strong></td>
+</tr>
+</tbody></table></div>
+<p>Config es <strong>regional</strong>. Los recursos globales de IAM se registran en una sola Region para evitar duplicados y coste.</p>
+<p>Modos de grabación: <strong>continuous</strong> (cada cambio) y <strong>daily</strong> (un CI al día si hubo cambios). Daily es más barato, pero no sirve para remediar rápido. AWS Firewall Manager exige continuous.</p>
+<p>El recorder usa la service-linked role <code>AWSServiceRoleForConfig</code> o un role propio.</p>
+<pre><code class="hljs">aws configservice put-configuration-recorder \
+  <span class="hljs-attr">--configuration-recorder</span> name=default,roleARN=arn:aws:iam::111122223333:role/aws-service-role/config.amazonaws.com/AWSServiceRoleForConfig \
+  <span class="hljs-attr">--recording-group</span> allSupported=<span class="hljs-literal">true</span>,includeGlobalResourceTypes=<span class="hljs-literal">false</span>
+aws configservice put-delivery-channel \
+  <span class="hljs-attr">--delivery-channel</span> <span class="hljs-string">&#x27;{&quot;name&quot;:&quot;default&quot;,&quot;s3BucketName&quot;:&quot;config-111122223333&quot;,&quot;configSnapshotDeliveryProperties&quot;:{&quot;deliveryFrequency&quot;:&quot;TwentyFour_Hours&quot;}}&#x27;</span>
+aws configservice start-configuration-recorder <span class="hljs-attr">--configuration-recorder-name</span> default</code></pre>
+<p>El orden importa: no puedes arrancar el recorder sin delivery channel.</p>
+<h3 id="2-2-tipos-de-regla">2.2 Tipos de regla</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th><code>Owner</code></th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Managed</td>
+<td><code>AWS</code></td>
+<td>Siempre que exista una. Menor esfuerzo</td>
+</tr>
+<tr>
+<td>Custom con Guard</td>
+<td><code>CUSTOM_POLICY</code></td>
+<td>Comprobar propiedades del CI sin escribir ni mantener una Lambda</td>
+</tr>
+<tr>
+<td>Custom con Lambda</td>
+<td><code>CUSTOM_LAMBDA</code></td>
+<td>Lógica compleja, llamadas a otras API, datos externos</td>
+</tr>
+</tbody></table></div>
+<p><strong>Trigger types</strong>: por cambio de configuración, periódico (1, 3, 6, 12 o 24 horas) o ambos. El de cambio se acota por tipo de recurso, por ID o por tag.</p>
+<p><strong>Evaluation modes</strong>:</p>
+<ul>
+<li><strong>Detective</strong>: evalúa recursos ya desplegados.</li>
+<li><strong>Proactive</strong>: evalúa las propiedades de un recurso <strong>antes</strong> de crearlo, por ejemplo desde un pipeline con <code>StartResourceEvaluation</code>. No bloquea por sí misma ni remedia: tu pipeline debe leer el resultado y decidir. Solo una parte de las reglas y tipos lo admite.</li>
+</ul>
+<p>Reglas gestionadas que conviene reconocer:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Regla</th>
+<th>Identificador</th>
+<th>Qué comprueba</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>restricted-ssh</code></td>
+<td><code>INCOMING_SSH_DISABLED</code></td>
+<td>SG sin SSH abierto al mundo</td>
+</tr>
+<tr>
+<td><code>restricted-common-ports</code></td>
+<td><code>RESTRICTED_INCOMING_TRAFFIC</code></td>
+<td>Otros puertos</td>
+</tr>
+<tr>
+<td><code>s3-bucket-public-read-prohibited</code></td>
+<td><code>S3_BUCKET_PUBLIC_READ_PROHIBITED</code></td>
+<td>Lectura pública</td>
+</tr>
+<tr>
+<td><code>s3-bucket-level-public-access-prohibited</code></td>
+<td><code>S3_BUCKET_LEVEL_PUBLIC_ACCESS_PROHIBITED</code></td>
+<td>Block Public Access del bucket</td>
+</tr>
+<tr>
+<td><code>required-tags</code></td>
+<td><code>REQUIRED_TAGS</code></td>
+<td>Hasta 6 tags obligatorios</td>
+</tr>
+<tr>
+<td><code>encrypted-volumes</code></td>
+<td><code>ENCRYPTED_VOLUMES</code></td>
+<td>EBS <strong>adjuntos</strong> cifrados</td>
+</tr>
+<tr>
+<td><code>ec2-ebs-encryption-by-default</code></td>
+<td><code>EC2_EBS_ENCRYPTION_BY_DEFAULT</code></td>
+<td>Ajuste de la cuenta y Region</td>
+</tr>
+<tr>
+<td><code>cloudtrail-enabled</code></td>
+<td><code>CLOUD_TRAIL_ENABLED</code></td>
+<td>Hay trail (periódica)</td>
+</tr>
+<tr>
+<td><code>access-keys-rotated</code></td>
+<td><code>ACCESS_KEYS_ROTATED</code></td>
+<td>Edad de las claves (periódica)</td>
+</tr>
+<tr>
+<td><code>approved-amis-by-id</code>, <code>approved-amis-by-tag</code></td>
+<td><code>APPROVED_AMIS_BY_ID</code>, <code>APPROVED_AMIS_BY_TAG</code></td>
+<td>AMI permitidas</td>
+</tr>
+<tr>
+<td><code>ec2-managedinstance-association-compliance-status-check</code></td>
+<td><code>EC2_MANAGEDINSTANCE_ASSOCIATION_COMPLIANCE_STATUS_CHECK</code></td>
+<td>State Manager</td>
+</tr>
+<tr>
+<td><code>cloudformation-stack-drift-detection-check</code></td>
+<td><code>CLOUDFORMATION_STACK_DRIFT_DETECTION_CHECK</code></td>
+<td>Drift de stacks</td>
+</tr>
+</tbody></table></div>
+<h3 id="2-3-regla-propia-con-guard">2.3 Regla propia con Guard</h3>
+<pre><code class="hljs"><span class="hljs-attr">ImdsV2Rule:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::ConfigRule</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">ec2-imdsv2-guard</span>
+    <span class="hljs-attr">Scope:</span>
+      <span class="hljs-attr">ComplianceResourceTypes:</span> [<span class="hljs-string">&quot;AWS::EC2::Instance&quot;</span>]
+    <span class="hljs-attr">Source:</span>
+      <span class="hljs-attr">Owner:</span> <span class="hljs-string">CUSTOM_POLICY</span>
+      <span class="hljs-attr">SourceDetails:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">EventSource:</span> <span class="hljs-string">aws.config</span>
+          <span class="hljs-attr">MessageType:</span> <span class="hljs-string">ConfigurationItemChangeNotification</span>
+      <span class="hljs-attr">CustomPolicyDetails:</span>
+        <span class="hljs-attr">PolicyRuntime:</span> <span class="hljs-string">guard-2.x.x</span>
+        <span class="hljs-attr">EnableDebugLogDelivery:</span> <span class="hljs-literal">false</span>
+        <span class="hljs-attr">PolicyText:</span> <span class="hljs-string">|
+          rule imdsv2_required when resourceType == &quot;AWS::EC2::Instance&quot; {
+            configuration.metadataOptions.httpTokens == &quot;required&quot;
+          }</span></code></pre>
+<p>Guard aquí evalúa el <strong>configuration item</strong>, no una plantilla de CloudFormation: las rutas empiezan por <code>configuration.</code> y usan los nombres del CI.</p>
+<h3 id="2-4-regla-propia-con-lambda">2.4 Regla propia con Lambda</h3>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> json, boto3
+
+config = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;config&quot;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    invoking = json.<span class="hljs-title function_ invoke__">loads</span>(event[<span class="hljs-string">&quot;invokingEvent&quot;</span>])
+    item = invoking.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;configurationItem&quot;</span>)
+    <span class="hljs-keyword">if</span> item <span class="hljs-keyword">is</span> <span class="hljs-literal">None</span>:                       <span class="hljs-comment"># p. ej. notificación de CI sobredimensionado</span>
+        <span class="hljs-keyword">return</span>
+
+    <span class="hljs-keyword">if</span> event.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;eventLeftScope&quot;</span>) <span class="hljs-keyword">or</span> item[<span class="hljs-string">&quot;configurationItemStatus&quot;</span>] <span class="hljs-keyword">in</span> (
+        <span class="hljs-string">&quot;ResourceDeleted&quot;</span>, <span class="hljs-string">&quot;ResourceDeletedNotRecorded&quot;</span>):
+        compliance = <span class="hljs-string">&quot;NOT_APPLICABLE&quot;</span>
+    <span class="hljs-keyword">else</span>:
+        monitoring = (item[<span class="hljs-string">&quot;configuration&quot;</span>].<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;monitoring&quot;</span>) <span class="hljs-keyword">or</span> {}).<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;state&quot;</span>)
+        compliance = <span class="hljs-string">&quot;COMPLIANT&quot;</span> <span class="hljs-keyword">if</span> monitoring == <span class="hljs-string">&quot;enabled&quot;</span> <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;NON_COMPLIANT&quot;</span>
+
+    config.<span class="hljs-title function_ invoke__">put_evaluations</span>(
+        Evaluations=[{
+            <span class="hljs-string">&quot;ComplianceResourceType&quot;</span>: item[<span class="hljs-string">&quot;resourceType&quot;</span>],
+            <span class="hljs-string">&quot;ComplianceResourceId&quot;</span>: item[<span class="hljs-string">&quot;resourceId&quot;</span>],
+            <span class="hljs-string">&quot;ComplianceType&quot;</span>: compliance,
+            <span class="hljs-string">&quot;OrderingTimestamp&quot;</span>: item[<span class="hljs-string">&quot;configurationItemCaptureTime&quot;</span>],
+        }],
+        ResultToken=event[<span class="hljs-string">&quot;resultToken&quot;</span>],
+    )</code></pre>
+<p>Hacen falta dos permisos: una resource-based policy en la función para <code>config.amazonaws.com</code>, y <code>config:PutEvaluations</code> en el execution role.</p>
+<h3 id="2-5-remediacion">2.5 Remediación</h3>
+<p>Una acción de remediación ejecuta un documento de <strong>SSM Automation</strong>. No puede invocar una Lambda directamente, pero el runbook sí puede (<code>aws:invokeLambdaFunction</code>).</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Propiedad</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Automatic</code></td>
+<td><code>false</code> (manual) o <code>true</code></td>
+</tr>
+<tr>
+<td><code>MaximumAutomaticAttempts</code></td>
+<td>1 a 25; por defecto 5</td>
+</tr>
+<tr>
+<td><code>RetryAttemptSeconds</code></td>
+<td>Por defecto 60</td>
+</tr>
+<tr>
+<td><code>Parameters</code></td>
+<td><code>StaticValue</code> o <code>ResourceValue: RESOURCE_ID</code>, que inyecta el ID del recurso</td>
+</tr>
+<tr>
+<td><code>ExecutionControls.SsmControls</code></td>
+<td><code>ConcurrentExecutionRatePercentage</code> y <code>ErrorPercentage</code></td>
+</tr>
+</tbody></table></div>
+<p>Si se agotan los intentos, Config marca el recurso con una <em>remediation exception</em> y deja de intentarlo.</p>
+<p><strong>Roles.</strong> La remediación automática exige <code>AutomationAssumeRole</code>: un role con trust a <code>ssm.amazonaws.com</code> y permisos para las API del runbook. Quien configura la remediación necesita <code>iam:PassRole</code> sobre ese role. Es la causa más común de &quot;la regla marca NON_COMPLIANT pero no se corrige nada&quot;.</p>
+<pre><code class="hljs"><span class="hljs-attr">RestrictedSshRule:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::ConfigRule</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">restricted-ssh</span>
+    <span class="hljs-attr">Scope:</span>
+      <span class="hljs-attr">ComplianceResourceTypes:</span> [<span class="hljs-string">&quot;AWS::EC2::SecurityGroup&quot;</span>]
+    <span class="hljs-attr">Source:</span>
+      <span class="hljs-attr">Owner:</span> <span class="hljs-string">AWS</span>
+      <span class="hljs-attr">SourceIdentifier:</span> <span class="hljs-string">INCOMING_SSH_DISABLED</span>
+
+<span class="hljs-attr">RemediationRole:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::IAM::Role</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">AssumeRolePolicyDocument:</span>
+      <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+      <span class="hljs-attr">Statement:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+          <span class="hljs-attr">Principal:</span> { <span class="hljs-attr">Service:</span> <span class="hljs-string">ssm.amazonaws.com</span> }
+          <span class="hljs-attr">Action:</span> <span class="hljs-string">sts:AssumeRole</span>
+          <span class="hljs-attr">Condition:</span>
+            <span class="hljs-attr">StringEquals:</span> { <span class="hljs-attr">&quot;aws:SourceAccount&quot;:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">&quot;AWS::AccountId&quot;</span> }
+    <span class="hljs-attr">Policies:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">PolicyName:</span> <span class="hljs-string">close-ssh</span>
+        <span class="hljs-attr">PolicyDocument:</span>
+          <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+          <span class="hljs-attr">Statement:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+              <span class="hljs-attr">Action:</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-string">ec2:DescribeSecurityGroups</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-string">ec2:RevokeSecurityGroupIngress</span>
+              <span class="hljs-attr">Resource:</span> <span class="hljs-string">&quot;*&quot;</span>
+
+<span class="hljs-attr">RestrictedSshRemediation:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::RemediationConfiguration</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">RestrictedSshRule</span>
+    <span class="hljs-attr">TargetType:</span> <span class="hljs-string">SSM_DOCUMENT</span>
+    <span class="hljs-attr">TargetId:</span> <span class="hljs-string">AWS-DisablePublicAccessForSecurityGroup</span>
+    <span class="hljs-attr">Automatic:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">MaximumAutomaticAttempts:</span> <span class="hljs-number">5</span>
+    <span class="hljs-attr">RetryAttemptSeconds:</span> <span class="hljs-number">60</span>
+    <span class="hljs-attr">ExecutionControls:</span>
+      <span class="hljs-attr">SsmControls:</span>
+        <span class="hljs-attr">ConcurrentExecutionRatePercentage:</span> <span class="hljs-number">10</span>
+        <span class="hljs-attr">ErrorPercentage:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">Parameters:</span>
+      <span class="hljs-attr">GroupId:</span>
+        <span class="hljs-attr">ResourceValue:</span> { <span class="hljs-attr">Value:</span> <span class="hljs-string">RESOURCE_ID</span> }
+      <span class="hljs-attr">AutomationAssumeRole:</span>
+        <span class="hljs-attr">StaticValue:</span> { <span class="hljs-attr">Values:</span> [<span class="hljs-type">!GetAtt</span> <span class="hljs-string">RemediationRole.Arn</span>] }</code></pre>
+<p>Limitaciones:</p>
+<ul>
+<li>La remediación llega tras la evaluación: hay una ventana de exposición. Si el requisito es de segundos, combina Config con EventBridge.</li>
+<li>Config trabaja con la última foto. Puede actuar sobre un recurso que alguien ya corrigió, así que el runbook debe ser idempotente.</li>
+<li>No se puede asociar remediación a reglas creadas por otros servicios (<em>service-linked rules</em>, como las de Security Hub).</li>
+<li>Una remediación que cambia un recurso de CloudFormation o Terraform crea <strong>drift</strong>. Corrige también el código, o el siguiente despliegue reabre el problema.</li>
+</ul>
+<p>Diagnóstico:</p>
+<pre><code class="hljs">aws configservice describe-remediation-execution-status <span class="hljs-attr">--config-rule-name</span> restricted-ssh
+aws ssm get-automation-execution <span class="hljs-attr">--automation-execution-id</span> EXAMPLE-execution-id
+aws configservice start-config-rules-evaluation <span class="hljs-attr">--config-rule-names</span> restricted-ssh</code></pre>
+<h3 id="2-6-conformance-packs">2.6 Conformance packs</h3>
+<p>Un pack es una plantilla YAML con reglas y remediaciones que se despliega y se borra como una unidad. Sus reglas no se editan por separado. AWS publica plantillas de ejemplo (CIS, PCI DSS, HIPAA, etc.). Ofrece <em>compliance score</em>.</p>
+<pre><code class="hljs"><span class="hljs-attr">Parameters:</span>
+  <span class="hljs-attr">RemediationRoleArn:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">S3PublicAccess:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::ConfigRule</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">s3-bucket-level-bpa</span>
+      <span class="hljs-attr">Source:</span>
+        <span class="hljs-attr">Owner:</span> <span class="hljs-string">AWS</span>
+        <span class="hljs-attr">SourceIdentifier:</span> <span class="hljs-string">S3_BUCKET_LEVEL_PUBLIC_ACCESS_PROHIBITED</span>
+  <span class="hljs-attr">S3PublicAccessFix:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::RemediationConfiguration</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">s3-bucket-level-bpa</span>
+      <span class="hljs-attr">TargetType:</span> <span class="hljs-string">SSM_DOCUMENT</span>
+      <span class="hljs-attr">TargetId:</span> <span class="hljs-string">AWSConfigRemediation-ConfigureS3BucketPublicAccessBlock</span>
+      <span class="hljs-attr">Automatic:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">MaximumAutomaticAttempts:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">RetryAttemptSeconds:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">BucketName:</span>
+          <span class="hljs-attr">ResourceValue:</span> { <span class="hljs-attr">Value:</span> <span class="hljs-string">RESOURCE_ID</span> }
+        <span class="hljs-attr">AutomationAssumeRole:</span>
+          <span class="hljs-attr">StaticValue:</span>
+            <span class="hljs-attr">Values:</span> [{ <span class="hljs-attr">Ref:</span> <span class="hljs-string">RemediationRoleArn</span> }]</code></pre>
+<p>Para la organización:</p>
+<pre><code class="hljs">aws configservice put-organization-conformance-pack \
+  <span class="hljs-attr">--organization-conformance-pack-name</span> baseline \
+  <span class="hljs-attr">--template-s3-uri</span> s3://awsconfigconforms-baseline-111122223333/pack.yaml \
+  <span class="hljs-attr">--delivery-s3-bucket</span> awsconfigconforms-baseline-111122223333 \
+  <span class="hljs-attr">--excluded-accounts</span> 444455556666</code></pre>
+<p>El role de remediación debe existir en <strong>cada</strong> cuenta miembro: se despliega antes con StackSets, con el mismo nombre en todas.</p>
+<h3 id="2-7-multi-cuenta">2.7 Multi-cuenta</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Activar el recorder en todas las cuentas y Regions</td>
+<td>Systems Manager Quick Setup, StackSets o Control Tower</td>
+</tr>
+<tr>
+<td>Desplegar reglas en la organización</td>
+<td><code>PutOrganizationConfigRule</code> u organization conformance pack</td>
+</tr>
+<tr>
+<td>No usar la management account</td>
+<td>Delegated administrator para <code>config-multiaccountsetup.amazonaws.com</code></td>
+</tr>
+<tr>
+<td>Ver el cumplimiento agregado</td>
+<td>Aggregator; con la organización como fuente no hace falta autorización por cuenta. Administrador delegado para <code>config.amazonaws.com</code></td>
+</tr>
+<tr>
+<td>Consultar con SQL</td>
+<td>Advanced queries, también sobre el aggregator</td>
+</tr>
+</tbody></table></div>
+<p>Las <strong>organization rules no admiten una acción de remediación asociada</strong>. Para remediar en toda la organización usa un organization conformance pack, que sí incluye remediaciones, o despliega con StackSets una regla de EventBridge sobre <code>Config Rules Compliance Change</code> que lance Automation en cada cuenta.</p>
+<p>Las reglas de organización <strong>no activan el recorder</strong> en los miembros: si falta, el despliegue falla en esas cuentas. Las cuentas miembro no pueden modificar ni borrar las reglas desplegadas por la organización.</p>
+<p>Límites: 1.000 reglas por Region y cuenta, 50 conformance packs por cuenta, 130 reglas por pack y 50 aggregators.</p>
+<h3 id="2-8-eventos-de-config">2.8 Eventos de Config</h3>
+<p>Config emite a EventBridge cuando cambia el cumplimiento:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.config&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Config Rules Compliance Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;messageType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ComplianceChangeNotification&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;configRuleName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;restricted-ssh&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;newEvaluationResult&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;complianceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;NON_COMPLIANT&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Se usa para notificar solo una regla concreta (el SNS del delivery channel envía <strong>todo</strong>) o para lanzar algo que no sea un runbook.</p>
+<h2 id="3-mecanismos-de-accion">3. Mecanismos de acción</h2>
+<h3 id="3-1-eventbridge-a-automation-run-command-o-lambda">3.1 EventBridge a Automation, Run Command o Lambda</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Acción</th>
+<th>Elige</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Llamadas a API de AWS en varios pasos, con aprobación o ramas</td>
+<td><strong>SSM Automation</strong></td>
+<td>Sin servidor, auditable, runbooks hechos</td>
+</tr>
+<tr>
+<td>Comando <strong>dentro</strong> del sistema operativo</td>
+<td><strong>Run Command</strong></td>
+<td>Usa el SSM Agent</td>
+</tr>
+<tr>
+<td>Lógica propia corta</td>
+<td><strong>Lambda</strong></td>
+<td>Flexible, hasta 15 minutos</td>
+</tr>
+<tr>
+<td>Proceso con estado, varios servicios y compensación</td>
+<td><strong>Step Functions</strong></td>
+<td>Orquestación</td>
+</tr>
+<tr>
+<td>Crear un registro para operadores</td>
+<td><strong>OpsItem</strong></td>
+<td>Seguimiento</td>
+</tr>
+</tbody></table></div>
+<p>Regla que ejecuta un runbook con parámetros del evento:</p>
+<pre><code class="hljs"><span class="hljs-attr">RetirementRule:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Events::Rule</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">EventPattern:</span>
+      <span class="hljs-attr">source:</span> [<span class="hljs-string">aws.health</span>]
+      <span class="hljs-attr">detail-type:</span> [<span class="hljs-string">&quot;AWS Health Event&quot;</span>]
+      <span class="hljs-attr">detail:</span>
+        <span class="hljs-attr">service:</span> [<span class="hljs-string">EC2</span>]
+        <span class="hljs-attr">eventTypeCode:</span> [<span class="hljs-string">AWS_EC2_PERSISTENT_INSTANCE_RETIREMENT_SCHEDULED</span>]
+    <span class="hljs-attr">Targets:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">restart</span>
+        <span class="hljs-attr">Arn:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-definition/AWS-RestartEC2Instance:$DEFAULT&quot;</span>
+        <span class="hljs-attr">RoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">EventsToSsmRole.Arn</span>
+        <span class="hljs-attr">InputTransformer:</span>
+          <span class="hljs-attr">InputPathsMap:</span> { <span class="hljs-attr">instances:</span> <span class="hljs-string">&quot;$.resources&quot;</span> }
+          <span class="hljs-attr">InputTemplate:</span> <span class="hljs-string">&#x27;{&quot;InstanceId&quot;: &lt;instances&gt;}&#x27;</span></code></pre>
+<p>El role <code>EventsToSsmRole</code> confía en <code>events.amazonaws.com</code> y necesita <code>ssm:StartAutomationExecution</code> (y <code>iam:PassRole</code> si pasa un <code>AutomationAssumeRole</code>).</p>
+<p>Run Command a instancias por tag:</p>
+<pre><code class="hljs"><span class="hljs-attr">Targets:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">restart-agent</span>
+    <span class="hljs-attr">Arn:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;arn:${AWS::Partition}:ssm:${AWS::Region}::document/AWS-RunShellScript&quot;</span>
+    <span class="hljs-attr">RoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">EventsToSsmRole.Arn</span>
+    <span class="hljs-attr">Input:</span> <span class="hljs-string">&#x27;{&quot;commands&quot;:[&quot;systemctl restart myapp&quot;]}&#x27;</span>
+    <span class="hljs-attr">RunCommandParameters:</span>
+      <span class="hljs-attr">RunCommandTargets:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">&quot;tag:App&quot;</span>
+          <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;myapp&quot;</span>]</code></pre>
+<h3 id="3-2-runbooks-de-automation">3.2 Runbooks de Automation</h3>
+<p>Acciones que más aparecen: <code>aws:executeAwsApi</code>, <code>aws:assertAwsResourceProperty</code>, <code>aws:waitForAwsResourceProperty</code>, <code>aws:executeScript</code> (Python o PowerShell), <code>aws:runCommand</code>, <code>aws:invokeLambdaFunction</code>, <code>aws:approve</code>, <code>aws:branch</code>, <code>aws:sleep</code>, <code>aws:changeInstanceState</code>.</p>
+<p>Control de flujo: <code>onFailure: Abort | Continue | step:nombre</code>, <code>isCritical</code>, <code>nextStep</code>, <code>isEnd</code>.</p>
+<p><strong>Permisos.</strong> Sin <code>assumeRole</code>, el runbook corre con los permisos de quien lo lanza. Con él, usa los del role: así un operador con permisos mínimos ejecuta acciones privilegiadas y acotadas (<em>delegated administration</em>).</p>
+<p><strong>Multi-cuenta.</strong> Desde una cuenta central con <code>TargetLocations</code>: <code>AWS-SystemsManager-AutomationAdministrationRole</code> en la central y <code>AWS-SystemsManager-AutomationExecutionRole</code> en cada destino, desplegados con StackSets.</p>
+<pre><code class="hljs">aws ssm start-automation-execution \
+  <span class="hljs-attr">--document-name</span> AWS-DisablePublicAccessForSecurityGroup \
+  <span class="hljs-attr">--parameters</span> <span class="hljs-string">&#x27;{&quot;GroupId&quot;:[&quot;sg-0123456789abcdef0&quot;],&quot;AutomationAssumeRole&quot;:[&quot;arn:aws:iam::111122223333:role/remediation&quot;]}&#x27;</span></code></pre>
+<h3 id="3-3-state-manager">3.3 State Manager</h3>
+<p>Mantiene un estado deseado de forma <strong>recurrente</strong>. Una <em>association</em> une un documento (Command o Automation), unos targets (tags, resource groups, IDs o todas) y un schedule.</p>
+<ul>
+<li>Se ejecuta al crearla, salvo que marques <code>ApplyOnlyAtCronInterval</code>, y luego según <code>rate</code> o <code>cron</code>. Intervalo mínimo: 30 minutos.</li>
+<li>Se aplica a los nodos nuevos que cumplen el target al registrarse. Por eso resuelve &quot;las instancias que lance el ASG deben tener el agente X&quot;.</li>
+<li>Controles: <code>MaxConcurrency</code>, <code>MaxErrors</code>, <code>ComplianceSeverity</code>.</li>
+<li>Resultado en Systems Manager Compliance.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">CloudWatchAgentAssociation:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::Association</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">Name:</span> <span class="hljs-string">AWS-ConfigureAWSPackage</span>
+    <span class="hljs-attr">Targets:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">tag:Environment</span>
+        <span class="hljs-attr">Values:</span> [<span class="hljs-string">production</span>]
+    <span class="hljs-attr">Parameters:</span>
+      <span class="hljs-attr">action:</span> [<span class="hljs-string">Install</span>]
+      <span class="hljs-attr">name:</span> [<span class="hljs-string">AmazonCloudWatchAgent</span>]
+    <span class="hljs-attr">ScheduleExpression:</span> <span class="hljs-string">rate(1</span> <span class="hljs-string">day)</span>
+    <span class="hljs-attr">MaxConcurrency:</span> <span class="hljs-string">&quot;10%&quot;</span>
+    <span class="hljs-attr">MaxErrors:</span> <span class="hljs-string">&quot;5%&quot;</span>
+    <span class="hljs-attr">ComplianceSeverity:</span> <span class="hljs-string">HIGH</span></code></pre>
+<p>Comparación: <strong>Run Command</strong> es una ejecución puntual, <strong>State Manager</strong> corrige la deriva dentro del sistema operativo, <strong>Config</strong> evalúa la configuración de recursos de AWS y <strong>Patch Manager</strong> aplica parches con baselines.</p>
+<h3 id="3-4-alarmas-de-cloudwatch-a-acciones">3.4 Alarmas de CloudWatch a acciones</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Acción</th>
+<th>Uso</th>
+<th>Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EC2 <strong>recover</strong></td>
+<td><code>StatusCheckFailed_System</code></td>
+<td>Mueve a otro host y conserva ID, IP privada, EIP y EBS</td>
+</tr>
+<tr>
+<td>EC2 <strong>reboot</strong></td>
+<td><code>StatusCheckFailed_Instance</code></td>
+<td>Fallo del sistema operativo</td>
+</tr>
+<tr>
+<td>EC2 <strong>stop/terminate</strong></td>
+<td>Instancias ociosas</td>
+<td>Terminate no es apropiado para algo con estado</td>
+</tr>
+<tr>
+<td>Auto Scaling policy</td>
+<td>Capacidad</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>Lambda</strong></td>
+<td>Lógica propia</td>
+<td>Directa, con resource policy para <code>lambda.alarms.cloudwatch.amazonaws.com</code></td>
+</tr>
+<tr>
+<td><strong>SNS</strong></td>
+<td>Avisos</td>
+<td></td>
+</tr>
+<tr>
+<td><strong>OpsItem</strong> en OpsCenter</td>
+<td>Registro de operaciones</td>
+<td>Severidad y categoría en el ARN</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws cloudwatch put-metric-alarm <span class="hljs-attr">--alarm-name</span> recover-i-0abc \
+  <span class="hljs-attr">--namespace</span> AWS/EC2 <span class="hljs-attr">--metric-name</span> StatusCheckFailed_System \
+  <span class="hljs-attr">--dimensions</span> Name=InstanceId,Value=i-0123456789abcdef0 \
+  <span class="hljs-attr">--statistic</span> Maximum <span class="hljs-attr">--period</span> 60 <span class="hljs-attr">--evaluation-periods</span> 2 <span class="hljs-attr">--threshold</span> 1 \
+  <span class="hljs-attr">--comparison-operator</span> GreaterThanOrEqualToThreshold \
+  <span class="hljs-attr">--alarm-actions</span> arn:aws:automate:us-east-1:ec2:recover</code></pre>
+<p>EC2 también trae <strong>simplified automatic recovery</strong> activada por defecto en tipos compatibles, sin alarma. Para una sola instancia sin estado, un ASG con min, max y desired en 1 es otra forma de autorreparación, aunque sustituye la instancia en lugar de recuperarla.</p>
+<p>Para lanzar un runbook desde una alarma: regla de EventBridge con <code>source: aws.cloudwatch</code> y <code>detail-type: CloudWatch Alarm State Change</code>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.cloudwatch&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CloudWatch Alarm State Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;alarmName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;prefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;prod-disk-&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ALARM&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h2 id="4-patrones-de-auto-remediacion-completos">4. Patrones de auto-remediación completos</h2>
+<h3 id="4-1-security-group-abierto-al-mundo">4.1 Security group abierto al mundo</h3>
+<p><strong>Con Config</strong> (cubre lo existente): la plantilla de la sección 2.5.</p>
+<p><strong>Con EventBridge</strong> (segundos, y sabe quién): regla sobre <code>AuthorizeSecurityGroupIngress</code> y <code>ModifySecurityGroupRules</code> y una Lambda:</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> boto3
+
+ec2 = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;ec2&quot;</span>)
+ADMIN_PORTS = (<span class="hljs-number">22</span>, <span class="hljs-number">3389</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">exposes_admin_port</span>(<span class="hljs-params">rule</span>):
+    <span class="hljs-keyword">if</span> rule[<span class="hljs-string">&quot;IsEgress&quot;</span>]:
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span>
+    <span class="hljs-keyword">if</span> rule.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;CidrIpv4&quot;</span>) != <span class="hljs-string">&quot;0.0.0.0/0&quot;</span> <span class="hljs-keyword">and</span> rule.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;CidrIpv6&quot;</span>) != <span class="hljs-string">&quot;::/0&quot;</span>:
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span>
+    <span class="hljs-keyword">if</span> rule[<span class="hljs-string">&quot;IpProtocol&quot;</span>] == <span class="hljs-string">&quot;-1&quot;</span>:            <span class="hljs-comment"># todo el tráfico</span>
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">True</span>
+    <span class="hljs-keyword">if</span> rule[<span class="hljs-string">&quot;IpProtocol&quot;</span>] != <span class="hljs-string">&quot;tcp&quot;</span>:
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span>
+    <span class="hljs-keyword">return</span> <span class="hljs-built_in">any</span>(rule[<span class="hljs-string">&quot;FromPort&quot;</span>] &lt;= p &lt;= rule[<span class="hljs-string">&quot;ToPort&quot;</span>] <span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> ADMIN_PORTS)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">group_ids</span>(<span class="hljs-params">detail</span>):
+    params = detail.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;requestParameters&quot;</span>) <span class="hljs-keyword">or</span> {}
+    <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;groupId&quot;</span> <span class="hljs-keyword">in</span> params:
+        <span class="hljs-keyword">return</span> [params[<span class="hljs-string">&quot;groupId&quot;</span>]]
+    nested = params.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;ModifySecurityGroupRulesRequest&quot;</span>, {})
+    <span class="hljs-keyword">return</span> [nested[<span class="hljs-string">&quot;GroupId&quot;</span>]] <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;GroupId&quot;</span> <span class="hljs-keyword">in</span> nested <span class="hljs-keyword">else</span> []
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    <span class="hljs-keyword">for</span> gid <span class="hljs-keyword">in</span> group_ids(event[<span class="hljs-string">&quot;detail&quot;</span>]):
+        <span class="hljs-comment"># Se lee el estado real: es idempotente y no depende del formato del evento</span>
+        pages = ec2.<span class="hljs-title function_ invoke__">get_paginator</span>(<span class="hljs-string">&quot;describe_security_group_rules&quot;</span>).<span class="hljs-title function_ invoke__">paginate</span>(
+            Filters=[{<span class="hljs-string">&quot;Name&quot;</span>: <span class="hljs-string">&quot;group-id&quot;</span>, <span class="hljs-string">&quot;Values&quot;</span>: [gid]}])
+        bad = [r[<span class="hljs-string">&quot;SecurityGroupRuleId&quot;</span>] <span class="hljs-keyword">for</span> p <span class="hljs-keyword">in</span> pages
+               <span class="hljs-keyword">for</span> r <span class="hljs-keyword">in</span> p[<span class="hljs-string">&quot;SecurityGroupRules&quot;</span>] <span class="hljs-keyword">if</span> exposes_admin_port(r)]
+        <span class="hljs-keyword">if</span> bad:
+            ec2.<span class="hljs-title function_ invoke__">revoke_security_group_ingress</span>(GroupId=gid, SecurityGroupRuleIds=bad)
+            <span class="hljs-built_in">print</span>({<span class="hljs-string">&quot;group&quot;</span>: gid, <span class="hljs-string">&quot;revoked&quot;</span>: bad, <span class="hljs-string">&quot;actor&quot;</span>: event[<span class="hljs-string">&quot;detail&quot;</span>][<span class="hljs-string">&quot;userIdentity&quot;</span>].<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;arn&quot;</span>)})</code></pre>
+<p>La forma exacta de <code>requestParameters</code> en <code>ModifySecurityGroupRules</code> conviene comprobarla con un evento real (sin verificar).</p>
+<p>No hay bucle, porque la Lambda genera <code>RevokeSecurityGroupIngress</code> y la regla no lo escucha.</p>
+<p><strong>Prevención</strong>: SCP, Firewall Manager (security group policies con auto-remediación en toda la organización) o VPC Block Public Access.</p>
+<h3 id="4-2-bucket-s3-publico">4.2 Bucket S3 público</h3>
+<p>Orden de preferencia:</p>
+<ol>
+<li><strong>Prevenir</strong>: Block Public Access a nivel de cuenta y SCP que deniegue <code>s3:PutAccountPublicAccessBlock</code>.</li>
+<li><strong>Detectar y corregir</strong>: <code>s3-bucket-level-public-access-prohibited</code> con <code>AWSConfigRemediation-ConfigureS3BucketPublicAccessBlock</code> (sección 2.6).</li>
+<li><strong>Detectar acceso externo</strong>, no solo público: IAM Access Analyzer.</li>
+</ol>
+<p>Permisos del role: <code>s3:GetBucketPublicAccessBlock</code> y <code>s3:PutBucketPublicAccessBlock</code>. Prevé excepciones para buckets públicos a propósito, por ejemplo acotando la regla por tag.</p>
+<h3 id="4-3-tags-obligatorios">4.3 Tags obligatorios</h3>
+<ul>
+<li><strong>Prevenir</strong>: SCP con <code>aws:RequestTag/CostCenter</code> nulo como condición de Deny para acciones de creación que admiten tags. Las <strong>tag policies</strong> clásicas normalizan claves y valores, pero no obligan a poner el tag. Desde finales de 2025 admiten <code>report_required_tag_for</code>, con el que CloudFormation, Terraform o Pulumi pueden validar que el tag exista <strong>si se configura esa validación en la herramienta de IaC</strong>. Para bloquear cualquier vía, también consola y CLI, sigue haciendo falta la SCP.</li>
+<li><strong>Detectar</strong>: <code>required-tags</code>.</li>
+<li><strong>Corregir</strong>: un runbook propio. AWS ofrece un runbook para tags (<code>AWS-SetRequiredTags</code>, sin verificar en la documentación consultada).</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">schemaVersion:</span> <span class="hljs-string">&quot;0.3&quot;</span>
+<span class="hljs-attr">description:</span> <span class="hljs-string">Añade</span> <span class="hljs-string">un</span> <span class="hljs-string">tag</span> <span class="hljs-string">por</span> <span class="hljs-string">defecto</span> <span class="hljs-string">a</span> <span class="hljs-string">una</span> <span class="hljs-string">instancia</span> <span class="hljs-string">EC2</span>
+<span class="hljs-attr">assumeRole:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ AutomationAssumeRole }}</span>&quot;</span>
+<span class="hljs-attr">parameters:</span>
+  <span class="hljs-attr">InstanceId:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+  <span class="hljs-attr">AutomationAssumeRole:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+<span class="hljs-attr">mainSteps:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">AddTag</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">ec2</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">CreateTags</span>
+      <span class="hljs-attr">Resources:</span> [<span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>]
+      <span class="hljs-attr">Tags:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">CostCenter</span>
+          <span class="hljs-attr">Value:</span> <span class="hljs-string">UNASSIGNED</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">Verify</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:assertAwsResourceProperty</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">ec2</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">DescribeTags</span>
+      <span class="hljs-attr">Filters:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">resource-id</span>
+          <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>]
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">key</span>
+          <span class="hljs-attr">Values:</span> [<span class="hljs-string">CostCenter</span>]
+      <span class="hljs-attr">PropertySelector:</span> <span class="hljs-string">&quot;$.Tags[0].Value&quot;</span>
+      <span class="hljs-attr">DesiredValues:</span> [<span class="hljs-string">UNASSIGNED</span>]
+    <span class="hljs-attr">isEnd:</span> <span class="hljs-literal">true</span></code></pre>
+<p>Un valor de relleno deja la regla en verde sin resolver el dueño real. Mejor derivarlo del creador (<code>userIdentity</code> de CloudTrail) o abrir un OpsItem.</p>
+<h3 id="4-4-volumen-ebs-sin-cifrar">4.4 Volumen EBS sin cifrar</h3>
+<p>Un volumen <strong>no se cifra en el sitio</strong>. Pasos:</p>
+<pre><code class="hljs">1. create-snapshot del volumen
+2. copy-snapshot --encrypted --kms-key-id ...
+3. create-volume desde la copia, en la misma AZ
+4. parar la instancia, detach del viejo, attach del nuevo con el mismo device name
+5. arrancar, verificar y retirar el viejo tras un periodo de gracia</code></pre>
+<p>Exige parada, así que <strong>no</strong> es buena candidata a remediación automática en producción: usa remediación manual o <code>aws:approve</code>. La prevención correcta es activar <strong>EBS encryption by default</strong> en cada cuenta y Region; afecta solo a volúmenes nuevos.</p>
+<pre><code class="hljs">aws ec2 enable-ebs-encryption-by-default <span class="hljs-attr">--region</span> us-east-1</code></pre>
+<p>Con RDS ocurre lo mismo: snapshot, copia cifrada, restauración y cambio de endpoint.</p>
+<h3 id="4-5-instancia-comprometida">4.5 Instancia comprometida</h3>
+<p>Objetivo: <strong>contener sin destruir evidencia</strong>. No se termina ni se para de entrada, porque se pierde la memoria.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;GuardDuty finding&quot;] --&gt; B[&quot;EventBridge&quot;] --&gt; S1
+  subgraph S[&quot;Step Functions o Automation&quot;]
+    S1[&quot;Etiquetar (IncidentId) y activar&lt;br/&gt;termination protection&quot;] --&gt; S2[&quot;Sacar del ASG y del balanceador&lt;br/&gt;standby o detach, deregister&quot;] --&gt; S3[&quot;Capturar memoria y datos volátiles&lt;br/&gt;si procede (Run Command)&quot;] --&gt; S4[&quot;Aislar con un SG sin reglas&quot;]:::key --&gt; S5[&quot;Revocar las sesiones&lt;br/&gt;del instance role&quot;] --&gt; S6[&quot;Snapshot de los volúmenes y&lt;br/&gt;copia a una cuenta forense&quot;] --&gt; S7[&quot;Notificar y abrir OpsItem&quot;]
+  end
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Detalles que preguntan:</p>
+<ul>
+<li><strong>Las conexiones ya establecidas y rastreadas</strong> no se cortan al cambiar el SG. Primero se pasa por un SG que permite todo (0.0.0.0/0 en ambos sentidos), con el que las conexiones dejan de rastrearse, y luego por el de aislamiento. <code>AWSSupport-ContainEC2Instance</code> hace esa transición en dos pasos. Una NACL corta también, pero afecta a toda la subnet.</li>
+<li>El runbook admite <code>DryRun</code>, guarda la configuración original en S3 y permite revertir con <code>Release</code>.</li>
+<li>Las credenciales del instance role siguen siendo válidas fuera de la instancia hasta que caducan. Se revocan con una policy de Deny con condición <code>aws:TokenIssueTime</code>. Afecta a todas las instancias que comparten el role hasta que renueven credenciales.</li>
+<li>Un snapshot cifrado con la AWS managed key no se puede compartir entre cuentas: cópialo con una customer managed key.</li>
+<li>Si el runbook tiene que ejecutar comandos en la instancia, hazlo <strong>antes</strong> de aislarla o deja salida a los endpoints de SSM.</li>
+</ul>
+<h3 id="4-6-clave-de-acceso-de-iam-expuesta">4.6 Clave de acceso de IAM expuesta</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.health&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS Health Event&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;RISK&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventTypeCategory&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;issue&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventTypeCode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS_RISK_CREDENTIALS_EXPOSED&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La regla va en <strong>us-east-1</strong>. Orden de respuesta:</p>
+<ol>
+<li><strong>Desactivar</strong> la clave (<code>Inactive</code>), mejor que borrarla: es reversible y conserva la referencia. Si hay uso legítimo, crear y desplegar la nueva antes, salvo abuso confirmado.</li>
+<li>Invalidar sesiones temporales derivadas: desactivar la clave no anula los tokens ya emitidos por STS. Se añade un Deny con <code>aws:TokenIssueTime</code>.</li>
+<li>Revisar CloudTrail por <code>accessKeyId</code>, en todas las Regions, y buscar usuarios, roles, instancias y funciones nuevos.</li>
+<li>No retirar <code>AWSCompromisedKeyQuarantineV2</code> o <code>V3</code> hasta terminar.</li>
+<li>Sustituir la clave por roles (IAM Identity Center, OIDC para CI).</li>
+</ol>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> boto3
+
+iam = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;iam&quot;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    key_id = event[<span class="hljs-string">&quot;accessKeyId&quot;</span>]
+    user = iam.<span class="hljs-title function_ invoke__">get_access_key_last_used</span>(AccessKeyId=key_id)[<span class="hljs-string">&quot;UserName&quot;</span>]
+    iam.<span class="hljs-title function_ invoke__">update_access_key</span>(UserName=user, AccessKeyId=key_id, Status=<span class="hljs-string">&quot;Inactive&quot;</span>)
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;user&quot;</span>: user, <span class="hljs-string">&quot;accessKeyId&quot;</span>: key_id, <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;Inactive&quot;</span>}</code></pre>
+<p><code>AWSSupport-ContainIAMPrincipal</code> es la versión gestionada para usuarios y roles, con <code>Restore</code>.</p>
+<h3 id="4-7-cloudtrail-desactivado">4.7 CloudTrail desactivado</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.cloudtrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS API Call via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;eventSource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;cloudtrail.amazonaws.com&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;StopLogging&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;DeleteTrail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;UpdateTrail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;PutEventSelectors&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> boto3
+
+ct = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;cloudtrail&quot;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    detail = event[<span class="hljs-string">&quot;detail&quot;</span>]
+    <span class="hljs-keyword">if</span> detail.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;errorCode&quot;</span>):
+        <span class="hljs-keyword">return</span>                                    <span class="hljs-comment"># la llamada no tuvo efecto</span>
+    <span class="hljs-keyword">if</span> detail[<span class="hljs-string">&quot;eventName&quot;</span>] == <span class="hljs-string">&quot;StopLogging&quot;</span>:
+        ct.<span class="hljs-title function_ invoke__">start_logging</span>(Name=detail[<span class="hljs-string">&quot;requestParameters&quot;</span>][<span class="hljs-string">&quot;name&quot;</span>])</code></pre>
+<ul>
+<li>La remediación solo reactiva: <code>start-logging</code> sobre el trail existente. <code>AWS-EnableCloudTrail</code> <strong>crea un trail nuevo</strong>, útil cuando no hay ninguno, pero no para reactivar el parado.</li>
+<li>La prevención correcta es una <strong>SCP</strong> que deniegue <code>cloudtrail:StopLogging</code> y <code>cloudtrail:DeleteTrail</code>, y un <strong>organization trail</strong>, que las cuentas miembro no pueden modificar.</li>
+<li><code>cloudtrail-enabled</code> es periódica: detecta con retraso. Para reacción inmediata, EventBridge.</li>
+</ul>
+<h3 id="4-8-resumen-de-patrones">4.8 Resumen de patrones</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Problema</th>
+<th>Detectar</th>
+<th>Corregir</th>
+<th>Prevenir</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SG abierto</td>
+<td><code>restricted-ssh</code> / EventBridge</td>
+<td><code>AWS-DisablePublicAccessForSecurityGroup</code></td>
+<td>Firewall Manager, SCP</td>
+</tr>
+<tr>
+<td>S3 público</td>
+<td><code>s3-bucket-level-public-access-prohibited</code></td>
+<td><code>AWSConfigRemediation-ConfigureS3BucketPublicAccessBlock</code></td>
+<td>BPA de cuenta</td>
+</tr>
+<tr>
+<td>Tags</td>
+<td><code>required-tags</code></td>
+<td>Runbook propio</td>
+<td>SCP con <code>aws:RequestTag</code></td>
+</tr>
+<tr>
+<td>EBS sin cifrar</td>
+<td><code>encrypted-volumes</code></td>
+<td>Snapshot, copia, reemplazo</td>
+<td>Cifrado por defecto</td>
+</tr>
+<tr>
+<td>Instancia comprometida</td>
+<td>GuardDuty</td>
+<td><code>AWSSupport-ContainEC2Instance</code></td>
+<td>IMDSv2, parches, mínimo privilegio</td>
+</tr>
+<tr>
+<td>Clave expuesta</td>
+<td>Health <code>RISK</code></td>
+<td>Desactivar, revocar sesiones</td>
+<td>Roles y OIDC</td>
+</tr>
+<tr>
+<td>CloudTrail parado</td>
+<td>EventBridge</td>
+<td><code>StartLogging</code></td>
+<td>SCP, organization trail</td>
+</tr>
+</tbody></table></div>
+<h2 id="5-auto-scaling-actuar-sobre-la-flota">5. Auto Scaling: actuar sobre la flota</h2>
+<h3 id="5-1-lifecycle-hooks-para-recoger-logs">5.1 Lifecycle hooks para recoger logs</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph O[&quot;Scale out&quot;]
+    direction TB
+    A[&quot;Pending&quot;] --&gt; B[&quot;Pending:Wait&quot;]:::key --&gt;|&quot;hook&quot;| C[&quot;Pending:Proceed&quot;] --&gt; D[&quot;InService&quot;]:::ok
+  end
+  subgraph I[&quot;Scale in&quot;]
+    direction TB
+    F[&quot;Terminating&quot;] --&gt; G[&quot;Terminating:Wait&quot;]:::key --&gt;|&quot;hook&quot;| H[&quot;Terminating:Proceed&quot;] --&gt; J[&quot;Terminated&quot;]
+  end
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329</pre></div>
+<ul>
+<li>Heartbeat por defecto: 3.600 s. Se prolonga con <code>record-lifecycle-action-heartbeat</code>, hasta un máximo de 48 horas o 100 veces el heartbeat, lo que sea menor.</li>
+<li><code>DefaultResult</code>: <code>CONTINUE</code> o <code>ABANDON</code>. En lanzamiento, <code>ABANDON</code> termina la instancia y el ASG lanza otra. En terminación, ambos terminan; <code>ABANDON</code> omite los hooks restantes.</li>
+<li>Eventos: <code>EC2 Instance-launch Lifecycle Action</code> y <code>EC2 Instance-terminate Lifecycle Action</code>.</li>
+</ul>
+<p>Patrón &quot;guardar logs antes de terminar&quot;:</p>
+<pre><code class="hljs"><span class="hljs-attr">TerminateHook:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AutoScaling::LifecycleHook</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">AutoScalingGroupName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">WebAsg</span>
+    <span class="hljs-attr">LifecycleHookName:</span> <span class="hljs-string">collect-logs</span>
+    <span class="hljs-attr">LifecycleTransition:</span> <span class="hljs-string">autoscaling:EC2_INSTANCE_TERMINATING</span>
+    <span class="hljs-attr">HeartbeatTimeout:</span> <span class="hljs-number">300</span>
+    <span class="hljs-attr">DefaultResult:</span> <span class="hljs-string">CONTINUE</span>
+
+<span class="hljs-attr">TerminateRule:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Events::Rule</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">EventPattern:</span>
+      <span class="hljs-attr">source:</span> [<span class="hljs-string">aws.autoscaling</span>]
+      <span class="hljs-attr">detail-type:</span> [<span class="hljs-string">&quot;EC2 Instance-terminate Lifecycle Action&quot;</span>]
+      <span class="hljs-attr">detail:</span>
+        <span class="hljs-attr">AutoScalingGroupName:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">WebAsg</span>]
+        <span class="hljs-attr">LifecycleHookName:</span> [<span class="hljs-string">collect-logs</span>]
+    <span class="hljs-attr">Targets:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">runbook</span>
+        <span class="hljs-attr">Arn:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:automation-definition/${CollectLogsRunbook}:$DEFAULT&quot;</span>
+        <span class="hljs-attr">RoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">EventsToSsmRole.Arn</span>
+        <span class="hljs-attr">InputTransformer:</span>
+          <span class="hljs-attr">InputPathsMap:</span>
+            <span class="hljs-attr">instance:</span> <span class="hljs-string">&quot;$.detail.EC2InstanceId&quot;</span>
+            <span class="hljs-attr">asg:</span> <span class="hljs-string">&quot;$.detail.AutoScalingGroupName&quot;</span>
+            <span class="hljs-attr">hook:</span> <span class="hljs-string">&quot;$.detail.LifecycleHookName&quot;</span>
+          <span class="hljs-attr">InputTemplate:</span> <span class="hljs-string">&#x27;{&quot;InstanceId&quot;:[&lt;instance&gt;],&quot;ASGName&quot;:[&lt;asg&gt;],&quot;HookName&quot;:[&lt;hook&gt;]}&#x27;</span></code></pre>
+<pre><code class="hljs"><span class="hljs-comment"># Contenido del runbook (documento de Automation)</span>
+<span class="hljs-attr">schemaVersion:</span> <span class="hljs-string">&quot;0.3&quot;</span>
+<span class="hljs-attr">assumeRole:</span> <span class="hljs-string">arn:aws:iam::111122223333:role/collect-logs-automation</span>
+<span class="hljs-attr">parameters:</span>
+  <span class="hljs-attr">InstanceId:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+  <span class="hljs-attr">ASGName:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+  <span class="hljs-attr">HookName:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+<span class="hljs-attr">mainSteps:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">CopyLogs</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:runCommand</span>
+    <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-number">240</span>
+    <span class="hljs-attr">onFailure:</span> <span class="hljs-string">step:CompleteHook</span>        <span class="hljs-comment"># no bloquear la terminación si falla la copia</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">DocumentName:</span> <span class="hljs-string">AWS-RunShellScript</span>
+      <span class="hljs-attr">InstanceIds:</span> [<span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>]
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">commands:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">tar</span> <span class="hljs-string">czf</span> <span class="hljs-string">/tmp/logs.tgz</span> <span class="hljs-string">/var/log/myapp</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">aws</span> <span class="hljs-string">s3</span> <span class="hljs-string">cp</span> <span class="hljs-string">/tmp/logs.tgz</span> <span class="hljs-string">&quot;s3://asg-logs-111122223333/<span class="hljs-template-variable">{{ InstanceId }}</span>/logs.tgz&quot;</span>
+    <span class="hljs-attr">nextStep:</span> <span class="hljs-string">CompleteHook</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">CompleteHook</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">autoscaling</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">CompleteLifecycleAction</span>
+      <span class="hljs-attr">AutoScalingGroupName:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ ASGName }}</span>&quot;</span>
+      <span class="hljs-attr">LifecycleHookName:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ HookName }}</span>&quot;</span>
+      <span class="hljs-attr">InstanceId:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ InstanceId }}</span>&quot;</span>
+      <span class="hljs-attr">LifecycleActionResult:</span> <span class="hljs-string">CONTINUE</span>
+    <span class="hljs-attr">isEnd:</span> <span class="hljs-literal">true</span></code></pre>
+<p>La instancia necesita permiso <code>s3:PutObject</code> en su instance profile. Los hooks de terminación son <em>best effort</em>: no detienen una interrupción de Spot (2 minutos de aviso) ni se aplican a un borrado forzado del grupo. Por eso, para logs importantes, lo robusto es <strong>enviarlos de forma continua</strong> con el CloudWatch agent. Si el escenario lo permite, esa es la respuesta más simple; si dice &quot;logs que solo se generan al apagar&quot; o &quot;la instancia desaparece antes de poder analizarla&quot;, es el hook.</p>
+<p>Otras herramientas: <strong>standby</strong> (sacar temporalmente para diagnosticar), <strong>scale-in protection</strong> y <strong>suspend processes</strong> (<code>Terminate</code>, <code>ReplaceUnhealthy</code>) para que el grupo no elimine la evidencia.</p>
+<h3 id="5-2-instance-refresh-actualizar-la-ami">5.2 Instance refresh: actualizar la AMI</h3>
+<p>Sustituye instancias por lotes con la nueva versión del launch template.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Preferencia</th>
+<th>Efecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MinHealthyPercentage</code></td>
+<td>Capacidad mínima durante el proceso; 90 por defecto si el grupo no tiene instance maintenance policy</td>
+</tr>
+<tr>
+<td><code>MaxHealthyPercentage</code></td>
+<td>Hasta 200; con mínimo 100 lanza antes de terminar</td>
+</tr>
+<tr>
+<td><code>InstanceWarmup</code></td>
+<td>Tiempo antes de contar una instancia como sana</td>
+</tr>
+<tr>
+<td><code>CheckpointPercentages</code>, <code>CheckpointDelay</code></td>
+<td>Pausas para validar</td>
+</tr>
+<tr>
+<td><code>BakeTime</code></td>
+<td>Espera final antes de darlo por bueno</td>
+</tr>
+<tr>
+<td><code>SkipMatching</code></td>
+<td>No reemplaza las que ya tienen la configuración</td>
+</tr>
+<tr>
+<td><code>AlarmSpecification</code></td>
+<td>Falla si salta una alarma</td>
+</tr>
+<tr>
+<td><code>AutoRollback</code></td>
+<td>Vuelve a la configuración anterior; por defecto <code>false</code></td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws autoscaling start-instance-refresh <span class="hljs-attr">--auto-scaling-group-name</span> web-asg \
+  <span class="hljs-attr">--desired-configuration</span> <span class="hljs-string">&#x27;{&quot;LaunchTemplate&quot;:{&quot;LaunchTemplateName&quot;:&quot;web&quot;,&quot;Version&quot;:&quot;12&quot;}}&#x27;</span> \
+  <span class="hljs-attr">--preferences</span> <span class="hljs-string">&#x27;{
+    &quot;MinHealthyPercentage&quot;: 100, &quot;MaxHealthyPercentage&quot;: 110,
+    &quot;InstanceWarmup&quot;: 120, &quot;SkipMatching&quot;: true,
+    &quot;CheckpointPercentages&quot;: [20, 100], &quot;CheckpointDelay&quot;: 600,
+    &quot;AlarmSpecification&quot;: {&quot;Alarms&quot;: [&quot;web-5xx&quot;]}, &quot;AutoRollback&quot;: true
+  }&#x27;</span></code></pre>
+<p><code>AutoRollback</code> no funciona si el launch template usa <code>$Latest</code> o <code>$Default</code>, si el AMI se resuelve con un parámetro de SSM o si no se especifica desired configuration. Es una pregunta segura: &quot;se activó el rollback y no hizo nada&quot;.</p>
+<p>Cambiar el launch template <strong>no</strong> toca las instancias existentes. Hace falta un instance refresh, terminar instancias a mano o un <code>UpdatePolicy</code> en CloudFormation.</p>
+<p>Pipeline de AMI:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;EC2 Image Builder&lt;br/&gt;schedule o parche&quot;] --&gt; B[&quot;AMI probada&quot;] --&gt; C[&quot;SSM parameter /&lt;br/&gt;launch template nuevo&quot;] --&gt;|&quot;EventBridge&quot;| D[&quot;start-instance-refresh&lt;br/&gt;con checkpoints y alarma&quot;]:::key
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<h3 id="5-3-parchear-en-el-sitio-o-reemplazar">5.3 Parchear en el sitio o reemplazar</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th>Opción</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Flota inmutable en ASG</td>
+<td>AMI nueva e instance refresh</td>
+</tr>
+<tr>
+<td>Servidores con estado, híbridos u on-premises</td>
+<td>Patch Manager con maintenance windows</td>
+</tr>
+<tr>
+<td>Cambio de configuración en caliente en muchas instancias</td>
+<td>Run Command con <code>max-concurrency</code> y <code>max-errors</code></td>
+</tr>
+<tr>
+<td>Configuración que debe mantenerse</td>
+<td>State Manager</td>
+</tr>
+<tr>
+<td>Configuración de aplicación con validación y rollback</td>
+<td>AWS AppConfig</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-opscenter-incident-manager-y-change-manager">6. OpsCenter, Incident Manager y Change Manager</h2>
+<p><strong>OpsCenter</strong> centraliza <strong>OpsItems</strong>: problemas operativos con contexto (recursos relacionados, alarmas, runbooks sugeridos). Se crean desde CloudWatch alarms, EventBridge, Security Hub o a mano. Estados principales: Open, In progress y Resolved. Deduplica con un <em>deduplication string</em>, y admite gestión centralizada entre cuentas.</p>
+<pre><code class="hljs">aws ssm create-ops-item <span class="hljs-attr">--title</span> <span class="hljs-string">&quot;Disco lleno en web-01&quot;</span> <span class="hljs-attr">--source</span> EC2 <span class="hljs-attr">--priority</span> 2 \
+  <span class="hljs-attr">--description</span> <span class="hljs-string">&quot;Uso de disco superior al 95%&quot;</span> \
+  <span class="hljs-attr">--operational-data</span> <span class="hljs-string">&#x27;{&quot;/aws/resources&quot;:{&quot;Value&quot;:&quot;[{\&quot;arn\&quot;:\&quot;arn:aws:ec2:us-east-1:111122223333:instance/i-0123456789abcdef0\&quot;}]&quot;,&quot;Type&quot;:&quot;SearchableString&quot;},&quot;/aws/dedup&quot;:{&quot;Value&quot;:&quot;{\&quot;dedupString\&quot;:\&quot;disk-web-01\&quot;}&quot;,&quot;Type&quot;:&quot;SearchableString&quot;}}&#x27;</span></code></pre>
+<p><strong>Incident Manager</strong> gestiona la respuesta: <em>response plans</em>, contactos, <em>escalation plans</em>, turnos <em>on-call</em>, canal de chat, runbook inicial, cronología y <em>post-incident analysis</em>.</p>
+<blockquote>
+<p><strong>Estado actual.</strong> <strong>Incident Manager</strong> no admite clientes nuevos desde el 7 de noviembre de 2025. Los existentes pueden seguir usándolo. <strong>Change Manager</strong> está en la misma situación desde la misma fecha. AWS dirige a OpsCenter como alternativa para el seguimiento. En el examen puede aparecer Incident Manager: &quot;escalation plan&quot;, &quot;on-call&quot;, &quot;response plan&quot; y &quot;post-incident analysis&quot; apuntan a él.</p>
+</blockquote>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>El escenario dice</th>
+<th>Elige</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Page the on-call engineer and escalate if there is no acknowledgement&quot;</td>
+<td>Incident Manager</td>
+</tr>
+<tr>
+<td>&quot;Single place to view and investigate operational issues with related resources and runbooks&quot;</td>
+<td>OpsCenter</td>
+</tr>
+<tr>
+<td>&quot;Approve operational changes before they run&quot;</td>
+<td>Change Manager, o runbook con <code>aws:approve</code></td>
+</tr>
+<tr>
+<td>&quot;Group resources by application and see alarms and OpsItems&quot;</td>
+<td>Application Manager</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-drift-de-cloudformation">7. Drift de CloudFormation</h2>
+<h3 id="7-1-deteccion">7.1 Detección</h3>
+<p>Drift es la diferencia entre lo que define la plantilla y lo que hay. La detección solo compara propiedades <strong>definidas explícitamente</strong> y tipos de recurso compatibles.</p>
+<ul>
+<li>Stack: <code>IN_SYNC</code>, <code>DRIFTED</code>, <code>NOT_CHECKED</code>, <code>UNKNOWN</code>.</li>
+<li>Recurso: <code>IN_SYNC</code>, <code>MODIFIED</code>, <code>DELETED</code>, <code>NOT_CHECKED</code>.</li>
+</ul>
+<pre><code class="hljs">aws cloudformation detect-stack-drift <span class="hljs-attr">--stack-name</span> app
+aws cloudformation describe-stack-resource-drifts <span class="hljs-attr">--stack-name</span> app \
+  <span class="hljs-attr">--stack-resource-drift-status-filters</span> MODIFIED DELETED</code></pre>
+<p>Continuo y con aviso: la regla de Config <code>cloudformation-stack-drift-detection-check</code> y EventBridge sobre el cambio de cumplimiento. Para StackSets existe detección propia.</p>
+<h3 id="7-2-remediacion">7.2 Remediación</h3>
+<p><strong>Detectar no corrige.</strong> Y un <code>update-stack</code> con la misma plantilla tampoco: responde <code>No updates are to be performed</code>, porque compara plantilla con plantilla, no con la realidad.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Situación</th>
+<th>Acción</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>El cambio manual era correcto</td>
+<td>Pasarlo a la plantilla y actualizar</td>
+</tr>
+<tr>
+<td>El cambio manual era erróneo</td>
+<td><strong>Drift-aware change set</strong> con <code>REVERT_DRIFT</code></td>
+</tr>
+<tr>
+<td>Recurso borrado a mano</td>
+<td>Recrear; con change set drift-aware o quitándolo de la plantilla y volviendo a añadirlo</td>
+</tr>
+<tr>
+<td>Recurso creado fuera</td>
+<td>Resource import</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws cloudformation create-change-set <span class="hljs-attr">--stack-name</span> app \
+  <span class="hljs-attr">--change-set-name</span> fix-drift <span class="hljs-attr">--use-previous-template</span> \
+  <span class="hljs-attr">--deployment-mode</span> REVERT_DRIFT
+aws cloudformation describe-change-set <span class="hljs-attr">--stack-name</span> app <span class="hljs-attr">--change-set-name</span> fix-drift
+aws cloudformation execute-change-set <span class="hljs-attr">--stack-name</span> app <span class="hljs-attr">--change-set-name</span> fix-drift</code></pre>
+<p>Un change set drift-aware compara plantilla nueva, plantilla anterior y estado real. No revierte propiedades inmutables. El examen puede ser anterior a esta función, y entonces la respuesta esperada es revertir a mano o actualizar la plantilla.</p>
+<p>Prevención: solo el role del pipeline puede modificar (SCP o permission boundary), y <strong>stack policies</strong> contra actualizaciones accidentales hechas <strong>a través de</strong> CloudFormation (no frenan cambios por consola).</p>
+<h2 id="8-tabla-de-decision">8. Tabla de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Y por qué no</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Automatically remediate non-compliant resources, least operational overhead&quot;</td>
+<td>Regla gestionada con remediación automática</td>
+<td>Lambda programada: código y sondeo</td>
+</tr>
+<tr>
+<td>&quot;Within seconds of the change&quot;</td>
+<td>EventBridge sobre CloudTrail</td>
+<td>Config tarda más</td>
+</tr>
+<tr>
+<td>&quot;Prevent&quot;</td>
+<td>SCP, BPA, Hooks</td>
+<td>Config detecta después</td>
+</tr>
+<tr>
+<td>&quot;Across all accounts, including new ones&quot;</td>
+<td>Organization conformance pack, StackSets con auto-deployment</td>
+<td>Aggregator: solo lectura</td>
+</tr>
+<tr>
+<td>&quot;Check resources in the pipeline before creation&quot;</td>
+<td>cfn-guard, CloudFormation Hooks o Config proactive</td>
+<td>Detective llega tarde</td>
+</tr>
+<tr>
+<td>&quot;Custom rule without managing code&quot;</td>
+<td>Config con Guard</td>
+<td>Lambda es código que mantener</td>
+</tr>
+<tr>
+<td>&quot;Require approval before remediation&quot;</td>
+<td><code>aws:approve</code> o remediación manual</td>
+<td>Automática no espera</td>
+</tr>
+<tr>
+<td>&quot;Ensure an agent is always installed on all instances, also new ones&quot;</td>
+<td>State Manager</td>
+<td>Run Command es puntual</td>
+</tr>
+<tr>
+<td>&quot;Preserve instance for forensics&quot;</td>
+<td>Aislar, snapshot, standby</td>
+<td>Terminar destruye pruebas</td>
+</tr>
+<tr>
+<td>&quot;Replace instances with the new AMI and roll back on alarm&quot;</td>
+<td>Instance refresh con <code>AlarmSpecification</code> y <code>AutoRollback</code></td>
+<td>Cambiar el launch template no basta</td>
+</tr>
+<tr>
+<td>&quot;Collect logs before termination&quot;</td>
+<td>Lifecycle hook</td>
+<td>User data solo corre al arrancar</td>
+</tr>
+<tr>
+<td>&quot;Recover instance on hardware failure keeping the IP&quot;</td>
+<td>Alarma con acción recover</td>
+<td>ASG crea otra instancia</td>
+</tr>
+</tbody></table></div>
+<h2 id="9-trampas-y-distractores">9. Trampas y distractores</h2>
+<ol>
+<li>Un <strong>aggregator</strong> ni activa Config ni remedia.</li>
+<li>Las reglas <strong>proactive</strong> no bloquean el despliegue.</li>
+<li>Una remediación de Config apunta a un <strong>documento de SSM</strong>, no a una Lambda.</li>
+<li><code>encrypted-volumes</code> no cifra: marca. Un volumen existente no se cifra en caliente.</li>
+<li>Activar el cifrado por defecto no cambia los volúmenes ya creados.</li>
+<li>Cambiar el SG no corta conexiones ya rastreadas.</li>
+<li>Desactivar una clave no invalida credenciales temporales ya emitidas.</li>
+<li><strong>Trusted Advisor</strong> informa; no remedia por sí solo, aunque emite eventos.</li>
+<li><strong>Inspector</strong> encuentra vulnerabilidades, <strong>GuardDuty</strong> amenazas, <strong>Macie</strong> datos sensibles, <strong>Config</strong> configuración. No son intercambiables.</li>
+<li>Un <code>AutomationAssumeRole</code> con trust a <code>config.amazonaws.com</code> no sirve: debe ser <code>ssm.amazonaws.com</code>.</li>
+<li>Un <code>update-stack</code> sin cambios no corrige drift.</li>
+<li><code>recover</code> usa <code>StatusCheckFailed_System</code>; para <code>StatusCheckFailed_Instance</code> la acción es reboot.</li>
+<li>Si el recorder está parado, &quot;todo en verde&quot; no significa nada.</li>
+<li>Una remediación que cambia un recurso gestionado por IaC se deshará en el próximo despliegue si no se corrige el código.</li>
+</ol>
+<h2 id="10-troubleshooting">10. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Dónde mirar</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Regla sin resultados</td>
+<td>Recorder parado o tipo no registrado</td>
+<td><code>describe-configuration-recorder-status</code></td>
+<td>Arrancar; incluir el tipo</td>
+</tr>
+<tr>
+<td>El recorder no entrega</td>
+<td>Bucket policy, KMS o role</td>
+<td><code>lastStatus</code> y <code>lastErrorCode</code></td>
+<td>Corregir la policy para <code>config.amazonaws.com</code></td>
+</tr>
+<tr>
+<td><code>NON_COMPLIANT</code> y no se remedia</td>
+<td><code>Automatic: false</code>, role sin permisos o trust incorrecto</td>
+<td><code>describe-remediation-execution-status</code>, ejecución de Automation</td>
+<td>Corregir <code>AutomationAssumeRole</code></td>
+</tr>
+<tr>
+<td>La remediación falla siempre y se detiene</td>
+<td>Excepción por intentos agotados</td>
+<td><code>describe-remediation-exceptions</code></td>
+<td>Arreglar la causa y <code>delete-remediation-exceptions</code></td>
+</tr>
+<tr>
+<td>Remediación correcta pero vuelve a fallar</td>
+<td>IaC o un operador lo revierte</td>
+<td>CloudTrail</td>
+<td>Corregir la plantilla, prevenir con SCP</td>
+</tr>
+<tr>
+<td>La regla con Lambda queda en error</td>
+<td>Sin permiso para <code>config.amazonaws.com</code> o sin <code>config:PutEvaluations</code></td>
+<td>Logs de la función</td>
+<td>Añadir permisos</td>
+</tr>
+<tr>
+<td>El organization pack falla en algunas cuentas</td>
+<td>Recorder inactivo o falta el role</td>
+<td><code>get-organization-conformance-pack-detailed-status</code></td>
+<td>Activar Config y desplegar el role con StackSets</td>
+</tr>
+<tr>
+<td>Automation: <code>is not authorized to perform iam:PassRole</code></td>
+<td>Falta PassRole en quien lanza</td>
+<td>CloudTrail</td>
+<td>Añadir <code>iam:PassRole</code> acotado</td>
+</tr>
+<tr>
+<td>Run Command no llega</td>
+<td>El nodo no es gestionado</td>
+<td><code>describe-instance-information</code></td>
+<td>Ver el capítulo de troubleshooting</td>
+</tr>
+<tr>
+<td>La association no corre en nodos nuevos</td>
+<td>Target por ID en lugar de tag</td>
+<td>Definición de la association</td>
+<td>Usar tags</td>
+</tr>
+<tr>
+<td>La instancia sigue una hora en <code>Terminating:Wait</code></td>
+<td>Nadie llama a <code>CompleteLifecycleAction</code></td>
+<td>Actividad del ASG, ejecución de Automation</td>
+<td>Completar el hook; reducir el heartbeat</td>
+</tr>
+<tr>
+<td>Instance refresh atascado</td>
+<td>Instancias nuevas no sanas, protección de scale-in o standby</td>
+<td><code>describe-instance-refreshes</code>, <code>StatusReason</code></td>
+<td>Arreglar el health check, revisar la protección</td>
+</tr>
+<tr>
+<td>La alarma no recupera la instancia</td>
+<td>Tipo no compatible o métrica equivocada</td>
+<td>Historial de la alarma</td>
+<td><code>StatusCheckFailed_System</code> y tipo compatible</td>
+</tr>
+</tbody></table></div>
+<h2 id="11-laboratorio-opcional">11. Laboratorio opcional</h2>
+<p><strong>Objetivo:</strong> cerrar automáticamente un SSH abierto. <strong>Coste:</strong> Config cobra por configuration item y por evaluación; es poco en una cuenta de pruebas, pero no lo dejes encendido.</p>
+<ol>
+<li>Activa el recorder solo para <code>AWS::EC2::SecurityGroup</code>.</li>
+<li>Despliega la plantilla de la sección 2.5.</li>
+<li>En una VPC de pruebas crea un SG con 22 abierto a <code>0.0.0.0/0</code>, sin asociarlo a nada.</li>
+<li>Espera la evaluación o fuérzala con <code>start-config-rules-evaluation</code>.</li>
+<li>Mira la ejecución en Systems Manager Automation y comprueba que la regla ha desaparecido.</li>
+<li>Rompe el trust del role (<code>config.amazonaws.com</code> en lugar de <code>ssm.amazonaws.com</code>), repite y observa el error. Es el fallo que más se pregunta.</li>
+<li><strong>Limpieza:</strong> borra el stack y el SG, para y borra el recorder y el delivery channel, y vacía el bucket.</li>
+</ol>
+<h2 id="12-repaso-rapido">12. Repaso rápido</h2>
+<ul>
+<li>Config: un recorder por cuenta y Region, delivery channel a S3, regional.</li>
+<li>Reglas: managed, Guard (<code>CUSTOM_POLICY</code>), Lambda (<code>CUSTOM_LAMBDA</code>). Triggers por cambio o periódicos.</li>
+<li>Proactive informa; detective evalúa lo existente. Ninguna bloquea.</li>
+<li>Remediación: documento de SSM Automation, 5 intentos y 60 s por defecto, role con trust a <code>ssm.amazonaws.com</code>.</li>
+<li>Conformance pack: reglas y remediaciones como unidad, desplegable en la organización. Aggregator: solo ver.</li>
+<li>EventBridge para reaccionar a acciones; Config para garantizar estado; SCP para prevenir.</li>
+<li>State Manager: estado recurrente, mínimo 30 minutos, cubre nodos nuevos por tag.</li>
+<li>Automation multi-cuenta: AdministrationRole en la central, ExecutionRole en los destinos.</li>
+<li>Hooks: 3.600 s por defecto, máximo 48 h; <code>CompleteLifecycleAction</code>.</li>
+<li>Instance refresh: checkpoints, bake time, alarmas; rollback incompatible con <code>$Latest</code>.</li>
+<li>Recover: <code>StatusCheckFailed_System</code>. Reboot: <code>StatusCheckFailed_Instance</code>.</li>
+<li>EBS: no se cifra en el sitio.</li>
+<li>Instancia comprometida: aislar, snapshot, revocar sesiones, no terminar.</li>
+<li>Clave expuesta: evento <code>RISK</code> en us-east-1; desactivar y revocar sesiones.</li>
+<li>Drift: detectar no corrige; change set con <code>REVERT_DRIFT</code> o actualizar la plantilla.</li>
+<li>Incident Manager y Change Manager: cerrados a clientes nuevos desde el 7 de noviembre de 2025.</li>
+</ul>
+<h2 id="13-fuentes">13. Fuentes</h2>
+<ul>
+<li><a href="https://repost.aws/knowledge-center/add-config-remediation-actions" target="_blank" rel="noopener">https://repost.aws/knowledge-center/add-config-remediation-actions</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-instance-refresh-default-values.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-instance-refresh-default-values.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_example-tag-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_example-tag-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/monitoring-systems-manager-targets.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/monitoring-systems-manager-targets.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_components.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_components.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_develop-rules_cfn-guard.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_develop-rules_cfn-guard.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/remediation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/remediation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/APIReference/API_RemediationConfiguration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/APIReference/API_RemediationConfiguration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/conformance-packs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/conformance-packs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/config-rule-multi-account-deployment.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/config-rule-multi-account-deployment.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/configlimits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/configlimits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/restricted-ssh.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/restricted-ssh.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/stop-start-recorder.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/stop-start-recorder.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-associations-creating.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-associations-creating.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/OpsCenter.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/OpsCenter.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/change-manager-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/incident-manager/latest/userguide/incident-manager-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/incident-manager/latest/userguide/incident-manager-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disablepublicaccessforsecuritygroup.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disablepublicaccessforsecuritygroup.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-block-public-s3-bucket.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-block-public-s3-bucket.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-awssupport-containec2instance.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-awssupport-containec2instance.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/awssupport-contain-iam-principal.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/awssupport-contain-iam-principal.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-enablecloudtrail.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-enablecloudtrail.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV3.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV3.html</a></li>
+<li><a href="https://docs.aws.amazon.com/health/latest/ug/automating-instance-actions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/health/latest/ug/automating-instance-actions.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/automate-your-it-operations-using-aws-step-functions-and-amazon-cloudwatch-events/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/automate-your-it-operations-using-aws-step-functions-and-amazon-cloudwatch-events/</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/tutorial-lifecycle-hook-lambda.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/tutorial-lifecycle-hook-lambda.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_RefreshPreferences.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/APIReference/API_RefreshPreferences.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="15-respuesta-remediacion"> Capítulo estudiado</label><div class="pn"><a href="14-eventos-y-arquitecturas.html">Anterior: Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="16-troubleshooting.html">Siguiente: Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-aws-config-a-fondo">2. AWS Config a fondo</a><a class="d3" href="#2-1-componentes">2.1 Componentes</a><a class="d3" href="#2-2-tipos-de-regla">2.2 Tipos de regla</a><a class="d3" href="#2-3-regla-propia-con-guard">2.3 Regla propia con Guard</a><a class="d3" href="#2-4-regla-propia-con-lambda">2.4 Regla propia con Lambda</a><a class="d3" href="#2-5-remediacion">2.5 Remediación</a><a class="d3" href="#2-6-conformance-packs">2.6 Conformance packs</a><a class="d3" href="#2-7-multi-cuenta">2.7 Multi-cuenta</a><a class="d3" href="#2-8-eventos-de-config">2.8 Eventos de Config</a><a class="d2" href="#3-mecanismos-de-accion">3. Mecanismos de acción</a><a class="d3" href="#3-1-eventbridge-a-automation-run-command-o-lambda">3.1 EventBridge a Automation, Run Command o Lambda</a><a class="d3" href="#3-2-runbooks-de-automation">3.2 Runbooks de Automation</a><a class="d3" href="#3-3-state-manager">3.3 State Manager</a><a class="d3" href="#3-4-alarmas-de-cloudwatch-a-acciones">3.4 Alarmas de CloudWatch a acciones</a><a class="d2" href="#4-patrones-de-auto-remediacion-completos">4. Patrones de auto-remediación completos</a><a class="d3" href="#4-1-security-group-abierto-al-mundo">4.1 Security group abierto al mundo</a><a class="d3" href="#4-2-bucket-s3-publico">4.2 Bucket S3 público</a><a class="d3" href="#4-3-tags-obligatorios">4.3 Tags obligatorios</a><a class="d3" href="#4-4-volumen-ebs-sin-cifrar">4.4 Volumen EBS sin cifrar</a><a class="d3" href="#4-5-instancia-comprometida">4.5 Instancia comprometida</a><a class="d3" href="#4-6-clave-de-acceso-de-iam-expuesta">4.6 Clave de acceso de IAM expuesta</a><a class="d3" href="#4-7-cloudtrail-desactivado">4.7 CloudTrail desactivado</a><a class="d3" href="#4-8-resumen-de-patrones">4.8 Resumen de patrones</a><a class="d2" href="#5-auto-scaling-actuar-sobre-la-flota">5. Auto Scaling: actuar sobre la flota</a><a class="d3" href="#5-1-lifecycle-hooks-para-recoger-logs">5.1 Lifecycle hooks para recoger logs</a><a class="d3" href="#5-2-instance-refresh-actualizar-la-ami">5.2 Instance refresh: actualizar la AMI</a><a class="d3" href="#5-3-parchear-en-el-sitio-o-reemplazar">5.3 Parchear en el sitio o reemplazar</a><a class="d2" href="#6-opscenter-incident-manager-y-change-manager">6. OpsCenter, Incident Manager y Change Manager</a><a class="d2" href="#7-drift-de-cloudformation">7. Drift de CloudFormation</a><a class="d3" href="#7-1-deteccion">7.1 Detección</a><a class="d3" href="#7-2-remediacion">7.2 Remediación</a><a class="d2" href="#8-tabla-de-decision">8. Tabla de decisión</a><a class="d2" href="#9-trampas-y-distractores">9. Trampas y distractores</a><a class="d2" href="#10-troubleshooting">10. Troubleshooting</a><a class="d2" href="#11-laboratorio-opcional">11. Laboratorio opcional</a><a class="d2" href="#12-repaso-rapido">12. Repaso rápido</a><a class="d2" href="#13-fuentes">13. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

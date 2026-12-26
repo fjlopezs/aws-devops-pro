@@ -1,0 +1,1419 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Resiliencia y alta disponibilidad: Multi-AZ y multi-Region | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html" class="on" aria-current="page">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="resiliencia-y-alta-disponibilidad-multi-az-y-multi-region">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</h1>
+<h2 id="1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</h2>
+<p>Este capítulo desarrolla el task statement 3.1, &quot;Implement highly available solutions to meet resilience and business requirements&quot;, del dominio 3 (Resilient Cloud Solutions, 15% del examen).</p>
+<p>Conocimientos que pide el exam guide:</p>
+<ul>
+<li>Despliegues Multi-AZ y multi-Region en la capa de cómputo y en la de datos.</li>
+<li>SLAs.</li>
+<li>Métodos de replicación y failover para servicios con estado.</li>
+<li>Técnicas de alta disponibilidad.</li>
+</ul>
+<p>Habilidades que pide:</p>
+<ul>
+<li>Traducir requisitos de negocio a necesidades técnicas de resiliencia.</li>
+<li>Identificar y corregir single points of failure (SPOF) en cargas existentes.</li>
+<li>Habilitar soluciones cross-Region donde existan (DynamoDB, RDS, Route 53, S3, CloudFront).</li>
+<li>Configurar load balancing para trabajar entre Availability Zones.</li>
+<li>Configurar aplicaciones y servicios relacionados en varias AZ y Regions minimizando el downtime.</li>
+</ul>
+<p>Las preguntas suelen dar un requisito medible (RPO de cero, recuperación en menos de un minuto, &quot;sin cambiar la connection string&quot;) y cuatro arquitecturas que mejoran algo. La correcta es la que cumple todos los números. Por eso conviene saber qué replica de forma síncrona, qué de forma asíncrona, quién detecta el fallo, quién dirige el tráfico y cuánto tarda cada paso.</p>
+<h3 id="como-leer-un-requisito-de-resiliencia">Cómo leer un requisito de resiliencia</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>El enunciado dice</th>
+<th>Te está pidiendo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Survive the loss of an Availability Zone&quot;</td>
+<td>Multi-AZ. No hace falta multi-Region y suele ser más caro de lo necesario</td>
+</tr>
+<tr>
+<td>&quot;Survive a Regional outage&quot;</td>
+<td>Multi-Region: datos replicados, cómputo en la otra Region y enrutamiento global</td>
+</tr>
+<tr>
+<td>&quot;No data loss&quot;, &quot;RPO of zero&quot;</td>
+<td>Replicación síncrona: Multi-AZ, Aurora dentro de la Region, DynamoDB MRSC, MemoryDB</td>
+</tr>
+<tr>
+<td>&quot;RPO of seconds&quot; entre Regions</td>
+<td>Aurora Global Database, DynamoDB global tables (MREC), ElastiCache Global Datastore</td>
+</tr>
+<tr>
+<td>&quot;Minimize application changes&quot;</td>
+<td>Endpoint estable: cluster endpoint, global writer endpoint, RDS Proxy, Global Accelerator</td>
+</tr>
+<tr>
+<td>&quot;Least operational overhead&quot;</td>
+<td>La función gestionada antes que la Lambda propia</td>
+</tr>
+<tr>
+<td>&quot;Even if the control plane is unavailable&quot;</td>
+<td>Recuperación basada en el data plane: health checks de Route 53, ARC routing control, capacidad ya creada</td>
+</tr>
+</tbody></table></div>
+<h2 id="2-disponibilidad-slas-y-static-stability">2. Disponibilidad, SLAs y static stability</h2>
+<h3 id="2-1-definiciones-y-calculo">2.1 Definiciones y cálculo</h3>
+<p>La disponibilidad es el porcentaje de tiempo en que la carga cumple su función. Se expresa con dos magnitudes:</p>
+<pre><code class="hljs">A = MTBF / (MTBF + MTTR)
+
+MTBF: mean time between failures
+MTTR: mean time to repair (incluye MTTD, el tiempo de detección)</code></pre>
+<p>Se mejora de dos formas: fallar menos (MTBF) o recuperarse antes (MTTR). En la nube suele rendir más bajar el MTTR: mejores health checks, failover automático y rollback automático.</p>
+<p>Downtime aproximado de cada objetivo:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Disponibilidad</th>
+<th>Al año</th>
+<th>A un mes de 30 días</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>99%</td>
+<td>3,65 días</td>
+<td>7,2 h</td>
+</tr>
+<tr>
+<td>99,9%</td>
+<td>8,76 h</td>
+<td>43,2 min</td>
+</tr>
+<tr>
+<td>99,95%</td>
+<td>4,38 h</td>
+<td>21,6 min</td>
+</tr>
+<tr>
+<td>99,99%</td>
+<td>52,6 min</td>
+<td>4,3 min</td>
+</tr>
+<tr>
+<td>99,999%</td>
+<td>5,3 min</td>
+<td>26 s</td>
+</tr>
+</tbody></table></div>
+<p><strong>Dependencias en serie (hard dependencies).</strong> Si la aplicación necesita que todas funcionen, se multiplican:</p>
+<pre><code class="hljs">A = A1 x A2 x A3
+ALB 99,99% x ECS 99,99% x Aurora 99,99% = 99,97%</code></pre>
+<p>El sistema es menos disponible que su peor pieza. Cada dependencia obligatoria resta.</p>
+<p><strong>Componentes redundantes e independientes.</strong> Basta con que funcione uno:</p>
+<pre><code class="hljs">A = 1 - (1 - A1) x (1 - A2)
+Dos copias del 99,5%: 1 - 0,005 x 0,005 = 99,9975%</code></pre>
+<p>El whitepaper &quot;Availability and Beyond&quot; advierte que estas fórmulas son una estimación. Suponen fallos independientes, y en la práctica un despliegue malo, un certificado caducado o una dependencia compartida afectan a todas las copias a la vez. La respuesta operativa es convertir hard dependencies en soft dependencies (colas, cachés, valores por defecto, circuit breakers), separar los cambios por AZ o Region y no desplegar en todas las celdas al mismo tiempo.</p>
+<h3 id="2-2-que-es-y-que-no-es-un-sla">2.2 Qué es y qué no es un SLA</h3>
+<p>Un SLA de AWS es un compromiso comercial: si el uptime mensual baja del umbral, puedes reclamar service credits. No garantiza que tu aplicación alcance ese porcentaje ni cubre tu pérdida de negocio. Además, muchos SLA exigen una arquitectura concreta.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio</th>
+<th>Configuración</th>
+<th>SLA</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EC2 (Region-level)</td>
+<td>Instancias en dos o más AZ</td>
+<td>99,99%</td>
+</tr>
+<tr>
+<td>RDS</td>
+<td>Multi-AZ DB instance o Multi-AZ DB cluster</td>
+<td>99,95%</td>
+</tr>
+<tr>
+<td>RDS</td>
+<td>Single-AZ DB instance</td>
+<td>99,5%</td>
+</tr>
+<tr>
+<td>Aurora</td>
+<td>Cluster con instancias en varias AZ</td>
+<td>99,99%</td>
+</tr>
+<tr>
+<td>Aurora</td>
+<td>Single-AZ</td>
+<td>99,9%</td>
+</tr>
+<tr>
+<td>DynamoDB</td>
+<td>Global tables</td>
+<td>99,999%</td>
+</tr>
+<tr>
+<td>OpenSearch Service</td>
+<td>Multi-AZ with Standby</td>
+<td>99,99%</td>
+</tr>
+<tr>
+<td>Redshift</td>
+<td>Multi-AZ / Single-AZ</td>
+<td>99,99% / 99,9%</td>
+</tr>
+<tr>
+<td>FSx</td>
+<td>Multi-AZ</td>
+<td>99,99%</td>
+</tr>
+<tr>
+<td>Route 53</td>
+<td>Data plane (respuestas DNS)</td>
+<td>100%</td>
+</tr>
+</tbody></table></div>
+<p>Diferencia tres siglas: el <strong>SLI</strong> es la medida (porcentaje de peticiones correctas), el <strong>SLO</strong> es tu objetivo interno y el <strong>SLA</strong> es el contrato con consecuencias. El SLO de un servicio debería ser más estricto que el SLA que ofreces.</p>
+<h3 id="2-3-control-plane-data-plane-y-static-stability">2.3 Control plane, data plane y static stability</h3>
+<p>El <strong>control plane</strong> crea y modifica recursos (<code>RunInstances</code>, <code>ChangeResourceRecordSets</code>, <code>CreateDBInstance</code>). El <strong>data plane</strong> hace el trabajo diario (instancias en marcha, respuestas DNS, lecturas de S3). Los control planes son más complejos y tienen más probabilidad de fallar.</p>
+<p>Una carga tiene <strong>static stability</strong> cuando sigue funcionando sin cambios aunque falle una dependencia. En un evento de AZ, eso significa no necesitar lanzar nada:</p>
+<p>Demanda: 6 instancias. Diseño con 3 AZ.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Sin static stability</th>
+<th>Con static stability</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AZ-a</td>
+<td>2</td>
+<td>3</td>
+</tr>
+<tr>
+<td>AZ-b</td>
+<td>2</td>
+<td>3</td>
+</tr>
+<tr>
+<td>AZ-c</td>
+<td>2</td>
+<td>3</td>
+</tr>
+<tr>
+<td>Total</td>
+<td>6</td>
+<td>9</td>
+</tr>
+<tr>
+<td>Cae AZ-a</td>
+<td>Quedan 4</td>
+<td>Quedan 6</td>
+</tr>
+<tr>
+<td>Consecuencia</td>
+<td>Hay que lanzar 2 justo cuando todos lanzan</td>
+<td>La demanda está cubierta sin llamar al control plane</td>
+</tr>
+</tbody></table></div>
+<p>El coste de sobredimensionar depende del número de AZ. Para soportar la pérdida de una, con dos AZ necesitas el 200% de la demanda; con tres, el 150%. Es un argumento habitual para usar tres AZ.</p>
+<p>Consecuencias prácticas:</p>
+<ul>
+<li>El control plane de Route 53 para hosted zones públicas está en us-east-1. Un runbook de failover que edita registros DNS a mano depende de esa Region. Un failover record con health check no: la evaluación la hace el data plane, que es global.</li>
+<li>Cambiar pesos (<code>ChangeResourceRecordSets</code>) es control plane. Cambiar el estado de un ARC routing control en su cluster es data plane, en cinco endpoints regionales.</li>
+<li>Un Auto Scaling group que debe crecer en la Region de recuperación depende del control plane de EC2 y de que haya capacidad. Las On-Demand Capacity Reservations reducen el segundo riesgo.</li>
+<li>IAM también tiene su control plane en us-east-1; crear roles durante un incidente es mala idea. Los roles deben existir de antemano.</li>
+</ul>
+<h3 id="2-4-spofs-y-su-remediacion">2.4 SPOFs y su remediación</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>SPOF</th>
+<th>Cómo se detecta en el enunciado</th>
+<th>Remediación</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Una instancia EC2</td>
+<td>&quot;A single EC2 instance runs…&quot;</td>
+<td>ASG en varias AZ detrás de un ALB. Si no puede haber más de una, ASG con min=max=desired=1 en varias subnets para autocurarla</td>
+</tr>
+<tr>
+<td>Estado en la instancia</td>
+<td>Sesiones en memoria, archivos en EBS</td>
+<td>ElastiCache, DynamoDB, EFS, S3</td>
+</tr>
+<tr>
+<td>Un NAT gateway zonal</td>
+<td>&quot;All private subnets route to one NAT gateway&quot;</td>
+<td>Un NAT gateway por AZ con route table por AZ, o un regional NAT gateway</td>
+</tr>
+<tr>
+<td>RDS Single-AZ</td>
+<td>&quot;Database downtime during maintenance&quot;</td>
+<td>Multi-AZ DB instance o cluster</td>
+</tr>
+<tr>
+<td>Una subnet en el ASG o en el LB</td>
+<td><code>VPCZoneIdentifier</code> con una subnet</td>
+<td>Subnets en al menos dos AZ</td>
+</tr>
+<tr>
+<td>VPN con un customer gateway</td>
+<td>&quot;The on-premises device failed&quot;</td>
+<td>Segunda conexión VPN desde otro customer gateway</td>
+</tr>
+<tr>
+<td>Direct Connect único</td>
+<td>&quot;One Direct Connect connection&quot;</td>
+<td>Segunda conexión en otra location, o VPN de respaldo</td>
+</tr>
+<tr>
+<td>Una Region</td>
+<td>&quot;Regional outage&quot;</td>
+<td>Réplica de datos, cómputo y DNS</td>
+</tr>
+<tr>
+<td>Certificado, secreto o clave en una Region</td>
+<td>El failover arranca y falla al descifrar</td>
+<td>ACM por Region, réplicas de Secrets Manager, KMS multi-Region keys</td>
+</tr>
+<tr>
+<td>Dependencia externa síncrona</td>
+<td>&quot;The third-party API is slow&quot;</td>
+<td>Cola, timeouts, retry con backoff y jitter, circuit breaker</td>
+</tr>
+<tr>
+<td>El proceso humano</td>
+<td>&quot;An engineer manually promotes…&quot;</td>
+<td>Automatización con aprobación y ensayo periódico</td>
+</tr>
+</tbody></table></div>
+<p>Un EBS volume vive en una sola AZ. Una instancia que se relanza en otra AZ no puede adjuntar el volumen antiguo: hay que restaurar un snapshot o usar EFS. Es una trampa frecuente en ASG con volúmenes de datos.</p>
+<h2 id="3-elastic-load-balancing">3. Elastic Load Balancing</h2>
+<h3 id="3-1-los-tipos">3.1 Los tipos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>ALB</th>
+<th>NLB</th>
+<th>GWLB</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Capa</td>
+<td>7 (HTTP, HTTPS, gRPC, WebSocket)</td>
+<td>4 (TCP, UDP, TLS)</td>
+<td>3 (paquetes IP), encapsula con GENEVE en el puerto 6081</td>
+</tr>
+<tr>
+<td>Uso</td>
+<td>Routing por host, path, header, query; autenticación OIDC o Cognito; WAF</td>
+<td>IP fija por AZ, latencia baja, protocolos no HTTP, PrivateLink</td>
+<td>Insertar firewalls o IDS de terceros de forma transparente</td>
+</tr>
+<tr>
+<td>Targets</td>
+<td>instance, ip, lambda</td>
+<td>instance, ip, alb</td>
+<td>instance, ip</td>
+</tr>
+<tr>
+<td>IP estática</td>
+<td>No (usa un NLB o Global Accelerator delante)</td>
+<td>Sí, una por AZ, con Elastic IP opcional</td>
+<td>No aplica; se consume con GWLB endpoints</td>
+</tr>
+<tr>
+<td>Cross-zone</td>
+<td>Activado a nivel de LB; se puede desactivar por target group</td>
+<td>Desactivado por defecto</td>
+<td>Desactivado por defecto</td>
+</tr>
+</tbody></table></div>
+<p>Combinación habitual: NLB con target group de tipo <code>alb</code> cuando necesitas IP fija o PrivateLink y también routing de capa 7.</p>
+<p>Classic Load Balancer es de generación anterior. En el examen aparece como punto de partida de una migración, no como destino.</p>
+<h3 id="3-2-cross-zone-load-balancing">3.2 Cross-zone load balancing</h3>
+<p>Un load balancer tiene un nodo en cada AZ habilitada y DNS reparte clientes entre los nodos. Lo que cambia es a quién envía cada nodo:</p>
+<pre><code class="hljs">AZ-a: 2 targets, AZ-b: 8 targets. DNS reparte 50/50.
+
+Cross-zone ON:   cada target recibe 10% del total
+Cross-zone OFF:  cada target de AZ-a recibe 25%
+                 cada target de AZ-b recibe 6,25%</code></pre>
+<ul>
+<li><strong>ALB</strong>: siempre activado en el load balancer. En cada target group puedes fijar <code>load_balancing.cross_zone.enabled</code> en <code>true</code>, <code>false</code> o <code>use_load_balancer_configuration</code>. No se cobra la transferencia entre AZ del ALB a sus targets. Con cross-zone desactivado no puedes usar stickiness ni targets Lambda en ese target group.</li>
+<li><strong>NLB</strong>: desactivado por defecto. Se activa en el load balancer o por target group. Con él activado se cobra la transferencia entre AZ.</li>
+<li>Con cross-zone desactivado, una AZ habilitada sin targets sanos se considera no sana y sale de DNS. Todas las AZ deben tener capacidad propia suficiente.</li>
+</ul>
+<p>¿Cuándo desactivarlo? Cuando quieres aislar AZ (arquitectura en celdas, zonal shift limpio) o reducir tráfico entre AZ, y mantienes capacidad equilibrada. ¿Cuándo activarlo? Cuando los targets están desequilibrados entre AZ y ves algunos saturados.</p>
+<p>Síntoma típico en un NLB: &quot;instances in one AZ have much higher CPU&quot;. Causa: número distinto de targets por AZ con cross-zone apagado.</p>
+<h3 id="3-3-health-checks">3.3 Health checks</h3>
+<p>Valores del ALB:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Parámetro</th>
+<th>Rango</th>
+<th>Valor por defecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>HealthCheckIntervalSeconds</code></td>
+<td>5–300</td>
+<td>30 (35 si el target es Lambda)</td>
+</tr>
+<tr>
+<td><code>HealthCheckTimeoutSeconds</code></td>
+<td>2–120</td>
+<td>5 (30 si es Lambda)</td>
+</tr>
+<tr>
+<td><code>HealthyThresholdCount</code></td>
+<td>2–10</td>
+<td>5</td>
+</tr>
+<tr>
+<td><code>UnhealthyThresholdCount</code></td>
+<td>2–10</td>
+<td>2</td>
+</tr>
+<tr>
+<td><code>Matcher</code></td>
+<td>200–499</td>
+<td>200 (gRPC: 12)</td>
+</tr>
+</tbody></table></div>
+<p>Un target recién registrado solo necesita pasar un health check para recibir tráfico; el healthy threshold se aplica a los que vuelven de <code>unhealthy</code>.</p>
+<p>Estados: <code>initial</code>, <code>healthy</code>, <code>unhealthy</code>, <code>unused</code>, <code>draining</code>, <code>unavailable</code>. El reason code te dice dónde mirar:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Reason code</th>
+<th>Significado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Target.ResponseCodeMismatch</code></td>
+<td>Respondió con un código fuera del matcher</td>
+</tr>
+<tr>
+<td><code>Target.Timeout</code></td>
+<td>No respondió a tiempo; security group, proceso lento o puerto erróneo</td>
+</tr>
+<tr>
+<td><code>Target.FailedHealthChecks</code></td>
+<td>La conexión se cerró o la respuesta es inválida</td>
+</tr>
+<tr>
+<td><code>Target.NotInUse</code></td>
+<td>El target group no está en ningún listener, o la AZ del target no está habilitada</td>
+</tr>
+<tr>
+<td><code>Elb.InternalError</code></td>
+<td>Problema del lado del load balancer</td>
+</tr>
+</tbody></table></div>
+<p><strong>Fail-open.</strong> Si todos los targets de todas las AZ habilitadas están unhealthy, el load balancer envía tráfico a todos. Evita que un health check mal diseñado apague el servicio. Los atributos de target group health permiten definir umbrales mínimos (número o porcentaje) para dos acciones: <code>target_group_health.dns_failover.*</code> saca la zona de DNS y <code>target_group_health.unhealthy_state_routing.*</code> activa el envío a todos los targets.</p>
+<p><strong>Shallow o deep health check.</strong> Un check superficial (<code>/healthz</code> que comprueba el proceso) no detecta una base de datos caída. Uno profundo que consulta la base de datos marca toda la flota como unhealthy cuando la base parpadea; si el ASG usa health check de tipo ELB, terminará reemplazando instancias sanas en bucle. Recomendación: check superficial para decidir reemplazos, y uno que incluya dependencias para el failover entre Regions o para alarmas.</p>
+<h3 id="3-4-deregistration-delay-slow-start-y-algoritmos">3.4 Deregistration delay, slow start y algoritmos</h3>
+<p><strong>Deregistration delay</strong> (<code>deregistration_delay.timeout_seconds</code>, 0–3600, por defecto 300). Al sacar un target pasa a <code>draining</code>: no recibe peticiones nuevas y termina las que tiene. Bájalo si las peticiones duran poco y el despliegue tarda demasiado; súbelo si hay descargas largas. La aplicación debe seguir viva ese tiempo: si cierra antes, el cliente recibe 5xx. En ECS y Kubernetes hay que cuadrarlo con <code>stopTimeout</code> o <code>terminationGracePeriodSeconds</code>.</p>
+<p><strong>Slow start</strong> (<code>slow_start.duration_seconds</code>, 0 lo desactiva; 30–900 s). El target recibe una cuota creciente de peticiones mientras calienta caché o JVM. No funciona con <code>least_outstanding_requests</code> ni con <code>weighted_random</code>.</p>
+<p><strong>Algoritmos del ALB</strong>:</p>
+<ul>
+<li><code>round_robin</code>: por defecto. Bueno si las peticiones cuestan parecido.</li>
+<li><code>least_outstanding_requests</code>: para peticiones de duración muy variable.</li>
+<li><code>weighted_random</code>: admite Automatic Target Weights, que reduce el tráfico a targets con anomalías de errores. No admite slow start ni stickiness.</li>
+</ul>
+<p><strong>Stickiness</strong>. Por duración (cookie <code>AWSALB</code>) o basada en una cookie de la aplicación. Resuelve sesiones locales a corto plazo, pero desequilibra la carga y se pierde la sesión con el target. Si el enunciado pide que las sesiones sobrevivan a la pérdida de una instancia, la respuesta es externalizarlas a ElastiCache o DynamoDB, no stickiness.</p>
+<h3 id="3-5-gateway-load-balancer">3.5 Gateway Load Balancer</h3>
+<p>El tráfico entra por un GWLB endpoint (un tipo de VPC endpoint que se pone como next hop en route tables), viaja encapsulado en GENEVE al appliance y vuelve por el mismo camino. Por defecto usa 5-tuple flow hash; se puede fijar stickiness por 2-tuple o 3-tuple.</p>
+<p>Cuando un appliance falla, los flujos existentes siguen yendo a él por defecto (<code>target_failover.on_unhealthy = no_rebalance</code>) y se pierden. Con <code>rebalance</code>, el GWLB rehace el hash y los manda a targets sanos. Los dos atributos (<code>on_deregistration</code> y <code>on_unhealthy</code>) deben tener el mismo valor.</p>
+<h3 id="3-6-ejemplo-de-target-group-resistente">3.6 Ejemplo de target group resistente</h3>
+<pre><code class="hljs"><span class="hljs-attr">AWSTemplateFormatVersion:</span> <span class="hljs-string">&quot;2010-09-09&quot;</span>
+<span class="hljs-attr">Parameters:</span>
+  <span class="hljs-attr">VpcId:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::VPC::Id</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">ApiTargetGroup:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ElasticLoadBalancingV2::TargetGroup</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">VpcId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">VpcId</span>
+      <span class="hljs-attr">Port:</span> <span class="hljs-number">8080</span>
+      <span class="hljs-attr">Protocol:</span> <span class="hljs-string">HTTP</span>
+      <span class="hljs-attr">TargetType:</span> <span class="hljs-string">ip</span>
+      <span class="hljs-attr">HealthCheckPath:</span> <span class="hljs-string">/healthz</span>        <span class="hljs-comment"># superficial: solo el proceso</span>
+      <span class="hljs-attr">HealthCheckIntervalSeconds:</span> <span class="hljs-number">10</span>
+      <span class="hljs-attr">HealthCheckTimeoutSeconds:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">HealthyThresholdCount:</span> <span class="hljs-number">2</span>
+      <span class="hljs-attr">UnhealthyThresholdCount:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">Matcher:</span>
+        <span class="hljs-attr">HttpCode:</span> <span class="hljs-string">&quot;200&quot;</span>
+      <span class="hljs-attr">TargetGroupAttributes:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">deregistration_delay.timeout_seconds</span>
+          <span class="hljs-attr">Value:</span> <span class="hljs-string">&quot;60&quot;</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">load_balancing.algorithm.type</span>
+          <span class="hljs-attr">Value:</span> <span class="hljs-string">least_outstanding_requests</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">target_group_health.dns_failover.minimum_healthy_targets.percentage</span>
+          <span class="hljs-attr">Value:</span> <span class="hljs-string">&quot;50&quot;</span>                  <span class="hljs-comment"># la AZ sale de DNS por debajo del 50%</span></code></pre>
+<h3 id="3-7-zonal-shift-y-zonal-autoshift">3.7 Zonal shift y zonal autoshift</h3>
+<p>Son funciones de Amazon Application Recovery Controller (ARC) para alejar tráfico de una AZ con problemas grises: la AZ no está caída, pero falla lo bastante como para dañar tu servicio y los health checks no lo ven.</p>
+<ul>
+<li><strong>Zonal shift</strong>: lo inicias tú. Es temporal (hasta 72 horas, ampliable) y no tiene coste. Recursos admitidos: ALB, NLB, EC2 Auto Scaling groups y EKS.</li>
+<li><strong>Zonal autoshift</strong>: AWS desplaza el tráfico cuando su telemetría indica un problema en la AZ. Obliga a configurar <strong>practice runs</strong> semanales de unos 30 minutos, que comprueban que tu carga aguanta sin una AZ. Puedes definir ventanas bloqueadas y una alarma de CloudWatch que interrumpe el ensayo.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-comment"># Alejar el tráfico de una AZ durante dos horas</span>
+aws arc-zonal-shift start-zonal-shift \
+  <span class="hljs-attr">--resource-identifier</span> arn:aws:elasticloadbalancing:us-west-2:111122223333:loadbalancer/app/api/50dc6c495c0c9188 \
+  <span class="hljs-attr">--away-from</span> usw2-az1 \
+  <span class="hljs-attr">--expires-in</span> 2h \
+  <span class="hljs-attr">--comment</span> <span class="hljs-string">&quot;Errores 5xx concentrados en usw2-az1&quot;</span></code></pre>
+<p>Se usa el <strong>AZ ID</strong> (<code>usw2-az1</code>), no el nombre (<code>us-west-2a</code>), porque el nombre puede apuntar a zonas físicas distintas en cuentas distintas. Un zonal shift no crea capacidad: sin static stability, las AZ restantes se saturan. Tampoco tiene efecto si el load balancer está en fail-open.</p>
+<h2 id="4-amazon-route-53">4. Amazon Route 53</h2>
+<h3 id="4-1-routing-policies">4.1 Routing policies</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Qué decide</th>
+<th>Úsala cuando</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Simple</td>
+<td>Devuelve todos los valores; sin health check</td>
+<td>Un único recurso</td>
+</tr>
+<tr>
+<td>Failover</td>
+<td>PRIMARY si está sano; si no, SECONDARY</td>
+<td>Active-passive</td>
+</tr>
+<tr>
+<td>Weighted</td>
+<td>Proporción por peso (0–255)</td>
+<td>Canary, blue/green por DNS, migración gradual</td>
+</tr>
+<tr>
+<td>Latency</td>
+<td>La Region con menor latencia medida para el usuario</td>
+<td>Active-active por rendimiento</td>
+</tr>
+<tr>
+<td>Geolocation</td>
+<td>Ubicación del usuario: continente, país o estado de EE. UU.</td>
+<td>Derechos de contenido, idioma, residencia de datos</td>
+</tr>
+<tr>
+<td>Geoproximity</td>
+<td>Distancia entre usuario y recurso, con bias de -99 a +99</td>
+<td>Mover poco a poco la frontera entre Regions</td>
+</tr>
+<tr>
+<td>Multivalue answer</td>
+<td>Hasta 8 registros sanos al azar</td>
+<td>Reparto simple sin load balancer</td>
+</tr>
+<tr>
+<td>IP-based</td>
+<td>Bloques CIDR del origen que tú defines</td>
+<td>Enviar un ISP o red conocida a un endpoint</td>
+</tr>
+</tbody></table></div>
+<p>Detalles que se preguntan:</p>
+<ul>
+<li><strong>Geolocation</strong> gana el ámbito más pequeño (país antes que continente). Sin un registro <strong>default</strong>, los usuarios no localizados reciben &quot;no answer&quot;. Geolocation no significa &quot;el más cercano&quot;; eso es geoproximity.</li>
+<li><strong>Latency</strong> no mide si la Region está sana. Combínala con health checks o con <code>EvaluateTargetHealth</code>.</li>
+<li><strong>Weighted</strong>: un registro con peso 0 no recibe tráfico, salvo que todos los de peso mayor que cero estén unhealthy. Si quieres que nunca lo reciba, bórralo.</li>
+<li><strong>Geoproximity</strong> usa <code>distancia_con_bias = distancia real x (1 - bias/100)</code>. Un bias positivo agranda la zona del recurso. Cambia el bias en pasos pequeños.</li>
+<li><strong>Multivalue</strong> con todos los registros unhealthy devuelve hasta ocho de ellos (fail-open).</li>
+<li>Todas las policies funcionan en private hosted zones, salvo IP-based.</li>
+<li>Estado actual: la documentación añade una policy de <strong>AZ-affinity</strong>, orientada a mantener el tráfico dentro de la AZ del cliente. Es reciente y es poco probable que salga en el examen.</li>
+</ul>
+<p>Se pueden anidar: registros alias de latency que apuntan a registros weighted, que a su vez apuntan a los ALB de cada Region. El health check de abajo se propaga hacia arriba con <code>EvaluateTargetHealth: true</code>.</p>
+<h3 id="4-2-alias-y-cname">4.2 Alias y CNAME</h3>
+<p>Un <strong>alias record</strong> apunta a un recurso de AWS (ALB, NLB, CloudFront, API Gateway, S3 website, Global Accelerator, otro registro de la misma zona). Se puede usar en el zone apex (<code>example.com</code>), no tiene coste por consulta a recursos de AWS y hereda la salud del destino con <code>EvaluateTargetHealth</code>. Un CNAME no puede ir en el apex.</p>
+<h3 id="4-3-health-checks">4.3 Health checks</h3>
+<p>Tipos:</p>
+<ol>
+<li><strong>Endpoint</strong>: HTTP, HTTPS o TCP desde checkers en varias Regions. Intervalo de 30 s, o 10 s con coste adicional; no se puede cambiar después de crearlo. Failure threshold de 1 a 10, por defecto 3. El endpoint está sano si más del 18% de los checkers lo ven sano.<ul>
+<li>HTTP/HTTPS: conexión TCP en 4 s y respuesta 2xx o 3xx en los 2 s siguientes. TCP: conexión en 10 s.</li>
+<li>String matching: busca el texto en los primeros 5.120 bytes.</li>
+<li>HTTPS no valida el certificado: un certificado caducado no hace fallar el check.</li>
+</ul>
+</li>
+<li><strong>Calculated</strong>: combina hasta 255 health checks hijos con AND, OR o &quot;al menos N&quot;. Sirve para no cambiar de Region por el fallo de un solo componente.</li>
+<li><strong>CloudWatch alarm</strong>: sigue el flujo de datos de la alarma. Forzar el estado con <code>SetAlarmState</code> no lo afecta. <code>InsufficientDataHealthStatus</code> decide qué pasa sin datos (<code>Healthy</code>, <code>Unhealthy</code>, <code>LastKnownStatus</code>). No admite alarmas de otra cuenta.</li>
+</ol>
+<p>Un health check nuevo se considera sano hasta que hay datos. También puedes <strong>invertir</strong> el resultado, útil para hacer un failover manual o para checks &quot;de mantenimiento&quot;.</p>
+<p><strong>Recursos privados.</strong> Los checkers públicos no llegan a una IP privada. El patrón que el examen espera: una métrica de CloudWatch (propia o de la aplicación), una alarma sobre ella y un health check basado en la alarma, asociado al failover record de la private hosted zone.</p>
+<p>Estado actual: en noviembre de 2026 Route 53 añadió health checks sobre endpoints privados mediante un health check source con ENIs en tus subnets. Es más directo, pero se ejecuta desde una sola Region y no puede ser hijo de un calculated health check. Si una pregunta solo ofrece el patrón de CloudWatch, ese es el correcto.</p>
+<p>Los security groups y network ACLs deben permitir los rangos de los checkers públicos (servicio <code>ROUTE53_HEALTHCHECKS</code> en <code>ip-ranges.json</code>). Olvidarlo produce un health check siempre rojo.</p>
+<h3 id="4-4-tiempo-de-failover-por-dns">4.4 Tiempo de failover por DNS</h3>
+<pre><code class="hljs">Tiempo aproximado = intervalo x failure threshold + TTL
+
+Estándar: 30 s x 3 + TTL 60 s = 150 s
+Rápido:   10 s x 3 + TTL 60 s = 90 s</code></pre>
+<p>A eso se suman los clientes que ignoran el TTL. La JVM, según su configuración, puede cachear DNS para siempre. Si el requisito es &quot;clients cache DNS&quot; o &quot;failover in under a minute without DNS&quot;, la respuesta es Global Accelerator.</p>
+<h3 id="4-5-failover-active-passive-en-cloudformation">4.5 Failover active-passive en CloudFormation</h3>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">PrimaryHealthCheck:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Route53::HealthCheck</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">HealthCheckConfig:</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">HTTPS</span>
+        <span class="hljs-attr">FullyQualifiedDomainName:</span> <span class="hljs-string">api-usw2.example.com</span>
+        <span class="hljs-attr">ResourcePath:</span> <span class="hljs-string">/health/deep</span>
+        <span class="hljs-attr">RequestInterval:</span> <span class="hljs-number">10</span>          <span class="hljs-comment"># rápido; no se puede cambiar después</span>
+        <span class="hljs-attr">FailureThreshold:</span> <span class="hljs-number">3</span>
+  <span class="hljs-attr">PrimaryRecord:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Route53::RecordSet</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">HostedZoneName:</span> <span class="hljs-string">example.com.</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">api.example.com.</span>
+      <span class="hljs-attr">Type:</span> <span class="hljs-string">A</span>
+      <span class="hljs-attr">SetIdentifier:</span> <span class="hljs-string">primary</span>
+      <span class="hljs-attr">Failover:</span> <span class="hljs-string">PRIMARY</span>
+      <span class="hljs-attr">HealthCheckId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PrimaryHealthCheck</span>
+      <span class="hljs-attr">AliasTarget:</span>
+        <span class="hljs-attr">DNSName:</span> <span class="hljs-type">!ImportValue</span> <span class="hljs-string">PrimaryAlbDnsName</span>
+        <span class="hljs-attr">HostedZoneId:</span> <span class="hljs-type">!ImportValue</span> <span class="hljs-string">PrimaryAlbZoneId</span>
+        <span class="hljs-attr">EvaluateTargetHealth:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">SecondaryRecord:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Route53::RecordSet</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">HostedZoneName:</span> <span class="hljs-string">example.com.</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">api.example.com.</span>
+      <span class="hljs-attr">Type:</span> <span class="hljs-string">A</span>
+      <span class="hljs-attr">SetIdentifier:</span> <span class="hljs-string">secondary</span>
+      <span class="hljs-attr">Failover:</span> <span class="hljs-string">SECONDARY</span>
+      <span class="hljs-attr">AliasTarget:</span>
+        <span class="hljs-attr">DNSName:</span> <span class="hljs-type">!ImportValue</span> <span class="hljs-string">SecondaryAlbDnsName</span>
+        <span class="hljs-attr">HostedZoneId:</span> <span class="hljs-type">!ImportValue</span> <span class="hljs-string">SecondaryAlbZoneId</span>
+        <span class="hljs-attr">EvaluateTargetHealth:</span> <span class="hljs-literal">true</span></code></pre>
+<p><code>!ImportValue</code> solo lee exports de la misma cuenta y Region. Para el ALB de la segunda Region necesitas parámetros, SSM Parameter Store o StackSets; aquí se usa para acortar.</p>
+<h3 id="4-6-arc-routing-control-region-switch-y-readiness-check">4.6 ARC: routing control, region switch y readiness check</h3>
+<p><strong>Routing control</strong> es un interruptor on/off que gobierna un health check de Route 53. No mide nada: decides tú. Se aloja en un <strong>cluster</strong> con endpoints en cinco Regions, de modo que se puede accionar aunque una Region falle. Las <strong>safety rules</strong> evitan errores: una <em>assertion rule</em> exige, por ejemplo, que al menos una Region esté en <code>On</code>; una <em>gating rule</em> condiciona un grupo de controles a otro interruptor.</p>
+<pre><code class="hljs"><span class="hljs-comment"># El runbook debe probar los endpoints del cluster por turnos</span>
+aws route53-recovery-cluster update-routing-control-states \
+  <span class="hljs-attr">--region</span> us-west-2 \
+  <span class="hljs-attr">--endpoint-url</span> https://host-aaaaaa.us-west-2.example.com/v1 \
+  <span class="hljs-attr">--update-routing-control-state-entries</span> \
+    <span class="hljs-string">&#x27;[{&quot;RoutingControlArn&quot;:&quot;arn:aws:route53-recovery-control::111122223333:controlpanel/abc/routingcontrol/usw2&quot;,&quot;RoutingControlState&quot;:&quot;Off&quot;},
+      {&quot;RoutingControlArn&quot;:&quot;arn:aws:route53-recovery-control::111122223333:controlpanel/abc/routingcontrol/use1&quot;,&quot;RoutingControlState&quot;:&quot;On&quot;}]&#x27;</span></code></pre>
+<p><strong>Region switch</strong> orquesta la recuperación completa con planes formados por execution blocks: escalar ASG, ECS y EKS, promover Aurora Global Database o réplicas RDS, cambiar routing controls o health checks, invocar Lambda, pedir aprobación manual. Evalúa el plan de forma periódica, pero no garantiza capacidad.</p>
+<p>Estado actual: <strong>ARC readiness check</strong> está cerrado a clientes nuevos. Si aparece en el examen, su función era auditar que las réplicas tuvieran configuración, cuotas y capacidad equivalentes; nunca decidía un failover.</p>
+<p>Route 53 ofrece además <strong>accelerated recovery</strong> para hosted zones públicas: es opcional y busca recuperar la capacidad de cambiar registros en 60 minutos si us-east-1 tiene problemas.</p>
+<h2 id="5-cloudfront">5. CloudFront</h2>
+<h3 id="5-1-origin-groups-y-origin-failover">5.1 Origin groups y origin failover</h3>
+<p>Un origin group contiene un origen primario y uno secundario. CloudFront prueba el secundario cuando el primario devuelve uno de los códigos configurados (por ejemplo 500, 502, 503, 504, 403, 404), no acepta la conexión o agota el tiempo.</p>
+<ul>
+<li><strong>Solo actúa en peticiones <code>GET</code>, <code>HEAD</code> y <code>OPTIONS</code>.</strong> Un <code>POST</code> o <code>PUT</code> no cambia de origen. Es la restricción más preguntada.</li>
+<li>Se decide petición a petición, sin memoria: cada cache miss intenta primero el origen primario y paga su timeout.</li>
+<li>Ajusta los tiempos: intentos de conexión de 1 a 3, connection timeout de 1 a 10 s, y response timeout en orígenes custom.</li>
+</ul>
+<p>Para APIs con escrituras, pon Route 53 failover en el dominio de origen. El patrón híbrido combina ambos: origin failover cubre los errores inmediatos de lectura y Route 53 mueve todo el tráfico cuando el health check cae.</p>
+<pre><code class="hljs"><span class="hljs-attr">OriginGroups:</span>
+  <span class="hljs-attr">Quantity:</span> <span class="hljs-number">1</span>
+  <span class="hljs-attr">Items:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">static-ha</span>
+      <span class="hljs-attr">FailoverCriteria:</span>
+        <span class="hljs-attr">StatusCodes:</span>
+          <span class="hljs-attr">Quantity:</span> <span class="hljs-number">4</span>
+          <span class="hljs-attr">Items:</span> [<span class="hljs-number">500</span>, <span class="hljs-number">502</span>, <span class="hljs-number">503</span>, <span class="hljs-number">504</span>]
+      <span class="hljs-attr">Members:</span>
+        <span class="hljs-attr">Quantity:</span> <span class="hljs-number">2</span>
+        <span class="hljs-attr">Items:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">OriginId:</span> <span class="hljs-string">s3-usw2</span>      <span class="hljs-comment"># primario</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">OriginId:</span> <span class="hljs-string">s3-use1</span>      <span class="hljs-comment"># réplica por CRR</span></code></pre>
+<h3 id="5-2-origin-access-control">5.2 Origin access control</h3>
+<p>OAC permite que solo tu distribución lea el bucket. Firma con SigV4, admite SSE-KMS, todas las Regions y todos los métodos. OAI (origin access identity) es el mecanismo anterior: sin soporte de SSE-KMS y no recomendado para configuraciones nuevas.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowCloudFrontOAC&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudfront.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:GetObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::static-usw2-example/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;AWS:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudfront::111122223333:distribution/EDFDVBD6EXAMPLE&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Los dos buckets del origin group necesitan su política. Si usas SSE-KMS, la key policy de cada clave debe permitir <code>kms:Decrypt</code> a <code>cloudfront.amazonaws.com</code> con la misma condición. Olvidar el bucket secundario deja un failover que devuelve 403 justo cuando se necesita.</p>
+<h2 id="6-aws-global-accelerator">6. AWS Global Accelerator</h2>
+<p>Da dos direcciones IP anycast estáticas. El usuario entra por el edge más próximo y viaja por la red de AWS hasta el endpoint group (uno por Region) y, dentro de él, hasta un ALB, NLB, instancia EC2 o Elastic IP.</p>
+<ul>
+<li><strong>Traffic dial</strong>: porcentaje del tráfico que acepta un endpoint group. Sirve para blue/green entre Regions.</li>
+<li><strong>Endpoint weight</strong>: reparto dentro del grupo.</li>
+<li><strong>Client affinity</strong>: <code>NONE</code> (5-tuple) o <code>SOURCE_IP</code>.</li>
+<li><strong>Failover</strong>: si un endpoint group no tiene endpoints sanos, el tráfico va al siguiente grupo sano más cercano, aunque su dial esté en 0. Si ninguno está sano, hace fail-open. No depende del TTL de DNS. Las conexiones activas no se trasladan: el cliente debe reconectar.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>CloudFront</th>
+<th>Global Accelerator</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Protocolo</td>
+<td>HTTP/HTTPS</td>
+<td>TCP y UDP</td>
+</tr>
+<tr>
+<td>Caché</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>IP estática</td>
+<td>No por defecto</td>
+<td>Sí, dos anycast</td>
+</tr>
+<tr>
+<td>Failover</td>
+<td>Por petición, entre orígenes, solo lecturas</td>
+<td>Por conexión, entre Regions</td>
+</tr>
+<tr>
+<td>Elige si</td>
+<td>Contenido cacheable, WAF en el edge</td>
+<td>Juegos, VoIP, IoT, allowlist de IP, failover sin DNS</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-amazon-rds">7. Amazon RDS</h2>
+<h3 id="7-1-multi-az-db-instance-multi-az-db-cluster-y-read-replicas">7.1 Multi-AZ DB instance, Multi-AZ DB cluster y read replicas</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph I[&quot;Multi-AZ DB instance&quot;]
+    direction TB
+    P[&quot;primary&lt;br/&gt;AZ-a&quot;]:::key --&gt;|&quot;síncrona&quot;| S[&quot;standby&lt;br/&gt;AZ-b&lt;br/&gt;no atiende lecturas&quot;]
+  end
+  subgraph C[&quot;Multi-AZ DB cluster&quot;]
+    direction TB
+    W[&quot;writer&lt;br/&gt;AZ-a&quot;]:::key --&gt;|&quot;semisíncrona&quot;| R1[&quot;reader 1&lt;br/&gt;atiende lecturas&quot;]
+    W --&gt;|&quot;semisíncrona&quot;| R2[&quot;reader 2&lt;br/&gt;atiende lecturas&quot;]
+  end
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Multi-AZ DB instance</th>
+<th>Multi-AZ DB cluster</th>
+<th>Read replica</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Finalidad</td>
+<td>Disponibilidad</td>
+<td>Disponibilidad y lecturas</td>
+<td>Escalar lecturas; DR entre Regions</td>
+</tr>
+<tr>
+<td>Replicación</td>
+<td>Síncrona</td>
+<td>Semisíncrona (confirma al menos un reader)</td>
+<td>Asíncrona</td>
+</tr>
+<tr>
+<td>AZ</td>
+<td>2</td>
+<td>3</td>
+<td>La que elijas, incluso en otra Region</td>
+</tr>
+<tr>
+<td>¿Lee el standby?</td>
+<td>No</td>
+<td>Sí, dos readers</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Failover</td>
+<td>Automático, 60–120 s</td>
+<td>Automático, normalmente menos de 35 s</td>
+<td>Manual: promoción</td>
+</tr>
+<tr>
+<td>Motores</td>
+<td>Todos los de RDS</td>
+<td>MySQL y PostgreSQL</td>
+<td>Según motor</td>
+</tr>
+<tr>
+<td>Endpoints</td>
+<td>Uno, cambia por DNS</td>
+<td>Writer, reader e instance</td>
+<td>Uno por réplica</td>
+</tr>
+</tbody></table></div>
+<p>En una DB instance Multi-AZ, el failover cambia el registro DNS del endpoint hacia el standby. Ocurre por fallo de la AZ, de la instancia o del almacenamiento, por cambios de clase, por parches del sistema operativo o si lo fuerzas con reboot. Los backups se toman del standby en la mayoría de motores, lo que evita pausas de I/O en la primaria.</p>
+<p>Read replicas:</p>
+<ul>
+<li>Se crean a mano; RDS no las autoescala (Aurora sí).</li>
+<li>Pueden ser Multi-AZ, y así la réplica promovida ya nace con alta disponibilidad.</li>
+<li>Promover rompe la replicación y crea una DB instance independiente con otro endpoint. La aplicación debe apuntar a él.</li>
+<li>Se necesita tener automated backups activados en el origen (retención mayor que 0).</li>
+<li>La métrica es <code>ReplicaLag</code>. Antes de promover en un failover planificado, para las escrituras y espera a que llegue a 0.</li>
+<li>Borrar la instancia de origen con réplicas en la misma Region convierte cada una en independiente.</li>
+</ul>
+<p><strong>Combinación clásica</strong>: Multi-AZ en la Region primaria para el fallo de AZ, más cross-Region read replica para el fallo de Region. El RPO entre Regions es el lag en ese momento.</p>
+<h3 id="7-2-rds-proxy">7.2 RDS Proxy</h3>
+<p>RDS Proxy se sitúa entre la aplicación y la base de datos, mantiene un pool de conexiones y las multiplexa.</p>
+<p>Resuelve dos problemas:</p>
+<ol>
+<li><strong>Demasiadas conexiones.</strong> Lambda abre una por entorno de ejecución. Con mil concurrencias agota <code>max_connections</code>. El proxy reutiliza conexiones entre transacciones.</li>
+<li><strong>Failover lento por DNS.</strong> El proxy conserva las conexiones de cliente inactivas y conecta con la nueva primaria sin esperar a la propagación de DNS. En Aurora reduce el tiempo de failover hasta un 66%.</li>
+</ol>
+<p><strong>Pinning</strong>: ciertas operaciones de sesión (por ejemplo, un <code>SET</code> en PostgreSQL, tablas temporales) fijan la conexión a un cliente y anulan la multiplexación. Síntoma: el proxy está, pero las conexiones a la base no bajan. Métrica: <code>DatabaseConnectionsCurrentlySessionPinned</code>.</p>
+<p>Usa credenciales de Secrets Manager e IAM authentication. Vive en la VPC y no es accesible públicamente.</p>
+<h3 id="7-3-blue-green-deployments">7.3 Blue/green deployments</h3>
+<p>RDS crea un entorno <strong>green</strong> que es copia de producción (<strong>blue</strong>) y lo mantiene al día por replicación lógica o física según el cambio. Pruebas en green, haces los cambios (major version, parámetros, esquema compatible) y ejecutas el <strong>switchover</strong>, que suele durar menos de un minuto (sin verificar en todos los casos).</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph A[&quot;Antes del switchover&quot;]
+    direction TB
+    A1[&quot;Aplicación&quot;] --&gt; A2[&quot;mydb.xxxx&lt;br/&gt;blue, v14&quot;]:::blue --&gt;|&quot;replicación&quot;| A3[&quot;mydb-green-abc&lt;br/&gt;green, v16&quot;]:::ok
+  end
+  subgraph D[&quot;Después del switchover&quot;]
+    direction TB
+    D1[&quot;Aplicación&quot;] --&gt; D2[&quot;mydb.xxxx&lt;br/&gt;ahora v16&quot;]:::ok
+    D3[&quot;mydb-old1&lt;br/&gt;antiguo, v14&quot;]:::blue
+  end
+  A --&gt;|&quot;switchover&quot;| D
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef blue fill:#dbe8f6,stroke:#2b5f94,color:#1d2329</pre></div>
+<p>El switchover renombra los endpoints: la aplicación no cambia la connection string. Antes comprueba que la replicación está sana y al día, bloquea escrituras, espera, renombra. Si supera el timeout, revierte y no cambia nada.</p>
+<p>Limitaciones que importan:</p>
+<ul>
+<li>El entorno antiguo se conserva, pero ya no recibe cambios: <strong>no hay rollback automático con los datos nuevos</strong>.</li>
+<li>No admite cross-Region read replicas, réplicas en cascada ni Multi-AZ DB clusters.</li>
+<li>No admite contraseñas maestras gestionadas por Secrets Manager.</li>
+<li>En PostgreSQL con replicación lógica no se replican DDL ni ciertos objetos, y la aplicación de cambios es de un solo hilo.</li>
+<li>El historial de PITR no pasa a green. Conserva blue el tiempo de tu retención.</li>
+<li>CloudFormation puede crear el despliegue (<code>AWS::RDS::Deployment</code>), pero no hacer el switchover; después hay que corregir drift.</li>
+</ul>
+<p>Estado actual: la documentación vigente admite RDS Proxy si la base se registró en él antes de crear el blue/green deployment. Material anterior dice que no es compatible, y el examen podría reflejar esa versión.</p>
+<pre><code class="hljs">aws rds create-blue-green-deployment \
+  <span class="hljs-attr">--blue-green-deployment-name</span> orders-pg16 \
+  <span class="hljs-attr">--source</span> arn:aws:rds:us-west-2:111122223333:db:orders \
+  <span class="hljs-attr">--target-engine-version</span> 16.8 \
+  <span class="hljs-attr">--target-db-parameter-group-name</span> orders-pg16
+
+aws rds switchover-blue-green-deployment \
+  <span class="hljs-attr">--blue-green-deployment-identifier</span> bgd-example1234567890 \
+  <span class="hljs-attr">--switchover-timeout</span> 300      <span class="hljs-comment"># segundos; si se supera, revierte</span></code></pre>
+<h2 id="8-amazon-aurora">8. Amazon Aurora</h2>
+<h3 id="8-1-arquitectura-y-failover-dentro-de-la-region">8.1 Arquitectura y failover dentro de la Region</h3>
+<p>Aurora separa cómputo y almacenamiento. El <strong>cluster volume</strong> guarda seis copias en tres AZ, se repara solo y crece automáticamente. Las instancias (un writer y hasta 15 Aurora Replicas) comparten ese volumen, así que un replica no tiene que copiar datos para convertirse en writer.</p>
+<p>Endpoints:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Apunta a</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cluster (writer)</td>
+<td>La primaria actual</td>
+<td>Escrituras</td>
+</tr>
+<tr>
+<td>Reader</td>
+<td>Reparte conexiones entre réplicas</td>
+<td>Lecturas</td>
+</tr>
+<tr>
+<td>Instance</td>
+<td>Una instancia concreta</td>
+<td>Diagnóstico; no lo uses en la aplicación</td>
+</tr>
+<tr>
+<td>Custom</td>
+<td>Un subconjunto que defines</td>
+<td>Separar analítica de tráfico web</td>
+</tr>
+<tr>
+<td>Global writer</td>
+<td>Writer del cluster primario de una Global Database</td>
+<td>Escribir sin conocer la Region</td>
+</tr>
+</tbody></table></div>
+<p>El reader endpoint reparte <strong>conexiones</strong>, no consultas. Un pool de larga vida se queda pegado a las réplicas antiguas y las nuevas quedan ociosas.</p>
+<p>Failover:</p>
+<ul>
+<li>Aurora elige la réplica con <strong>promotion tier</strong> más bajo (0 es la mayor prioridad, 15 la menor). A igual tier, la más grande.</li>
+<li>Normalmente tarda menos de 60 segundos, a menudo menos de 30.</li>
+<li>Sin réplicas, Aurora recrea la primaria en la misma AZ, best effort, normalmente en menos de 10 minutos. &quot;Aurora con una sola instancia&quot; protege los datos frente a la pérdida de una AZ, pero no el cómputo.</li>
+<li>Pon en tier 0–1 una réplica del mismo tamaño que el writer. Una pequeña promovida se satura.</li>
+</ul>
+<h3 id="8-2-aurora-global-database">8.2 Aurora Global Database</h3>
+<p>Un cluster primario y hasta 10 Regions secundarias de solo lectura. La replicación es física, en la capa de almacenamiento, con lag típico inferior a un segundo y sin cargar el writer.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Switchover</th>
+<th>Failover gestionado</th>
+<th>Detach and promote (manual)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cuándo</td>
+<td>Planificado; todo sano</td>
+<td>Caída no planificada de la Region primaria</td>
+<td>El gestionado no está disponible, p. ej. por versiones incompatibles</td>
+</tr>
+<tr>
+<td>RPO</td>
+<td>0: sincroniza antes de cambiar</td>
+<td>Distinto de cero, segundos</td>
+<td>Distinto de cero</td>
+</tr>
+<tr>
+<td>Topología</td>
+<td>Se conserva</td>
+<td>Se conserva; reincorpora la antigua primaria cuando vuelve</td>
+<td>Hay que reconstruirla</td>
+</tr>
+<tr>
+<td>Nombre antiguo</td>
+<td>Managed planned failover</td>
+<td>—</td>
+<td>Unplanned failover</td>
+</tr>
+</tbody></table></div>
+<p>Requisitos del switchover: mismas versiones major y minor en ambos clusters. En versiones recientes suele recuperar escrituras en menos de 30 segundos.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Ensayo planificado, sin pérdida de datos</span>
+aws rds switchover-global-cluster \
+  <span class="hljs-attr">--region</span> us-west-2 \
+  <span class="hljs-attr">--global-cluster-identifier</span> orders-global \
+  <span class="hljs-attr">--target-db-cluster-identifier</span> arn:aws:rds:us-east-1:111122223333:cluster:orders-use1
+
+<span class="hljs-comment"># Emergencia: acepta la pérdida del lag pendiente</span>
+aws rds failover-global-cluster \
+  <span class="hljs-attr">--region</span> us-east-1 \
+  <span class="hljs-attr">--global-cluster-identifier</span> orders-global \
+  <span class="hljs-attr">--target-db-cluster-identifier</span> arn:aws:rds:us-east-1:111122223333:cluster:orders-use1 \
+  <span class="hljs-attr">--allow-data-loss</span></code></pre>
+<p>Una Global Database <strong>no hace failover sola</strong> entre Regions. Alguien o algo (Lambda, Step Functions, Region switch) debe lanzarlo.</p>
+<p>El <strong>global writer endpoint</strong> apunta siempre al writer vigente. Evita cambiar la configuración de la aplicación tras el cambio. Si usas el cluster endpoint normal, debes actualizarlo.</p>
+<p>Cosas que no se heredan al promover: parameter group, alarmas, integraciones y roles. Configúralos iguales en cada Region.</p>
+<p><strong>Write forwarding</strong>: los clusters secundarios aceptan escrituras y las reenvían al primario. La aplicación local no necesita una segunda conexión, pero la latencia es la de ida y vuelta entre Regions. Se elige la consistencia de lectura: <code>eventual</code>, <code>session</code> o <code>global</code>. No es multi-writer.</p>
+<p><strong>RPO gestionado</strong> (Aurora PostgreSQL): <code>rds.global_db_rpo</code> pone un techo al lag. Si todas las secundarias lo superan, la primaria detiene los commits. Cambia disponibilidad por protección de datos.</p>
+<p>Un cluster secundario <strong>headless</strong> (sin instancias) abarata el DR: solo pagas almacenamiento y replicación. A cambio, en el failover hay que crear instancias.</p>
+<p>Limitaciones: sin backtrack y sin Aurora Auto Scaling en secundarios.</p>
+<h3 id="8-3-serverless-v2-clones-y-backtrack">8.3 Serverless v2, clones y backtrack</h3>
+<p><strong>Aurora Serverless v2</strong> escala cada instancia en ACU (unos 2 GiB de memoria por ACU) entre un mínimo y un máximo, sin cortar conexiones. Las versiones recientes admiten un mínimo de 0 ACU con auto-pause. Puedes mezclar instancias provisioned y serverless en el mismo cluster. Los readers con promotion tier 0–1 escalan junto al writer para poder sustituirlo; los de tier 2–15 escalan de forma independiente. Sigue necesitando un reader en otra AZ para tener failover rápido.</p>
+<p><strong>Clones</strong>: copia copy-on-write del volumen. Se crea en minutos y solo paga las páginas que cambian. Es la respuesta para &quot;probar una migración con datos de producción sin afectar al rendimiento y a bajo coste&quot;. Misma Region; entre cuentas mediante AWS RAM. No es un backup: comparte páginas físicas.</p>
+<p><strong>Backtrack</strong> (solo Aurora MySQL): rebobina el cluster completo, en el sitio, hasta 72 horas. Debe activarse al crear o restaurar el cluster. Tarda minutos y no crea un cluster nuevo. Frente a PITR:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Backtrack</th>
+<th>PITR</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Resultado</td>
+<td>Mismo cluster, mismo endpoint</td>
+<td>Cluster nuevo, endpoint nuevo</td>
+</tr>
+<tr>
+<td>Motores</td>
+<td>Aurora MySQL</td>
+<td>Todos</td>
+</tr>
+<tr>
+<td>Alcance temporal</td>
+<td>Hasta 72 h</td>
+<td>Hasta 35 días</td>
+</tr>
+<tr>
+<td>Protege del borrado del cluster</td>
+<td>No</td>
+<td>Sí, si se conservan backups</td>
+</tr>
+</tbody></table></div>
+<h3 id="8-4-elegir-la-base-relacional">8.4 Elegir la base relacional</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Elección</th>
+<th>Por qué no las otras</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fallo de AZ, SQL Server u Oracle</td>
+<td>RDS Multi-AZ DB instance</td>
+<td>Aurora y Multi-AZ cluster no admiten esos motores</td>
+</tr>
+<tr>
+<td>Failover &lt; 35 s y lecturas, PostgreSQL en RDS</td>
+<td>Multi-AZ DB cluster</td>
+<td>La DB instance Multi-AZ tarda 60–120 s y no lee</td>
+</tr>
+<tr>
+<td>DR cross-Region con RPO de segundos y RTO de minutos</td>
+<td>Aurora Global Database</td>
+<td>Una cross-Region read replica tiene más lag y promoción manual por réplica</td>
+</tr>
+<tr>
+<td>DR cross-Region barato, RPO de horas</td>
+<td>Copia de snapshots</td>
+<td>Global Database paga una segunda Region</td>
+</tr>
+<tr>
+<td>Escrituras activas en dos Regions</td>
+<td>DynamoDB global tables, o Aurora DSQL si el modelo encaja</td>
+<td>Aurora Global tiene un solo writer</td>
+</tr>
+</tbody></table></div>
+<p>Estado actual: <strong>Amazon Aurora DSQL</strong> es una base SQL distribuida serverless compatible con PostgreSQL, con opción multi-Region active-active. No figura con peso en la guía del examen (sin verificar); basta con saber que existe.</p>
+<h2 id="9-dynamodb">9. DynamoDB</h2>
+<h3 id="9-1-dentro-de-la-region">9.1 Dentro de la Region</h3>
+<p>Las tablas replican en tres AZ sin configuración. Las lecturas son eventually consistent por defecto; con <code>ConsistentRead=true</code> son strongly consistent dentro de la Region.</p>
+<h3 id="9-2-global-tables-y-sus-dos-modos-de-consistencia">9.2 Global tables y sus dos modos de consistencia</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>MREC: multi-Region eventual consistency</th>
+<th>MRSC: multi-Region strong consistency</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Replicación</td>
+<td>Asíncrona, normalmente un segundo o menos</td>
+<td>Síncrona a al menos otra Region antes de confirmar</td>
+</tr>
+<tr>
+<td>RPO</td>
+<td>Mayor que 0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Regions</td>
+<td>Cualquier número</td>
+<td>Exactamente tres: tres réplicas, o dos réplicas y un witness</td>
+</tr>
+<tr>
+<td>Conflictos</td>
+<td>Last writer wins</td>
+<td><code>ReplicatedWriteConflictException</code></td>
+</tr>
+<tr>
+<td>Latencia</td>
+<td>Local</td>
+<td>Mayor en escrituras y lecturas fuertes</td>
+</tr>
+<tr>
+<td>No admite</td>
+<td>—</td>
+<td>TTL, LSI, transacciones</td>
+</tr>
+<tr>
+<td>Cambio de modo</td>
+<td>No se cambia en el sitio</td>
+<td>Se crea a partir de una tabla vacía</td>
+</tr>
+</tbody></table></div>
+<p>MREC es el valor por defecto y lo que las preguntas clásicas llaman &quot;global tables&quot;. Una lectura strongly consistent en MREC solo ve las escrituras hechas en su propia Region.</p>
+<p><strong>Last writer wins</strong> implica que dos Regions que actualizan el mismo ítem a la vez pierden una de las escrituras sin error. Patrones para evitarlo: fijar una Region de escritura por ítem o usuario (<em>write to one Region</em> o <em>write to your Region</em>), o registrar eventos inmutables en lugar de contadores.</p>
+<p>No se sincronizan entre réplicas: PITR, deletion protection, tags, resource policies ni el destino de Kinesis Data Streams. Hay que configurarlos en cada Region. Es un distractor muy plausible: &quot;PITR was enabled on the primary replica only&quot;.</p>
+<p>DAX es regional y no se entera de lo que llega por replicación: puede servir datos antiguos hasta que caduque el TTL.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Orders:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::DynamoDB::GlobalTable</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">TableName:</span> <span class="hljs-string">orders</span>
+      <span class="hljs-attr">BillingMode:</span> <span class="hljs-string">PAY_PER_REQUEST</span>
+      <span class="hljs-attr">AttributeDefinitions:</span>
+        <span class="hljs-bullet">-</span> { <span class="hljs-attr">AttributeName:</span> <span class="hljs-string">pk</span>, <span class="hljs-attr">AttributeType:</span> <span class="hljs-string">S</span> }
+      <span class="hljs-attr">KeySchema:</span>
+        <span class="hljs-bullet">-</span> { <span class="hljs-attr">AttributeName:</span> <span class="hljs-string">pk</span>, <span class="hljs-attr">KeyType:</span> <span class="hljs-string">HASH</span> }
+      <span class="hljs-attr">StreamSpecification:</span>
+        <span class="hljs-attr">StreamViewType:</span> <span class="hljs-string">NEW_AND_OLD_IMAGES</span>   <span class="hljs-comment"># necesario con varias réplicas MREC</span>
+      <span class="hljs-attr">Replicas:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Region:</span> <span class="hljs-string">us-west-2</span>
+          <span class="hljs-attr">PointInTimeRecoverySpecification:</span>
+            <span class="hljs-attr">PointInTimeRecoveryEnabled:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Region:</span> <span class="hljs-string">us-east-1</span>
+          <span class="hljs-attr">PointInTimeRecoverySpecification:</span>  <span class="hljs-comment"># se declara por réplica</span>
+            <span class="hljs-attr">PointInTimeRecoveryEnabled:</span> <span class="hljs-literal">true</span></code></pre>
+<p>El recurso <code>AWS::DynamoDB::GlobalTable</code> se despliega en un solo stack en una Region; no lo repitas con StackSets en cada Region.</p>
+<h3 id="9-3-streams-y-pitr">9.3 Streams y PITR</h3>
+<p><strong>DynamoDB Streams</strong> guarda los cambios 24 horas, en orden por ítem. View types: <code>KEYS_ONLY</code>, <code>NEW_IMAGE</code>, <code>OLD_IMAGE</code>, <code>NEW_AND_OLD_IMAGES</code>. Máximo dos consumidores por shard; en global tables, uno. Para más consumidores o retención larga, usa Kinesis Data Streams for DynamoDB (hasta 365 días), sabiendo que no garantiza orden ni ausencia de duplicados.</p>
+<p><strong>PITR</strong> permite restaurar a cualquier segundo dentro de una ventana configurable de 1 a 35 días. Siempre a una tabla <strong>nueva</strong>, sin auto scaling, TTL, streams, tags ni alarmas: hay que recrearlos. Las global tables replican también los borrados erróneos; sin PITR no te protegen de un error lógico.</p>
+<h2 id="10-amazon-s3">10. Amazon S3</h2>
+<h3 id="10-1-replicacion">10.1 Replicación</h3>
+<p>Requisitos: versioning en ambos buckets, un IAM role que S3 pueda asumir y, si el destino es de otra cuenta, una bucket policy en él.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tema</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Objetos existentes</td>
+<td>No se replican; usa <strong>S3 Batch Replication</strong></td>
+</tr>
+<tr>
+<td>Objetos que ya son réplicas</td>
+<td>No se encadenan (A→B→C no lleva A a C); usa Batch Replication o reglas de A a C</td>
+</tr>
+<tr>
+<td>Delete markers</td>
+<td>Opcional con <code>DeleteMarkerReplication</code>; no disponible con filtros por tag</td>
+</tr>
+<tr>
+<td>Borrado de una versión concreta</td>
+<td>No se replica, para proteger de borrados maliciosos</td>
+</tr>
+<tr>
+<td>Objetos SSE-KMS</td>
+<td>Hay que activarlo (<code>SourceSelectionCriteria</code>) e indicar la clave de destino</td>
+</tr>
+<tr>
+<td>Glacier Flexible Retrieval y Deep Archive</td>
+<td>No se replican</td>
+</tr>
+<tr>
+<td>Acciones de lifecycle</td>
+<td>No se replican; define reglas en cada bucket</td>
+</tr>
+<tr>
+<td>Dos sentidos</td>
+<td>Dos reglas opuestas, con replica modification sync si quieres sincronizar metadatos</td>
+</tr>
+</tbody></table></div>
+<p><strong>SRR</strong> (same Region): agregación de logs, copia entre cuentas o entornos, soberanía. <strong>CRR</strong> (cross-Region): DR, latencia, cumplimiento.</p>
+<p><strong>S3 Replication Time Control (RTC)</strong>: replica el 99,9% de los objetos en 15 minutos con SLA, y añade métricas y eventos (<code>OperationMissedThreshold</code>, <code>OperationReplicatedAfterThreshold</code>). Si el enunciado da un plazo de 15 minutos o pide demostrar el cumplimiento, la respuesta es RTC.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Role&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/s3-replication&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Rules&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;ID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;dr-usw2-use1&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Enabled&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Filter&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Prefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;DeleteMarkerReplication&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Disabled&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;SourceSelectionCriteria&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;SseKmsEncryptedObjects&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Enabled&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Destination&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Bucket&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::app-data-use1-example&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;EncryptionConfiguration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;ReplicaKmsKeyID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab&quot;</span>
+        <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;ReplicationTime&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Enabled&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Minutes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Metrics&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Enabled&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;EventThreshold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Minutes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">15</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Permisos del role de replicación: <code>s3:GetReplicationConfiguration</code> y <code>s3:ListBucket</code> en el origen; <code>s3:GetObjectVersionForReplication</code>, <code>s3:GetObjectVersionAcl</code> y <code>s3:GetObjectVersionTagging</code> en sus objetos; <code>s3:ReplicateObject</code>, <code>s3:ReplicateDelete</code> y <code>s3:ReplicateTags</code> en el destino; <code>kms:Decrypt</code> en la clave de origen y <code>kms:Encrypt</code> en la de destino.</p>
+<h3 id="10-2-multi-region-access-points">10.2 Multi-Region Access Points</h3>
+<p>Un MRAP da un único endpoint global para buckets de varias Regions y enruta cada petición al de menor latencia. No replica por sí mismo: necesitas CRR, en ambos sentidos si hay escrituras en las dos.</p>
+<p>Los <strong>failover controls</strong> marcan cada Region como activa o pasiva y cambian el tráfico en minutos, sin tocar la aplicación. Las peticiones usan SigV4A, y los SDK antiguos pueden no soportarlo.</p>
+<h2 id="11-otros-almacenes">11. Otros almacenes</h2>
+<h3 id="11-1-elasticache-y-memorydb">11.1 ElastiCache y MemoryDB</h3>
+<ul>
+<li><strong>ElastiCache (Valkey o Redis OSS)</strong>: replication group con Multi-AZ y automatic failover; replicación asíncrona, puede perder las últimas escrituras. Memcached no replica ni persiste.</li>
+<li><strong>Global Datastore</strong>: cluster primario más secundarios de lectura en otras Regions. Lag típico inferior a un segundo, promoción <strong>manual</strong> en menos de un minuto.</li>
+<li><strong>MemoryDB</strong>: base de datos duradera con transaction log en varias AZ. Las escrituras confirmadas no se pierden en un failover. Elige MemoryDB cuando el almacén en memoria es la fuente de verdad; ElastiCache cuando es caché.</li>
+</ul>
+<h3 id="11-2-efs-y-fsx">11.2 EFS y FSx</h3>
+<ul>
+<li><strong>EFS Regional</strong> guarda datos en varias AZ; <strong>One Zone</strong> en una. Un mount target por AZ: montar desde otra AZ añade coste y dependencia.</li>
+<li><strong>EFS replication</strong>: a otra Region, a la misma o a otra cuenta. RPO de 15 minutos en la mayoría de los file systems. El destino es de solo lectura mientras existe la configuración. Hacer failover consiste en <strong>borrar la replication configuration</strong>, y entonces el destino acepta escrituras. Métrica: <code>TimeSinceLastSync</code>. No es consistente a un punto en el tiempo.</li>
+<li><strong>FSx</strong>: Windows File Server, NetApp ONTAP y OpenZFS ofrecen Multi-AZ. Lustre es Single-AZ. Para cross-Region, ONTAP usa SnapMirror; los demás, copia de backups o DataSync.</li>
+</ul>
+<h3 id="11-3-opensearch-y-redshift">11.3 OpenSearch y Redshift</h3>
+<ul>
+<li><strong>OpenSearch Multi-AZ with Standby</strong>: tres AZ, una de ellas en espera, tres dedicated masters y data nodes en múltiplos de tres. Requiere al menos dos réplicas por índice. Los nodos en espera reciben datos pero no consultas. Para otra Region: cross-cluster replication o snapshots.</li>
+<li><strong>Redshift</strong>: Multi-AZ en clusters RA3 (o RG) con cómputo en dos AZ, RPO 0 y un único endpoint. <em>Cluster relocation</em> mueve un cluster Single-AZ a otra AZ con el mismo endpoint. Para otra Region, copia automática de snapshots; si están cifrados con KMS necesitas un <strong>snapshot copy grant</strong> en la Region de destino.</li>
+</ul>
+<h2 id="12-red-resistente">12. Red resistente</h2>
+<h3 id="12-1-nat-por-az">12.1 NAT por AZ</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph M[&quot;Mal: SPOF y coste entre AZ&quot;]
+    direction LR
+    MA[&quot;AZ-a&quot;] --&gt; MN[&quot;NAT-a&quot;]:::bad
+    MB[&quot;AZ-b&quot;] --&gt; MN
+    MC[&quot;AZ-c&quot;] --&gt; MN
+  end
+  subgraph B[&quot;Bien: cada AZ es autónoma&quot;]
+    direction LR
+    BA[&quot;AZ-a: subnet&lt;br/&gt;privada, rt-a&quot;] --&gt; NA[&quot;NAT-a&quot;]:::ok
+    BB[&quot;AZ-b: subnet&lt;br/&gt;privada, rt-b&quot;] --&gt; NB[&quot;NAT-b&quot;]:::ok
+    BC[&quot;AZ-c: subnet&lt;br/&gt;privada, rt-c&quot;] --&gt; NC[&quot;NAT-c&quot;]:::ok
+  end
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>Un NAT gateway zonal es redundante dentro de su AZ, no entre AZ. Una sola route table con tres NAT gateways no sirve: solo puede haber una ruta <code>0.0.0.0/0</code>.</p>
+<p>Estado actual: existe el <strong>regional NAT gateway</strong>, con un único ID que se extiende por las AZ donde hay cargas y no necesita subnet pública. En preguntas clásicas, la respuesta sigue siendo uno por AZ.</p>
+<p>Para S3 y DynamoDB, un gateway endpoint quita la dependencia del NAT y no tiene coste por hora. Los interface endpoints deben tener una ENI en cada AZ usada.</p>
+<h3 id="12-2-conectividad-hibrida">12.2 Conectividad híbrida</h3>
+<ul>
+<li>Una conexión <strong>Site-to-Site VPN</strong> trae dos túneles en AZ distintas del lado de AWS. Configura los dos. Para cubrir el fallo del equipo local, crea una segunda conexión con otro customer gateway.</li>
+<li>Con <strong>BGP</strong> el cambio de camino es automático; con rutas estáticas necesitas más trabajo.</li>
+<li>Cada túnel llega a 1,25 Gbps. Con Transit Gateway puedes sumar túneles con ECMP; con virtual private gateway, no.</li>
+<li><strong>Direct Connect</strong>: resiliencia máxima con conexiones en dos locations y equipos separados. Un VPN como respaldo es la opción económica.</li>
+</ul>
+<h3 id="12-3-transit-gateway-entre-regions">12.3 Transit Gateway entre Regions</h3>
+<p>Un Transit Gateway es regional y altamente disponible. Conecta subnets de <strong>cada AZ</strong> en el attachment: el tráfico de una AZ sin subnet en el attachment no sale por él. Entre Regions se usa <strong>inter-Region peering</strong>, cifrado y con rutas estáticas; no propaga rutas por BGP. AWS Cloud WAN automatiza esa propagación si gestionas muchas Regions.</p>
+<h2 id="13-tablas-de-decision">13. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>El escenario dice</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Clientes que cachean DNS y requieren failover rápido entre Regions</td>
+<td>Global Accelerator</td>
+<td>Route 53 depende del TTL</td>
+</tr>
+<tr>
+<td>Socios con allowlist de IP</td>
+<td>NLB con Elastic IP, o Global Accelerator si es multi-Region</td>
+<td>El ALB cambia de IP</td>
+</tr>
+<tr>
+<td>Errores 503 puntuales del bucket primario, sitio estático</td>
+<td>CloudFront origin group con réplica CRR</td>
+<td>Route 53 mueve todo y tarda más</td>
+</tr>
+<tr>
+<td><code>POST</code> que deben sobrevivir al fallo de Region</td>
+<td>Route 53 failover o Global Accelerator</td>
+<td>Origin failover no cubre <code>POST</code></td>
+</tr>
+<tr>
+<td>Fallo gris en una AZ, mitigar ya</td>
+<td>Zonal shift</td>
+<td>Quitar la subnet del LB es control plane y no se revierte solo</td>
+</tr>
+<tr>
+<td>Failover manual controlado sin depender de us-east-1</td>
+<td>ARC routing control</td>
+<td>Editar registros DNS usa el control plane</td>
+</tr>
+<tr>
+<td>Usuarios de la UE atendidos solo desde la UE</td>
+<td>Geolocation con registro default</td>
+<td>Latency puede enviar a otro continente</td>
+</tr>
+<tr>
+<td>Lambda agota conexiones de RDS</td>
+<td>RDS Proxy</td>
+<td>Más réplicas no reducen conexiones de escritura</td>
+</tr>
+<tr>
+<td>Escritura en cualquier Region, conflicto tolerable</td>
+<td>DynamoDB MREC</td>
+<td>Aurora Global tiene un solo writer</td>
+</tr>
+<tr>
+<td>Escritura multi-Region sin pérdida</td>
+<td>DynamoDB MRSC</td>
+<td>MREC es asíncrono</td>
+</tr>
+<tr>
+<td>Actualizar major version de RDS con mínimo downtime y prueba previa</td>
+<td>Blue/green deployment</td>
+<td>Una actualización en el sitio para la base durante minutos</td>
+</tr>
+<tr>
+<td>Copia de producción para pruebas, rápida y barata</td>
+<td>Aurora clone</td>
+<td>Restaurar un snapshot copia todo</td>
+</tr>
+<tr>
+<td>Deshacer un <code>DELETE</code> erróneo en Aurora MySQL en minutos, mismo endpoint</td>
+<td>Backtrack (si ya estaba activado)</td>
+<td>PITR crea otro cluster</td>
+</tr>
+<tr>
+<td>Demostrar que los objetos se replican en 15 minutos</td>
+<td>S3 RTC</td>
+<td>CRR sin RTC no tiene plazo</td>
+</tr>
+</tbody></table></div>
+<h2 id="14-trampas-y-distractores-habituales">14. Trampas y distractores habituales</h2>
+<ul>
+<li>&quot;Use the standby of a Multi-AZ DB instance for reporting&quot;. No se puede leer del standby.</li>
+<li>&quot;Create a read replica for high availability&quot;. Es asíncrona y la promoción es manual: no cumple RPO cero ni failover automático.</li>
+<li>&quot;Enable S3 CRR to copy the existing 200 TB&quot;. Solo afecta a objetos nuevos.</li>
+<li>&quot;CloudFront origin failover for the REST API&quot;. Falla con escrituras.</li>
+<li>&quot;Latency routing for automatic failover&quot; sin health check ni <code>EvaluateTargetHealth</code>.</li>
+<li>&quot;Aurora Global Database fails over automatically&quot;. Lo tienes que iniciar.</li>
+<li>&quot;Global tables protect against accidental deletes&quot;. Replican el borrado.</li>
+<li>&quot;Route 53 health check against a private IP&quot;. Los checkers públicos no llegan.</li>
+<li>&quot;Enable sticky sessions so sessions survive instance failure&quot;. Se pierden igual.</li>
+<li>&quot;Set <code>HealthCheckType</code> to EC2&quot; cuando la aplicación se cuelga pero la VM sigue viva: hace falta <code>ELB</code>.</li>
+<li>Confundir AZ name con AZ ID en arquitecturas multicuenta.</li>
+<li>&quot;Multi-AZ RDS&quot; cuando el requisito es una caída de Region, y &quot;multi-Region&quot; cuando solo se pide sobrevivir a una AZ.</li>
+</ul>
+<h2 id="15-troubleshooting">15. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Targets <code>unhealthy</code> con <code>Target.Timeout</code></td>
+<td>El security group del target no admite el del ALB, o el proceso escucha en <code>127.0.0.1</code></td>
+<td>Permitir el SG del ALB; escuchar en <code>0.0.0.0</code></td>
+</tr>
+<tr>
+<td>502 al desplegar</td>
+<td>La aplicación cierra antes de terminar el draining, o keep-alive menor que el idle timeout del ALB</td>
+<td>Manejar SIGTERM; subir el keep-alive por encima del idle timeout</td>
+</tr>
+<tr>
+<td>503 del ALB</td>
+<td>Target group sin targets registrados</td>
+<td>Revisar ASG o servicio ECS y la AZ habilitada</td>
+</tr>
+<tr>
+<td>504 del ALB</td>
+<td>El target no responde dentro del idle timeout</td>
+<td>Investigar latencia; ajustar el timeout</td>
+</tr>
+<tr>
+<td>Una AZ con el doble de carga en un NLB</td>
+<td>Cross-zone desactivado y targets desiguales</td>
+<td>Activar cross-zone o equilibrar</td>
+</tr>
+<tr>
+<td>El failover DNS no ocurre</td>
+<td>El registro no tiene health check, o el alias lleva <code>EvaluateTargetHealth: false</code></td>
+<td>Asociar health check; activar la evaluación</td>
+</tr>
+<tr>
+<td>El health check de Route 53 siempre está rojo</td>
+<td>Firewall bloquea a los checkers, o el endpoint responde un redirect inesperado</td>
+<td>Permitir <code>ROUTE53_HEALTHCHECKS</code>; comprobar código y ruta</td>
+</tr>
+<tr>
+<td>Tras el failover de RDS la aplicación sigue fallando</td>
+<td>DNS cacheado en el cliente o pool con conexiones muertas</td>
+<td>TTL bajo en la JVM, validar conexiones, RDS Proxy</td>
+</tr>
+<tr>
+<td>Réplica S3 en <code>FAILED</code></td>
+<td>Falta permiso KMS o bucket policy de destino</td>
+<td>Corregir role, clave y política; relanzar con Batch Replication</td>
+</tr>
+<tr>
+<td>CloudFront da 403 al usar el origen secundario</td>
+<td>Bucket policy u OAC ausentes en el segundo bucket</td>
+<td>Añadir la política en ambos</td>
+</tr>
+<tr>
+<td><code>AuroraGlobalDBReplicationLag</code> crece</td>
+<td>Escrituras masivas en el primario</td>
+<td>Repartir la carga; vigilar antes de un switchover</td>
+</tr>
+<tr>
+<td>Instancias sin salida a Internet tras caer una AZ</td>
+<td>Rutas hacia el NAT de esa AZ</td>
+<td>Un NAT por AZ con su route table</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-laboratorio-opcional">16. Laboratorio opcional</h2>
+<p>Coste: ALB, dos health checks y EC2 generan cargos por hora. Hazlo en una cuenta de pruebas y bórralo al acabar.</p>
+<ol>
+<li>Crea en una Region una VPC con tres subnets públicas y tres privadas, un ALB y un ASG con <code>min=3</code> repartido en tres AZ, con health check de tipo <code>ELB</code>.</li>
+<li>Conéctate a una instancia por Session Manager y detén el servidor web. Observa el orden: el target pasa a <code>unhealthy</code>, el ASG lo termina y lanza otro.</li>
+<li>Inicia un zonal shift de 30 minutos sobre una AZ. Consulta el DNS del ALB antes y después: desaparece la IP de esa zona.</li>
+<li>Crea un segundo ALB, en otra Region si quieres, y dos failover records en una hosted zone. Para el primario y mide el tiempo con <code>dig</code> cada 5 segundos. Compáralo con la fórmula del apartado 4.4.</li>
+<li>Crea dos buckets con versioning y una regla CRR. Sube un objeto antes de la regla y otro después; comprueba <code>ReplicationStatus</code> con <code>aws s3api head-object</code>. Replica el antiguo con Batch Replication.</li>
+<li>Limpieza: cancela el zonal shift, borra registros, health checks, ASG, ALB, NAT gateways, versiones de los buckets y VPC.</li>
+</ol>
+<h2 id="17-repaso-rapido">17. Repaso rápido</h2>
+<ul>
+<li>Serie: se multiplican. Paralelo: <code>1 - (1 - A)^n</code>.</li>
+<li>Tres AZ con static stability necesitan el 150% de la demanda; dos AZ, el 200%.</li>
+<li>El data plane de Route 53 es global; su control plane público está en us-east-1.</li>
+<li>ALB: cross-zone siempre activo en el LB y sin coste entre AZ. NLB: apagado por defecto y con coste.</li>
+<li>Deregistration delay: 300 s por defecto.</li>
+<li>Todos los targets unhealthy: fail-open.</li>
+<li>Health check de Route 53: 30 s o 10 s, umbral 3, sano con más del 18% de checkers.</li>
+<li>Recurso privado: métrica, alarma y health check de CloudWatch.</li>
+<li>Origin failover: solo <code>GET</code>, <code>HEAD</code>, <code>OPTIONS</code>.</li>
+<li>Global Accelerator: dos IP anycast, failover sin DNS.</li>
+<li>RDS Multi-AZ instance: 60–120 s, standby ilegible. Multi-AZ cluster: menos de 35 s, dos readers.</li>
+<li>Aurora: 6 copias en 3 AZ, 15 réplicas, tiers 0–15.</li>
+<li>Aurora Global: switchover RPO 0; failover RPO de segundos; ambos los inicias tú.</li>
+<li>Backtrack: Aurora MySQL, 72 h, en el sitio.</li>
+<li>DynamoDB MREC: last writer wins. MRSC: tres Regions, RPO 0.</li>
+<li>PITR de DynamoDB se activa por réplica y restaura en una tabla nueva.</li>
+<li>S3 CRR: versioning en ambos, solo objetos nuevos; RTC son 15 minutos.</li>
+<li>EFS: failover borrando la replication configuration.</li>
+<li>Un NAT gateway zonal por AZ, cada uno con su route table.</li>
+</ul>
+<h2 id="18-fuentes">18. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/availability-and-beyond-improving-resilience/understanding-availability.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/whitepapers/latest/availability-and-beyond-improving-resilience/understanding-availability.html</a></li>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/availability-and-beyond-improving-resilience/availability-with-dependencies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/whitepapers/latest/availability-and-beyond-improving-resilience/availability-with-dependencies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/advanced-multi-az-resilience-patterns/control-planes-and-data-planes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/whitepapers/latest/advanced-multi-az-resilience-patterns/control-planes-and-data-planes.html</a></li>
+<li><a href="https://aws.amazon.com/compute/sla/" target="_blank" rel="noopener">https://aws.amazon.com/compute/sla/</a></li>
+<li><a href="https://aws.amazon.com/rds/sla/" target="_blank" rel="noopener">https://aws.amazon.com/rds/sla/</a></li>
+<li><a href="https://aws.amazon.com/rds/aurora/sla/" target="_blank" rel="noopener">https://aws.amazon.com/rds/aurora/sla/</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/application/edit-target-group-attributes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/network/edit-target-group-attributes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/edit-target-group-attributes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/gateway/edit-target-group-attributes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.resource-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/r53recovery/latest/dg/arc-zonal-shift.resource-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/r53recovery/latest/dg/routing-control.about.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/r53recovery/latest/dg/routing-control.about.html</a></li>
+<li><a href="https://docs.aws.amazon.com/r53recovery/latest/dg/arc-readiness-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/r53recovery/latest/dg/arc-readiness-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-weighted.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-weighted.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-geo.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-geo.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-geoproximity.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-geoproximity.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy-multivalue.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-private-hosted-zones.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-private-hosted-zones.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-private-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-private-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/accelerated-recovery.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/accelerated-recovery.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/networking-and-content-delivery/improve-web-application-availability-with-cloudfront-and-route53-hybrid-origin-failover/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/networking-and-content-delivery/improve-web-application-availability-with-cloudfront-and-route53-hybrid-origin-failover/</a></li>
+<li><a href="https://aws.amazon.com/blogs/networking-and-content-delivery/amazon-cloudfront-introduces-origin-access-control-oac/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/networking-and-content-delivery/amazon-cloudfront-introduces-origin-access-control-oac/</a></li>
+<li><a href="https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoints-endpoint-weights.unhealthy-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoints-endpoint-weights.unhealthy-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Concepts.MultiAZ.Failover.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_ReadRepl.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/blue-green-deployments-considerations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/blue-green-deployments-considerations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.howitworks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-proxy.howitworks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Concepts.AuroraHighAvailability.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.Endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Overview.Endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-disaster-recovery.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-global-database-disaster-recovery.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Managing.Clone.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.Managing.Clone.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Managing.Backtrack.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Managing.Backtrack.html</a></li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/V2globaltables_HowItWorks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-global-table-design.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-global-table-design.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-requirements.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-requirements.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-what-is-isnot-replicated.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/replication-what-is-isnot-replicated.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-batch-replication-batch.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-batch-replication-batch.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/MrapFailover.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/MrapFailover.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Redis-Global-Datastore.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonElastiCache/latest/dg/Redis-Global-Datastore.html</a></li>
+<li><a href="https://docs.aws.amazon.com/efs/latest/ug/efs-replication.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/efs/latest/ug/efs-replication.html</a></li>
+<li><a href="https://docs.aws.amazon.com/redshift/latest/mgmt/managing-cluster-multi-az.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/redshift/latest/mgmt/managing-cluster-multi-az.html</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/vpc/latest/userguide/nat-gateways-regional.html</a></li>
+<li><a href="https://aws.amazon.com/directconnect/resiliency-recommendation/" target="_blank" rel="noopener">https://aws.amazon.com/directconnect/resiliency-recommendation/</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="09-resiliencia-alta-disponibilidad"> Capítulo estudiado</label><div class="pn"><a href="08-automatizacion-ssm.html">Anterior: Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><a href="10-escalabilidad-serverless-contenedores.html">Siguiente: Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</a><a class="d3" href="#como-leer-un-requisito-de-resiliencia">Cómo leer un requisito de resiliencia</a><a class="d2" href="#2-disponibilidad-slas-y-static-stability">2. Disponibilidad, SLAs y static stability</a><a class="d3" href="#2-1-definiciones-y-calculo">2.1 Definiciones y cálculo</a><a class="d3" href="#2-2-que-es-y-que-no-es-un-sla">2.2 Qué es y qué no es un SLA</a><a class="d3" href="#2-3-control-plane-data-plane-y-static-stability">2.3 Control plane, data plane y static stability</a><a class="d3" href="#2-4-spofs-y-su-remediacion">2.4 SPOFs y su remediación</a><a class="d2" href="#3-elastic-load-balancing">3. Elastic Load Balancing</a><a class="d3" href="#3-1-los-tipos">3.1 Los tipos</a><a class="d3" href="#3-2-cross-zone-load-balancing">3.2 Cross-zone load balancing</a><a class="d3" href="#3-3-health-checks">3.3 Health checks</a><a class="d3" href="#3-4-deregistration-delay-slow-start-y-algoritmos">3.4 Deregistration delay, slow start y algoritmos</a><a class="d3" href="#3-5-gateway-load-balancer">3.5 Gateway Load Balancer</a><a class="d3" href="#3-6-ejemplo-de-target-group-resistente">3.6 Ejemplo de target group resistente</a><a class="d3" href="#3-7-zonal-shift-y-zonal-autoshift">3.7 Zonal shift y zonal autoshift</a><a class="d2" href="#4-amazon-route-53">4. Amazon Route 53</a><a class="d3" href="#4-1-routing-policies">4.1 Routing policies</a><a class="d3" href="#4-2-alias-y-cname">4.2 Alias y CNAME</a><a class="d3" href="#4-3-health-checks">4.3 Health checks</a><a class="d3" href="#4-4-tiempo-de-failover-por-dns">4.4 Tiempo de failover por DNS</a><a class="d3" href="#4-5-failover-active-passive-en-cloudformation">4.5 Failover active-passive en CloudFormation</a><a class="d3" href="#4-6-arc-routing-control-region-switch-y-readiness-check">4.6 ARC: routing control, region switch y readiness check</a><a class="d2" href="#5-cloudfront">5. CloudFront</a><a class="d3" href="#5-1-origin-groups-y-origin-failover">5.1 Origin groups y origin failover</a><a class="d3" href="#5-2-origin-access-control">5.2 Origin access control</a><a class="d2" href="#6-aws-global-accelerator">6. AWS Global Accelerator</a><a class="d2" href="#7-amazon-rds">7. Amazon RDS</a><a class="d3" href="#7-1-multi-az-db-instance-multi-az-db-cluster-y-read-replicas">7.1 Multi-AZ DB instance, Multi-AZ DB cluster y read replicas</a><a class="d3" href="#7-2-rds-proxy">7.2 RDS Proxy</a><a class="d3" href="#7-3-blue-green-deployments">7.3 Blue/green deployments</a><a class="d2" href="#8-amazon-aurora">8. Amazon Aurora</a><a class="d3" href="#8-1-arquitectura-y-failover-dentro-de-la-region">8.1 Arquitectura y failover dentro de la Region</a><a class="d3" href="#8-2-aurora-global-database">8.2 Aurora Global Database</a><a class="d3" href="#8-3-serverless-v2-clones-y-backtrack">8.3 Serverless v2, clones y backtrack</a><a class="d3" href="#8-4-elegir-la-base-relacional">8.4 Elegir la base relacional</a><a class="d2" href="#9-dynamodb">9. DynamoDB</a><a class="d3" href="#9-1-dentro-de-la-region">9.1 Dentro de la Region</a><a class="d3" href="#9-2-global-tables-y-sus-dos-modos-de-consistencia">9.2 Global tables y sus dos modos de consistencia</a><a class="d3" href="#9-3-streams-y-pitr">9.3 Streams y PITR</a><a class="d2" href="#10-amazon-s3">10. Amazon S3</a><a class="d3" href="#10-1-replicacion">10.1 Replicación</a><a class="d3" href="#10-2-multi-region-access-points">10.2 Multi-Region Access Points</a><a class="d2" href="#11-otros-almacenes">11. Otros almacenes</a><a class="d3" href="#11-1-elasticache-y-memorydb">11.1 ElastiCache y MemoryDB</a><a class="d3" href="#11-2-efs-y-fsx">11.2 EFS y FSx</a><a class="d3" href="#11-3-opensearch-y-redshift">11.3 OpenSearch y Redshift</a><a class="d2" href="#12-red-resistente">12. Red resistente</a><a class="d3" href="#12-1-nat-por-az">12.1 NAT por AZ</a><a class="d3" href="#12-2-conectividad-hibrida">12.2 Conectividad híbrida</a><a class="d3" href="#12-3-transit-gateway-entre-regions">12.3 Transit Gateway entre Regions</a><a class="d2" href="#13-tablas-de-decision">13. Tablas de decisión</a><a class="d2" href="#14-trampas-y-distractores-habituales">14. Trampas y distractores habituales</a><a class="d2" href="#15-troubleshooting">15. Troubleshooting</a><a class="d2" href="#16-laboratorio-opcional">16. Laboratorio opcional</a><a class="d2" href="#17-repaso-rapido">17. Repaso rápido</a><a class="d2" href="#18-fuentes">18. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

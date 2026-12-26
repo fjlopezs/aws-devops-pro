@@ -1,0 +1,197 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Guía del examen DOP-C02 | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html" class="on" aria-current="page">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="guia-del-examen-dop-c02">Guía del examen DOP-C02</h1>
+<p>Datos tomados de la guía oficial y de la página de la certificación, consultadas el 2026-12-26.</p>
+<h2 id="version-vigente">Versión vigente</h2>
+<p>El examen vigente es <strong>DOP-C02</strong>. En la fecha de consulta, la documentación de AWS lo listaba como versión actual y no encontré un sucesor anunciado. Confírmalo en la página oficial justo antes de reservar: AWS suele avisar de los cambios de versión con antelación.</p>
+<h2 id="ficha">Ficha</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Dato</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Preguntas</td>
+<td>75: 65 puntúan y 10 no, sin identificar</td>
+</tr>
+<tr>
+<td>Duración</td>
+<td>180 minutos (2 min 24 s por pregunta)</td>
+</tr>
+<tr>
+<td>Formato</td>
+<td>Multiple choice (1 de 4) y multiple response (2 o más de 5 o más)</td>
+</tr>
+<tr>
+<td>Aprobado</td>
+<td>750 en una escala de 100 a 1000</td>
+</tr>
+<tr>
+<td>Puntuación</td>
+<td>Compensatoria: no hace falta aprobar cada dominio, solo el total</td>
+</tr>
+<tr>
+<td>Penalización por fallar</td>
+<td>Ninguna. Una pregunta en blanco cuenta como incorrecta</td>
+</tr>
+<tr>
+<td>Precio</td>
+<td>300 USD, con 50% de descuento si ya tienes una certificación de AWS activa</td>
+</tr>
+<tr>
+<td>Modalidad</td>
+<td>Centro Pearson VUE u online con supervisión</td>
+</tr>
+<tr>
+<td>Idiomas</td>
+<td>Inglés, japonés, coreano y chino simplificado. <strong>No hay versión en español</strong></td>
+</tr>
+<tr>
+<td>Validez</td>
+<td>3 años</td>
+</tr>
+</tbody></table></div>
+<p>La nota es escalada, así que 750 no equivale exactamente a un 75% de aciertos. Como margen de seguridad, apunta a 80-85% en preguntas que no hayas visto antes.</p>
+<h2 id="dominios-y-pesos">Dominios y pesos</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Dominio</th>
+<th>Peso</th>
+<th>Preguntas aproximadas de 75</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1. SDLC Automation</td>
+<td>22%</td>
+<td>16-17</td>
+</tr>
+<tr>
+<td>2. Configuration Management and IaC</td>
+<td>17%</td>
+<td>13</td>
+</tr>
+<tr>
+<td>3. Resilient Cloud Solutions</td>
+<td>15%</td>
+<td>11</td>
+</tr>
+<tr>
+<td>4. Monitoring and Logging</td>
+<td>15%</td>
+<td>11</td>
+</tr>
+<tr>
+<td>5. Incident and Event Response</td>
+<td>14%</td>
+<td>10-11</td>
+</tr>
+<tr>
+<td>6. Security and Compliance</td>
+<td>17%</td>
+<td>13</td>
+</tr>
+</tbody></table></div>
+<h2 id="task-statements">Task statements</h2>
+<p><strong>Dominio 1</strong></p>
+<ul>
+<li>1.1 Implement CI/CD pipelines</li>
+<li>1.2 Integrate automated testing into CI/CD pipelines</li>
+<li>1.3 Build and manage artifacts</li>
+<li>1.4 Implement deployment strategies for instance, container, and serverless environments</li>
+</ul>
+<p><strong>Dominio 2</strong></p>
+<ul>
+<li>2.1 Define cloud infrastructure and reusable components to provision and manage systems throughout their lifecycle</li>
+<li>2.2 Deploy automation to create, onboard, and secure AWS accounts in a multi-account or multi-Region environment</li>
+<li>2.3 Design and build automated solutions for complex tasks and large-scale environments</li>
+</ul>
+<p><strong>Dominio 3</strong></p>
+<ul>
+<li>3.1 Implement highly available solutions to meet resilience and business requirements</li>
+<li>3.2 Implement solutions that are scalable to meet business requirements</li>
+<li>3.3 Implement automated recovery processes to meet RTO and RPO requirements</li>
+</ul>
+<p><strong>Dominio 4</strong></p>
+<ul>
+<li>4.1 Configure the collection, aggregation, and storage of logs and metrics</li>
+<li>4.2 Audit, monitor, and analyze logs and metrics to detect issues</li>
+<li>4.3 Automate monitoring and event management of complex environments</li>
+</ul>
+<p><strong>Dominio 5</strong></p>
+<ul>
+<li>5.1 Manage event sources to process, notify, and take action in response to events</li>
+<li>5.2 Implement configuration changes in response to events</li>
+<li>5.3 Troubleshoot system and application failures</li>
+</ul>
+<p><strong>Dominio 6</strong></p>
+<ul>
+<li>6.1 Implement techniques for identity and access management at scale</li>
+<li>6.2 Apply automation for security controls and data protection</li>
+<li>6.3 Implement security monitoring and auditing solutions</li>
+</ul>
+<h2 id="que-queda-fuera">Qué queda fuera</h2>
+<p>La guía excluye expresamente: networking avanzado (algoritmos de enrutamiento, técnicas de failover de red), recomendaciones de seguridad de nivel profundo a desarrolladores, diseño y optimización de bases de datos, y desarrollo de aplicaciones full-stack.</p>
+<h2 id="servicios-en-alcance">Servicios en alcance</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Categoría</th>
+<th>Servicios</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Analytics</td>
+<td>Athena, EMR, Data Firehose, Kinesis Data Streams, OpenSearch Service, Quick Sight</td>
+</tr>
+<tr>
+<td>Application Integration</td>
+<td>AppFlow, EventBridge</td>
+</tr>
+<tr>
+<td>Compute</td>
+<td>App Runner, EC2, EC2 Auto Scaling, EC2 Image Builder, Elastic Beanstalk, Serverless Application Repository</td>
+</tr>
+<tr>
+<td>Containers</td>
+<td>App2Container, Copilot, ECR, ECS, EKS, EKS Distro, Fargate, ROSA</td>
+</tr>
+<tr>
+<td>Database</td>
+<td>Aurora, Aurora Serverless v2, DMS, DocumentDB, DynamoDB, ElastiCache, MemoryDB, RDS, Redshift</td>
+</tr>
+<tr>
+<td>Developer Tools</td>
+<td>CLI, CDK, CloudShell, CodeArtifact, CodeBuild, CodeDeploy, CodeGuru, CodePipeline, CodeStar, FIS, SDKs, X-Ray</td>
+</tr>
+<tr>
+<td>Management and Governance</td>
+<td>AWS Auto Scaling, CloudFormation, CloudTrail, CloudWatch, CloudWatch Logs, Compute Optimizer, Config, Control Tower, Health, License Manager, Managed Grafana, Managed Prometheus, OpsWorks, Organizations, Proton, Resilience Hub, Service Catalog, Systems Manager, Trusted Advisor</td>
+</tr>
+<tr>
+<td>Networking</td>
+<td>API Gateway, Client VPN, CloudFront, ELB, PrivateLink, Route 53, Site-to-Site VPN, Transit Gateway, VPC</td>
+</tr>
+<tr>
+<td>Security</td>
+<td>ACM, CloudHSM, Cognito, Detective, Directory Service, GuardDuty, IAM Identity Center, IAM, Inspector, KMS, Macie, Network Firewall, RAM, Secrets Manager, Security Hub, STS, Shield, WAF</td>
+</tr>
+<tr>
+<td>Serverless</td>
+<td>Lambda, SAM, SNS, SQS, Step Functions</td>
+</tr>
+<tr>
+<td>Storage</td>
+<td>AWS Backup, EBS, Elastic Disaster Recovery, EFS, FSx (Lustre, ONTAP, OpenZFS, Windows), S3, S3 Glacier, Storage Gateway</td>
+</tr>
+</tbody></table></div>
+<p>La lista oficial no es exhaustiva. CodeCommit no aparece en ella, aunque puede salir en enunciados sobre pipelines.</p>
+<h2 id="fuentes">Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/devops-engineer-professional-02.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/dop-02-in-scope-services.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-certification/latest/devops-engineer-professional-02/dop-02-in-scope-services.html</a></li>
+<li><a href="https://aws.amazon.com/certification/certified-devops-engineer-professional/" target="_blank" rel="noopener">https://aws.amazon.com/certification/certified-devops-engineer-professional/</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="00a-guia-del-examen"> Capítulo estudiado</label><div class="pn"><span></span><a href="00b-plan-y-estrategia.html">Siguiente: Plan de estudio y estrategia de examen</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#version-vigente">Versión vigente</a><a class="d2" href="#ficha">Ficha</a><a class="d2" href="#dominios-y-pesos">Dominios y pesos</a><a class="d2" href="#task-statements">Task statements</a><a class="d2" href="#que-queda-fuera">Qué queda fuera</a><a class="d2" href="#servicios-en-alcance">Servicios en alcance</a><a class="d2" href="#fuentes">Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script></body></html>

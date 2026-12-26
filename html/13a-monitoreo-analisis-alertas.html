@@ -1,0 +1,1588 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Monitoreo II: auditoría, análisis y alertas | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html" class="on" aria-current="page">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="monitoreo-ii-auditoria-analisis-y-alertas">Monitoreo II: auditoría, análisis y alertas</h1>
+<h2 id="1-que-cubre-de-la-guia-del-examen-y-por-que-importa">1. Qué cubre de la guía del examen y por qué importa</h2>
+<p>Este capítulo desarrolla la <strong>task 4.2</strong> (&quot;Audit, monitor, and analyze logs and metrics to detect issues&quot;) del dominio 4 (15 % del examen). La automatización que responde a esos hallazgos (task 4.3) está en el capítulo &quot;Monitoreo III: automatización a partir de eventos y métricas&quot;.</p>
+<p>La guía pide conocer:</p>
+<ul>
+<li>Alarmas de detección de anomalías.</li>
+<li>Métricas y logs comunes de CloudWatch: CPU de EC2, longitud de cola de RDS, errores 5xx de un ALB.</li>
+<li>Amazon Inspector y sus plantillas de evaluación.</li>
+<li>Reglas de AWS Config y eventos de CloudTrail.</li>
+</ul>
+<p>Y poder:</p>
+<ul>
+<li>Crear dashboards de CloudWatch y visualizaciones en Quick Sight.</li>
+<li>Asociar alarmas a métricas estándar y personalizadas.</li>
+<li>Configurar X-Ray para contenedores, API Gateway y Lambda.</li>
+<li>Analizar flujos de logs en tiempo real con Kinesis Data Streams.</li>
+<li>Analizar logs con Athena y Logs Insights.</li>
+</ul>
+<p>Las preguntas suelen describir un síntoma y pedir la métrica, la configuración de alarma o la herramienta que lo localiza con menos trabajo.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Datadog</th>
+<th>Equivalente en AWS</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Monitor</td>
+<td>CloudWatch alarm</td>
+</tr>
+<tr>
+<td>Composite monitor</td>
+<td>Composite alarm</td>
+</tr>
+<tr>
+<td>Anomaly monitor</td>
+<td>Anomaly detection alarm</td>
+</tr>
+<tr>
+<td>APM y Service Map</td>
+<td>X-Ray, Application Signals y Trace Map</td>
+</tr>
+<tr>
+<td>Synthetics</td>
+<td>CloudWatch Synthetics (canaries)</td>
+</tr>
+<tr>
+<td>RUM</td>
+<td>CloudWatch RUM</td>
+</tr>
+<tr>
+<td>Downtime</td>
+<td>Alarm mute rules, o suppressor alarm en una composite</td>
+</tr>
+<tr>
+<td>Tags indexados de un span</td>
+<td>Annotations de X-Ray</td>
+</tr>
+</tbody></table></div>
+<h2 id="2-alarmas-de-cloudwatch">2. Alarmas de CloudWatch</h2>
+<h3 id="2-1-tipos-y-estados">2.1 Tipos y estados</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Observa</th>
+<th>Acciones</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Metric alarm</strong></td>
+<td>Una métrica, una expresión de metric math o una consulta de Metrics Insights</td>
+<td>SNS, Lambda, EC2, Auto Scaling, Systems Manager</td>
+</tr>
+<tr>
+<td><strong>Composite alarm</strong></td>
+<td>El estado de otras alarmas</td>
+<td>SNS, Lambda, Systems Manager. <strong>No</strong> EC2 ni Auto Scaling</td>
+</tr>
+</tbody></table></div>
+<p>Estados:</p>
+<ul>
+<li><code>OK</code>: dentro del umbral.</li>
+<li><code>ALARM</code>: fuera del umbral.</li>
+<li><code>INSUFFICIENT_DATA</code>: recién creada, métrica no disponible o datos insuficientes. <strong>No</strong> significa que haya un problema.</li>
+</ul>
+<p>Una acción se ejecuta al <strong>cambiar de estado</strong>, no mientras se mantiene. Si la alarma sigue en <code>ALARM</code> tres horas, SNS recibe un solo aviso. La excepción son las acciones de Auto Scaling, que se repiten mientras el estado dura. Para reenviar avisos periódicos hace falta otra lógica, por ejemplo EventBridge Scheduler con Lambda.</p>
+<p>Cada cambio de estado genera además un evento en EventBridge (<code>CloudWatch Alarm State Change</code>), aunque la alarma no tenga acciones.</p>
+<h3 id="2-2-period-evaluation-periods-y-datapoints-to-alarm">2.2 Period, Evaluation Periods y Datapoints to Alarm</h3>
+<ul>
+<li><strong>Period</strong>: segundos que resume cada datapoint.</li>
+<li><strong>Evaluation Periods (N)</strong>: cuántos períodos recientes se consideran.</li>
+<li><strong>Datapoints to Alarm (M)</strong>: cuántos de esos N deben incumplir.</li>
+</ul>
+<p>Si <code>M = N</code>, deben ser consecutivos. Si <code>M &lt; N</code>, es una alarma <strong>M out of N</strong>, y no necesitan ser consecutivos.</p>
+<pre><code class="hljs">Period = 60 s, N = 5, M = 3, umbral = CPU &gt; 80
+
+minuto:   1    2    3    4    5
+CPU:      85   60   90   88   70
+incumple: x         x    x          -&gt; 3 de 5: ALARM</code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Objetivo</th>
+<th>Configuración</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ignorar picos cortos</td>
+<td>M out of N, por ejemplo 3 de 5</td>
+</tr>
+<tr>
+<td>Reaccionar en segundos</td>
+<td>Métrica de alta resolución y período de 10, 20 o 30 s</td>
+</tr>
+<tr>
+<td>Detectar tendencia lenta</td>
+<td>Período largo con <code>Average</code> o percentil</td>
+</tr>
+<tr>
+<td>Evitar flapping</td>
+<td>Aumentar N o M, no solo el umbral</td>
+</tr>
+</tbody></table></div>
+<p>Frecuencia: las alarmas con período de 1 minuto o más se evalúan cada minuto; las de alta resolución, cada 10 segundos. Una alarma de período de 10 segundos sobre una métrica <strong>estándar</strong> no sirve: solo llega un dato por minuto.</p>
+<h3 id="2-3-datos-faltantes">2.3 Datos faltantes</h3>
+<p>Es una de las configuraciones más preguntadas.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th><code>TreatMissingData</code></th>
+<th>Cómo trata el hueco</th>
+<th>Cuándo usarlo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>missing</code> (por defecto)</td>
+<td>Ni bueno ni malo; si faltan todos, <code>INSUFFICIENT_DATA</code></td>
+<td>Acciones de EC2 como recover; uso general</td>
+</tr>
+<tr>
+<td><code>notBreaching</code></td>
+<td>Como dentro del umbral</td>
+<td>Métricas que solo existen cuando hay errores</td>
+</tr>
+<tr>
+<td><code>breaching</code></td>
+<td>Como incumplimiento</td>
+<td>Heartbeats: la ausencia <strong>es</strong> el problema</td>
+</tr>
+<tr>
+<td><code>ignore</code></td>
+<td>Mantiene el estado actual</td>
+<td>Fuentes intermitentes. Es el valor por defecto en <code>AWS/DynamoDB</code></td>
+</tr>
+</tbody></table></div>
+<p>Ejemplos:</p>
+<ul>
+<li><code>HTTPCode_ELB_5XX_Count</code> no se publica si no hay errores. Usa <code>notBreaching</code>; de otro modo pasará tiempo en <code>INSUFFICIENT_DATA</code>.</li>
+<li>Un job nocturno publica <code>JobSucceeded=1</code>. Para detectar que no corrió, <code>breaching</code> con el período adecuado.</li>
+<li><code>procstat pid_count</code> de un proceso crítico: <code>breaching</code>, para cubrir también la caída de toda la instancia o del agente.</li>
+</ul>
+<p>CloudWatch consulta un rango mayor que N (el <em>evaluation range</em>). Por eso, si faltan datos recientes, puede usar datos reales algo más antiguos antes de aplicar el tratamiento.</p>
+<h3 id="2-4-ejemplo-tasa-de-error-con-metric-math">2.4 Ejemplo: tasa de error con metric math</h3>
+<p>Un umbral absoluto (50 errores) falla con tráfico variable. Mejor un porcentaje, con un mínimo de tráfico.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">ApiErrorRateAlarm:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudWatch::Alarm</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AlarmName:</span> <span class="hljs-string">orders-api-5xx-rate</span>
+      <span class="hljs-attr">AlarmDescription:</span> <span class="hljs-string">&quot;5xx por encima del 5% con al menos 100 peticiones por minuto&quot;</span>
+      <span class="hljs-attr">ComparisonOperator:</span> <span class="hljs-string">GreaterThanThreshold</span>
+      <span class="hljs-attr">Threshold:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">EvaluationPeriods:</span> <span class="hljs-number">5</span>
+      <span class="hljs-attr">DatapointsToAlarm:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">TreatMissingData:</span> <span class="hljs-string">notBreaching</span>
+      <span class="hljs-attr">AlarmActions:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">OpsTopic</span>]
+      <span class="hljs-attr">OKActions:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">OpsTopic</span>]
+      <span class="hljs-attr">Metrics:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">rate</span>                       <span class="hljs-comment"># Única con ReturnData true: es la que se evalúa</span>
+          <span class="hljs-attr">Expression:</span> <span class="hljs-string">&quot;IF(req &gt; 100, 100 * FILL(err, 0) / req, 0)&quot;</span>
+          <span class="hljs-attr">Label:</span> <span class="hljs-string">ErrorRatePercent</span>
+          <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">err</span>
+          <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">false</span>
+          <span class="hljs-attr">MetricStat:</span>
+            <span class="hljs-attr">Metric:</span>
+              <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/ApplicationELB</span>
+              <span class="hljs-attr">MetricName:</span> <span class="hljs-string">HTTPCode_Target_5XX_Count</span>
+              <span class="hljs-attr">Dimensions:</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">LoadBalancer</span>
+                  <span class="hljs-attr">Value:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">LoadBalancer.LoadBalancerFullName</span>
+            <span class="hljs-attr">Period:</span> <span class="hljs-number">60</span>
+            <span class="hljs-attr">Stat:</span> <span class="hljs-string">Sum</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">req</span>
+          <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">false</span>
+          <span class="hljs-attr">MetricStat:</span>
+            <span class="hljs-attr">Metric:</span>
+              <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/ApplicationELB</span>
+              <span class="hljs-attr">MetricName:</span> <span class="hljs-string">RequestCount</span>
+              <span class="hljs-attr">Dimensions:</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">LoadBalancer</span>
+                  <span class="hljs-attr">Value:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">LoadBalancer.LoadBalancerFullName</span>
+            <span class="hljs-attr">Period:</span> <span class="hljs-number">60</span>
+            <span class="hljs-attr">Stat:</span> <span class="hljs-string">Sum</span></code></pre>
+<p>Una alarma de metric math debe producir <strong>una sola serie temporal</strong>. <code>SEARCH</code> devuelve varias y no se admite en alarmas.</p>
+<h3 id="2-5-deteccion-de-anomalias">2.5 Detección de anomalías</h3>
+<p>CloudWatch entrena un modelo con hasta 2 semanas de historia, aprende patrones por hora, día y semana, y calcula una <strong>banda</strong> de valores esperados.</p>
+<ul>
+<li><code>ANOMALY_DETECTION_BAND(m1, 2)</code>: el segundo argumento es el ancho en desviaciones. Un número <strong>mayor</strong> da una banda <strong>más ancha</strong> y menos alarmas.</li>
+<li>Puedes alarmar por encima, por debajo o fuera de la banda en ambos sentidos.</li>
+<li>El modelo es específico de una métrica y una estadística.</li>
+<li>Puedes excluir períodos del entrenamiento, por ejemplo un despliegue fallido o una campaña.</li>
+<li>Estas alarmas <strong>no admiten acciones de Auto Scaling</strong>.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">TrafficAnomalyAlarm:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudWatch::Alarm</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AlarmName:</span> <span class="hljs-string">orders-traffic-anomaly</span>
+      <span class="hljs-attr">ComparisonOperator:</span> <span class="hljs-string">LessThanLowerOrGreaterThanUpperThreshold</span>
+      <span class="hljs-attr">EvaluationPeriods:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">ThresholdMetricId:</span> <span class="hljs-string">band</span>          <span class="hljs-comment"># Sustituye a Threshold</span>
+      <span class="hljs-attr">AlarmActions:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">OpsTopic</span>]
+      <span class="hljs-attr">Metrics:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">band</span>
+          <span class="hljs-attr">Expression:</span> <span class="hljs-string">ANOMALY_DETECTION_BAND(m1,</span> <span class="hljs-number">2</span><span class="hljs-string">)</span>
+          <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">m1</span>
+          <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">true</span>
+          <span class="hljs-attr">MetricStat:</span>
+            <span class="hljs-attr">Metric:</span>
+              <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/ApplicationELB</span>
+              <span class="hljs-attr">MetricName:</span> <span class="hljs-string">RequestCount</span>
+              <span class="hljs-attr">Dimensions:</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">LoadBalancer</span>
+                  <span class="hljs-attr">Value:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">LoadBalancer.LoadBalancerFullName</span>
+            <span class="hljs-attr">Period:</span> <span class="hljs-number">300</span>
+            <span class="hljs-attr">Stat:</span> <span class="hljs-string">Sum</span></code></pre>
+<p>Elige anomalías cuando el escenario dice &quot;traffic varies by time of day&quot; o &quot;a static threshold generates false alarms&quot;. Elige un umbral fijo si hay un límite real: disco al 90 % o un SLA de 500 ms.</p>
+<h3 id="2-6-composite-alarms">2.6 Composite alarms</h3>
+<p>Reducen el ruido combinando alarmas con <code>AND</code>, <code>OR</code> y <code>NOT</code>.</p>
+<pre><code class="hljs">  <span class="hljs-attr">ServiceDown:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudWatch::CompositeAlarm</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AlarmName:</span> <span class="hljs-string">orders-service-impact</span>
+      <span class="hljs-attr">AlarmRule:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&gt;-
+        ALARM(&quot;${HighErrorRate}&quot;) AND
+        (ALARM(&quot;${HighLatency}&quot;) OR ALARM(&quot;${LowHealthyHosts}&quot;))
+</span>      <span class="hljs-attr">AlarmActions:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">PagerTopic</span>]
+      <span class="hljs-attr">ActionsSuppressor:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">DeploymentInProgress.Arn</span>
+      <span class="hljs-attr">ActionsSuppressorWaitPeriod:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">ActionsSuppressorExtensionPeriod:</span> <span class="hljs-number">60</span></code></pre>
+<ul>
+<li>Solo la composite tiene acción de paging. Las hijas se quedan sin acciones, o avisan a un canal de menor prioridad.</li>
+<li>Las hijas deben estar en la <strong>misma cuenta y Region</strong>.</li>
+<li><code>AT_LEAST(2, ALARM, (a, b, c))</code> expresa quórum.</li>
+<li>El <strong>suppressor</strong> es una alarma que, mientras está en <code>ALARM</code>, silencia las acciones de la composite. <code>WaitPeriod</code> da tiempo al suppressor para activarse; <code>ExtensionPeriod</code>, a la composite para volver a <code>OK</code>.</li>
+<li>Una composite <strong>no puede</strong> ejecutar acciones de EC2 ni de Auto Scaling.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> Existen <strong>alarm mute rules</strong> para silenciar acciones en ventanas programadas. No impiden los eventos de cambio de estado en EventBridge. La forma tradicional es <code>disable-alarm-actions</code> y <code>enable-alarm-actions</code>.</p>
+</blockquote>
+<h3 id="2-7-acciones-de-alarma">2.7 Acciones de alarma</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Acción</th>
+<th>Detalle</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SNS</td>
+<td>Correo, SMS, HTTPS, Lambda, SQS</td>
+</tr>
+<tr>
+<td>Lambda</td>
+<td>Invocación directa; requiere permiso para <code>lambda.alarms.cloudwatch.amazonaws.com</code> en la función</td>
+</tr>
+<tr>
+<td>EC2</td>
+<td>Stop, terminate, reboot, recover</td>
+</tr>
+<tr>
+<td>Auto Scaling</td>
+<td>Step y simple scaling policies</td>
+</tr>
+<tr>
+<td>Systems Manager</td>
+<td>OpsItem en OpsCenter o incidente en Incident Manager</td>
+</tr>
+</tbody></table></div>
+<p><strong>EC2 recover</strong> se aplica a <code>StatusCheckFailed_System</code> (fallo del hardware o host de AWS). Migra la instancia a otro host y <strong>conserva</strong> instance ID, IP privadas y Elastic IP, volúmenes EBS y metadatos. <strong>Pierde</strong> la memoria RAM y los datos de instance store. <code>StatusCheckFailed_Instance</code> indica un problema dentro del sistema operativo: la acción es <strong>reboot</strong>, no recover.</p>
+<pre><code class="hljs">  <span class="hljs-attr">RecoverInstance:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudWatch::Alarm</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/EC2</span>
+      <span class="hljs-attr">MetricName:</span> <span class="hljs-string">StatusCheckFailed_System</span>
+      <span class="hljs-attr">Dimensions:</span> [{ <span class="hljs-attr">Name:</span> <span class="hljs-string">InstanceId</span>, <span class="hljs-attr">Value:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Instance</span> }]
+      <span class="hljs-attr">Statistic:</span> <span class="hljs-string">Maximum</span>
+      <span class="hljs-attr">Period:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">EvaluationPeriods:</span> <span class="hljs-number">2</span>
+      <span class="hljs-attr">Threshold:</span> <span class="hljs-number">1</span>
+      <span class="hljs-attr">ComparisonOperator:</span> <span class="hljs-string">GreaterThanOrEqualToThreshold</span>
+      <span class="hljs-attr">AlarmActions:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;arn:${AWS::Partition}:automate:${AWS::Region}:ec2:recover&quot;</span></code></pre>
+<p>Muchas instancias tienen activada por defecto la <em>simplified automatic recovery</em>, sin necesidad de alarma.</p>
+<p><strong>SNS cifrado</strong>: si el topic usa la clave <code>alias/aws/sns</code>, CloudWatch <strong>no puede publicar</strong>, porque la política de esa clave no se puede editar. Usa una CMK que permita a <code>cloudwatch.amazonaws.com</code> las acciones <code>kms:Decrypt</code> y <code>kms:GenerateDataKey*</code>. El fallo aparece en el historial de la alarma.</p>
+<h3 id="2-8-alarmas-entre-cuentas">2.8 Alarmas entre cuentas</h3>
+<ul>
+<li><strong>Con OAM</strong>: la monitoring account crea alarmas sobre métricas de sus source accounts, dentro de la misma Region.</li>
+<li><strong>Con la consola cross-account cross-Region</strong>: rol <code>CloudWatch-CrossAccountSharingRole</code> en la cuenta que comparte y <code>AWSServiceRoleForCloudWatchCrossAccount</code> en la que monitorea.</li>
+<li>Alternativa: alarmas locales en cada cuenta (con StackSets) y sus eventos enviados a un event bus central.</li>
+</ul>
+<p>Probar una alarma sin provocar el incidente:</p>
+<pre><code class="hljs">aws cloudwatch set-alarm-state <span class="hljs-attr">--alarm-name</span> orders-api-5xx-rate \
+  <span class="hljs-attr">--state-value</span> ALARM <span class="hljs-attr">--state-reason</span> <span class="hljs-string">&quot;Prueba de notificacion&quot;</span></code></pre>
+<p>El estado forzado dura hasta la siguiente evaluación.</p>
+<h2 id="3-metricas-clave-por-servicio">3. Métricas clave por servicio</h2>
+<h3 id="3-1-computo">3.1 Cómputo</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio y métrica</th>
+<th>Estadística</th>
+<th>Qué diagnostica</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EC2 <code>CPUUtilization</code></td>
+<td>Average, Maximum</td>
+<td>Falta de cómputo</td>
+</tr>
+<tr>
+<td>EC2 <code>CPUCreditBalance</code></td>
+<td>Minimum</td>
+<td>Instancias T sin créditos: CPU limitada aunque parezca baja</td>
+</tr>
+<tr>
+<td>EC2 <code>StatusCheckFailed_System</code></td>
+<td>Maximum</td>
+<td>Fallo de infraestructura de AWS: recover, o stop y start</td>
+</tr>
+<tr>
+<td>EC2 <code>StatusCheckFailed_Instance</code></td>
+<td>Maximum</td>
+<td>Fallo del sistema operativo: kernel, red, memoria agotada</td>
+</tr>
+<tr>
+<td>EC2 <code>StatusCheckFailed_AttachedEBS</code></td>
+<td>Maximum</td>
+<td>Volúmenes EBS inaccesibles</td>
+</tr>
+<tr>
+<td>ASG <code>GroupInServiceInstances</code> y <code>GroupDesiredCapacity</code></td>
+<td>Average</td>
+<td>Si divergen, las instancias no arrancan o no pasan los health checks. Requiere activar group metrics</td>
+</tr>
+<tr>
+<td>Lambda <code>Errors</code> / <code>Invocations</code></td>
+<td>Sum</td>
+<td>Tasa de error. Incluye timeouts, <strong>no</strong> throttles</td>
+</tr>
+<tr>
+<td>Lambda <code>Throttles</code></td>
+<td>Sum</td>
+<td>Se alcanzó la concurrencia reservada o de la cuenta</td>
+</tr>
+<tr>
+<td>Lambda <code>Duration</code></td>
+<td>p99</td>
+<td>Cercanía al timeout</td>
+</tr>
+<tr>
+<td>Lambda <code>ConcurrentExecutions</code></td>
+<td>Maximum</td>
+<td>Cercanía a la cuota</td>
+</tr>
+<tr>
+<td>Lambda <code>IteratorAge</code></td>
+<td>Maximum</td>
+<td>Retraso leyendo Kinesis o DynamoDB Streams</td>
+</tr>
+<tr>
+<td>Lambda <code>DeadLetterErrors</code>, <code>DestinationDeliveryFailures</code></td>
+<td>Sum</td>
+<td>No se pudo enviar el evento fallido: permisos o tamaño</td>
+</tr>
+<tr>
+<td>Lambda <code>AsyncEventAge</code></td>
+<td>Maximum</td>
+<td>Eventos asíncronos esperando</td>
+</tr>
+<tr>
+<td>ECS <code>CPUUtilization</code>, <code>MemoryUtilization</code></td>
+<td>Average</td>
+<td>Por servicio: uso frente a lo reservado por sus tareas. Por cluster (solo EC2): uso frente al total de las instancias. Lo reservado del cluster está en <code>CPUReservation</code> y <code>MemoryReservation</code></td>
+</tr>
+<tr>
+<td>ECS <code>RunningTaskCount</code> (Container Insights)</td>
+<td>Minimum</td>
+<td>Tareas que no se mantienen vivas</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-2-balanceadores-y-api">3.2 Balanceadores y API</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio y métrica</th>
+<th>Estadística</th>
+<th>Qué diagnostica</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ALB <code>HTTPCode_ELB_5XX_Count</code></td>
+<td>Sum</td>
+<td>El error lo generó <strong>el balanceador</strong>: sin targets sanos (503), target cerró la conexión (502), timeout (504)</td>
+</tr>
+<tr>
+<td>ALB <code>HTTPCode_Target_5XX_Count</code></td>
+<td>Sum</td>
+<td>El error lo generó <strong>la aplicación</strong></td>
+</tr>
+<tr>
+<td>ALB <code>TargetResponseTime</code></td>
+<td>p95, p99</td>
+<td>Latencia del backend</td>
+</tr>
+<tr>
+<td>ALB <code>UnHealthyHostCount</code>, <code>HealthyHostCount</code></td>
+<td>Maximum, Minimum</td>
+<td>Targets que fallan. Es por target group y por AZ</td>
+</tr>
+<tr>
+<td>ALB <code>TargetConnectionErrorCount</code></td>
+<td>Sum</td>
+<td>No se pudo abrir la conexión: puerto, security group, proceso caído</td>
+</tr>
+<tr>
+<td>ALB <code>RejectedConnectionCount</code></td>
+<td>Sum</td>
+<td>Límite de conexiones del ALB</td>
+</tr>
+<tr>
+<td>ALB <code>RequestCountPerTarget</code></td>
+<td>Sum</td>
+<td>Peticiones por target sano. Base para target tracking</td>
+</tr>
+<tr>
+<td>NLB <code>ActiveFlowCount</code>, <code>NewFlowCount</code></td>
+<td>Average, Sum</td>
+<td>Conexiones activas y nuevas</td>
+</tr>
+<tr>
+<td>NLB <code>TCP_Target_Reset_Count</code></td>
+<td>Sum</td>
+<td>El target cierra conexiones</td>
+</tr>
+<tr>
+<td>NLB <code>TCP_ELB_Reset_Count</code></td>
+<td>Sum</td>
+<td>El NLB cierra: idle timeout</td>
+</tr>
+<tr>
+<td>NLB <code>UnHealthyHostCount</code></td>
+<td>Maximum</td>
+<td>Targets fuera de servicio</td>
+</tr>
+<tr>
+<td>API Gateway <code>5XXError</code>, <code>4XXError</code></td>
+<td>Sum (total), Average (tasa)</td>
+<td>Backend frente a cliente. 429 cuenta como 4XX</td>
+</tr>
+<tr>
+<td>API Gateway <code>Latency</code> e <code>IntegrationLatency</code></td>
+<td>p99</td>
+<td>Si <code>Latency</code> es alta y <code>IntegrationLatency</code> baja, el retraso está en API Gateway: authorizer o mapping</td>
+</tr>
+<tr>
+<td>API Gateway <code>CacheHitCount</code>, <code>CacheMissCount</code></td>
+<td>Sum</td>
+<td>Eficacia de la caché</td>
+</tr>
+</tbody></table></div>
+<p>Un <strong>NLB no publica métricas HTTP</strong>: opera en capa 4 y no conoce códigos de estado. Los balanceadores reportan sobre todo cuando hay tráfico, y métricas como <code>HTTPCode_ELB_5XX_Count</code> solo existen si el valor es distinto de cero.</p>
+<h3 id="3-3-bases-de-datos-y-almacenamiento">3.3 Bases de datos y almacenamiento</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio y métrica</th>
+<th>Estadística</th>
+<th>Qué diagnostica</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RDS <code>DiskQueueDepth</code></td>
+<td>Average</td>
+<td>Operaciones de E/S en espera: almacenamiento saturado. Es la &quot;longitud de cola&quot; que nombra la guía</td>
+</tr>
+<tr>
+<td>RDS <code>ReadIOPS</code>, <code>WriteIOPS</code></td>
+<td>Average</td>
+<td>Comparar con las IOPS aprovisionadas</td>
+</tr>
+<tr>
+<td>RDS <code>ReadLatency</code>, <code>WriteLatency</code></td>
+<td>Average, p99</td>
+<td>Latencia de disco</td>
+</tr>
+<tr>
+<td>RDS <code>FreeStorageSpace</code></td>
+<td>Minimum</td>
+<td>Disco por agotarse</td>
+</tr>
+<tr>
+<td>RDS <code>FreeableMemory</code>, <code>SwapUsage</code></td>
+<td>Minimum, Maximum</td>
+<td>Falta de memoria</td>
+</tr>
+<tr>
+<td>RDS <code>DatabaseConnections</code></td>
+<td>Maximum</td>
+<td>Fuga o falta de pool: evaluar RDS Proxy</td>
+</tr>
+<tr>
+<td>RDS <code>ReplicaLag</code></td>
+<td>Maximum</td>
+<td>Retraso de read replica, en segundos</td>
+</tr>
+<tr>
+<td>RDS <code>BurstBalance</code></td>
+<td>Minimum</td>
+<td>Créditos de E/S en volúmenes gp2</td>
+</tr>
+<tr>
+<td>Aurora <code>AuroraReplicaLag</code></td>
+<td>Maximum</td>
+<td>Retraso de réplica, en milisegundos</td>
+</tr>
+<tr>
+<td>Aurora <code>VolumeBytesUsed</code>, <code>FreeLocalStorage</code></td>
+<td>Average, Minimum</td>
+<td>Crecimiento del volumen y almacenamiento temporal</td>
+</tr>
+<tr>
+<td>Aurora <code>ServerlessDatabaseCapacity</code>, <code>ACUUtilization</code></td>
+<td>Maximum</td>
+<td>Aurora Serverless cerca del máximo</td>
+</tr>
+<tr>
+<td>DynamoDB <code>ThrottledRequests</code></td>
+<td>Sum</td>
+<td>Capacidad insuficiente o partición caliente. En operaciones batch solo cuenta si se limitan todas; compáralo con <code>ReadThrottleEvents</code> y <code>WriteThrottleEvents</code></td>
+</tr>
+<tr>
+<td>DynamoDB <code>ConsumedReadCapacityUnits</code></td>
+<td>Sum</td>
+<td>Dividir por los segundos del período para comparar con lo aprovisionado</td>
+</tr>
+<tr>
+<td>DynamoDB <code>SystemErrors</code>, <code>UserErrors</code></td>
+<td>Sum</td>
+<td>5xx de AWS frente a 4xx del cliente. <code>UserErrors</code> es un total por cuenta y Region, y excluye throttling y condiciones fallidas. <code>SystemErrors</code> exige las dimensiones <code>TableName</code> y <code>Operation</code> juntas: con solo la tabla, la alarma queda en <code>INSUFFICIENT_DATA</code></td>
+</tr>
+<tr>
+<td>DynamoDB <code>SuccessfulRequestLatency</code></td>
+<td>p99</td>
+<td>Latencia por operación</td>
+</tr>
+<tr>
+<td>EBS <code>VolumeQueueLength</code></td>
+<td>Average</td>
+<td>E/S en espera</td>
+</tr>
+<tr>
+<td>EBS <code>BurstBalance</code></td>
+<td>Minimum</td>
+<td>gp2, st1 y sc1 sin créditos</td>
+</tr>
+<tr>
+<td>EBS <code>VolumeThroughputPercentage</code></td>
+<td>Average</td>
+<td>Solo Provisioned IOPS: IOPS entregadas frente a contratadas</td>
+</tr>
+</tbody></table></div>
+<p>Lectura combinada: <code>DiskQueueDepth</code> alto con <code>CPUUtilization</code> baja apunta a almacenamiento, y la solución es más IOPS (gp3 o io2) o mejores índices. CPU alta con cola baja apunta a consultas o tamaño de instancia.</p>
+<p>Para ver <strong>qué consulta</strong> causa la carga, las métricas no alcanzan: se usa <strong>CloudWatch Database Insights</strong>.</p>
+<blockquote>
+<p><strong>Estado actual.</strong> <strong>Performance Insights</strong> terminó el 31 de julio de 2026 y sus usuarios pasaron a <strong>CloudWatch Database Insights</strong> (modos Standard y Advanced). En el examen puede figurar todavía como Performance Insights: carga de la base por consulta, espera y usuario.</p>
+</blockquote>
+<h3 id="3-4-mensajeria-y-streaming">3.4 Mensajería y streaming</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio y métrica</th>
+<th>Estadística</th>
+<th>Qué diagnostica</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SQS <code>ApproximateNumberOfMessagesVisible</code></td>
+<td>Maximum</td>
+<td>Trabajo pendiente</td>
+</tr>
+<tr>
+<td>SQS <code>ApproximateAgeOfOldestMessage</code></td>
+<td>Maximum</td>
+<td>Consumidores que no dan abasto. Mejor indicador de retraso que el número de mensajes</td>
+</tr>
+<tr>
+<td>SQS <code>ApproximateNumberOfMessagesNotVisible</code></td>
+<td>Maximum</td>
+<td>Mensajes en proceso; alto y estable sugiere consumidores bloqueados</td>
+</tr>
+<tr>
+<td>SQS DLQ <code>ApproximateNumberOfMessagesVisible</code></td>
+<td>Maximum</td>
+<td>Alarma con umbral mayor que 0</td>
+</tr>
+<tr>
+<td>Kinesis <code>GetRecords.IteratorAgeMilliseconds</code></td>
+<td>Maximum</td>
+<td>Consumidor retrasado; si se acerca a la retención, habrá pérdida</td>
+</tr>
+<tr>
+<td>Kinesis <code>WriteProvisionedThroughputExceeded</code></td>
+<td>Sum</td>
+<td>Escritura limitada: más shards o mejor partition key</td>
+</tr>
+<tr>
+<td>Kinesis <code>ReadProvisionedThroughputExceeded</code></td>
+<td>Sum</td>
+<td>Demasiados consumidores compartiendo: enhanced fan-out</td>
+</tr>
+<tr>
+<td>Firehose <code>DeliveryToS3.DataFreshness</code></td>
+<td>Maximum</td>
+<td>Entrega retrasada</td>
+</tr>
+<tr>
+<td>EventBridge <code>FailedInvocations</code></td>
+<td>Sum</td>
+<td>El target no se pudo invocar</td>
+</tr>
+<tr>
+<td>SNS <code>NumberOfNotificationsFailed</code></td>
+<td>Sum</td>
+<td>Entregas fallidas</td>
+</tr>
+</tbody></table></div>
+<p><code>NumberOfMessagesSent</code> no sirve para vigilar una DLQ: los mensajes que SQS mueve por redrive no lo incrementan. Usa <code>ApproximateNumberOfMessagesVisible</code>.</p>
+<h2 id="4-dashboards-y-visualizacion">4. Dashboards y visualización</h2>
+<h3 id="4-1-cloudwatch-dashboards">4.1 CloudWatch dashboards</h3>
+<ul>
+<li>Son <strong>globales</strong>: un dashboard puede mezclar widgets de varias Regions y cuentas.</li>
+<li>Widgets: líneas, número, gauge, texto, estado de alarmas, tablas de Logs Insights y <strong>custom widgets</strong> respaldados por Lambda.</li>
+<li><strong>Variables</strong> para cambiar de Region, entorno o recurso sin duplicar dashboards.</li>
+<li>Se pueden compartir con personas sin acceso a la cuenta: por correo con contraseña, públicamente o con SSO mediante un proveedor de Cognito.</li>
+<li>Se definen como JSON, así que se versionan en CloudFormation (<code>AWS::CloudWatch::Dashboard</code>).</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;widgets&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;metric&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;x&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;y&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;width&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;height&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">6</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;title&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Latencia p99 y 5xx&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;period&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;metrics&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS/ApplicationELB&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;TargetResponseTime&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;LoadBalancer&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;app/orders/50dc6c495c0c9188&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;stat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;p99&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;.&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;HTTPCode_Target_5XX_Count&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;.&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;.&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;stat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Sum&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;yAxis&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;right&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+        <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;metric&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;x&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;y&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;width&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">12</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;height&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">6</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;title&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CPU de la flota (dinamico)&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;metrics&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;expression&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SEARCH(&#x27;{AWS/EC2,InstanceId} MetricName=\&quot;CPUUtilization\&quot;&#x27;, &#x27;Average&#x27;, 300)&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;e1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+        <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;log&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;x&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;y&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">6</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;width&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">24</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;height&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">6</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;properties&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;title&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Errores por operacion&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;view&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;table&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;query&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SOURCE &#x27;/checkout/prod/orders-api&#x27; | filter level = &#x27;ERROR&#x27; | stats count(*) as n by operation | sort n desc&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="4-2-cross-account-observability-oam">4.2 Cross-account observability (OAM)</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  A[&quot;Source account A&quot;] --&gt;|&quot;link&quot;| M
+  B[&quot;Source account B&quot;] --&gt;|&quot;link&quot;| M
+  C[&quot;Source account C&quot;] --&gt;|&quot;link&quot;| M
+  M[&quot;&lt;b&gt;Monitoring account&lt;/b&gt;&lt;br/&gt;sink (1 por Region)&lt;br/&gt;métricas, logs, trazas,&lt;br/&gt;Application Signals&quot;]:::key
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li>El <strong>sink</strong> vive en la monitoring account; el <strong>link</strong>, en cada source account.</li>
+<li>Es <strong>regional</strong>: se configura por Region.</li>
+<li>Comparte métricas, log groups, trazas de X-Ray, Application Signals, Application Insights e Internet Monitor. <strong>No copia</strong> los datos.</li>
+<li>Hasta 100,000 source accounts por monitoring account, y hasta 5 monitoring accounts por source account. No es transitivo.</li>
+<li>Con Organizations, la política del sink puede autorizar a toda la organización, y las cuentas nuevas se enlazan con StackSets.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Cross-account observability (OAM)</th>
+<th>Consola cross-account cross-Region</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Alcance</td>
+<td>Una Region</td>
+<td>Varias Regions</td>
+</tr>
+<tr>
+<td>Consultar logs y trazas de otras cuentas</td>
+<td>Sí, integrado</td>
+<td>Limitado a cambiar de cuenta o dashboards</td>
+</tr>
+<tr>
+<td>Mecanismo</td>
+<td>Sink y link</td>
+<td>Roles de IAM</td>
+</tr>
+<tr>
+<td>Recomendación</td>
+<td>Primera opción</td>
+<td>Dashboards de varias Regions</td>
+</tr>
+</tbody></table></div>
+<h3 id="4-3-quick-sight">4.3 Quick Sight</h3>
+<p>Herramienta de BI para audiencias de negocio: dashboards interactivos, informes programados por correo y consultas en lenguaje natural.</p>
+<ul>
+<li>Fuentes: Athena, S3, Redshift, RDS, OpenSearch y otras.</li>
+<li><strong>SPICE</strong> es su motor en memoria: importa los datos y acelera las consultas. Los datos se refrescan según un calendario.</li>
+<li>Para Athena necesita permisos sobre Athena <strong>y</strong> sobre los buckets, incluido el de resultados. Si S3 usa SSE-KMS, también sobre la clave.</li>
+<li><em>Row-level security</em> limita filas por usuario.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> QuickSight se llama ahora <strong>Quick Sight</strong> y forma parte de <strong>Amazon Quick</strong>. En el examen puede figurar como &quot;Amazon QuickSight&quot;.</p>
+</blockquote>
+<p>Regla: métricas operativas en tiempo real, CloudWatch dashboards. Informes de negocio desde logs en S3, Athena más Quick Sight. Prometheus o varias fuentes para ingeniería, Managed Grafana.</p>
+<h2 id="5-monitoreo-de-aplicaciones">5. Monitoreo de aplicaciones</h2>
+<h3 id="5-1-container-insights">5.1 Container Insights</h3>
+<p>Métricas y logs de clusters, nodos, servicios, tareas y pods.</p>
+<ul>
+<li><strong>ECS</strong>: se activa en el cluster (<code>containerInsights=enhanced</code> o <code>enabled</code>) o por defecto en la cuenta.</li>
+<li><strong>EKS</strong>: add-on <code>amazon-cloudwatch-observability</code>, que instala el CloudWatch agent y Fluent Bit. Necesita permisos con IRSA, EKS Pod Identity o el rol del nodo.</li>
+<li>Escribe eventos EMF en <code>/aws/containerinsights/CLUSTER/performance</code> (EKS) o <code>/aws/ecs/containerinsights/CLUSTER/performance</code> (ECS). Requieren clase Standard.</li>
+<li>La versión con <strong>enhanced observability</strong> llega al nivel de contenedor. Existe además una variante basada en OpenTelemetry, que es la recomendada hoy.</li>
+</ul>
+<pre><code class="hljs">aws ecs update-cluster-settings <span class="hljs-attr">--cluster</span> prod \
+  <span class="hljs-attr">--settings</span> name=containerInsights,value=enhanced
+
+aws eks create-addon <span class="hljs-attr">--cluster-name</span> prod \
+  <span class="hljs-attr">--addon-name</span> amazon-cloudwatch-observability \
+  <span class="hljs-attr">--pod-identity-associations</span> serviceAccount=cloudwatch-agent,roleArn=arn:aws:iam::111122223333:role/CWAgentEKS</code></pre>
+<h3 id="5-2-lambda-insights">5.2 Lambda Insights</h3>
+<p>Extensión que se agrega como <strong>Lambda layer</strong>. Publica métricas del entorno de ejecución que Lambda no da por defecto: memoria usada, CPU, red, disco y cold starts. Requiere la política <code>CloudWatchLambdaInsightsExecutionRolePolicy</code> en el execution role.</p>
+<p>Caso típico: &quot;la función falla de forma intermitente y se sospecha de una fuga de memoria&quot;. <code>Duration</code> y <code>Errors</code> no lo muestran; Lambda Insights sí.</p>
+<h3 id="5-3-application-signals">5.3 Application Signals</h3>
+<p>APM con autoinstrumentación para Java, Python, Node.js y .NET en EKS, ECS, EC2 y Lambda. Muestra latencia, disponibilidad, errores y dependencias de cada servicio, y permite definir <strong>SLO</strong> con error budget y alarmas de <em>burn rate</em>. Es lo más cercano a Datadog APM. Usa ADOT y el CloudWatch agent.</p>
+<h3 id="5-4-synthetics">5.4 Synthetics</h3>
+<p><strong>Canaries</strong>: scripts en Node.js, Python o Java (Puppeteer, Playwright, Selenium) que corren sobre Lambda con frecuencia de hasta una vez por minuto.</p>
+<ul>
+<li>Detectan fallos <strong>antes que los usuarios</strong>, incluso sin tráfico.</li>
+<li>Blueprints: heartbeat, API, enlaces rotos, comparación visual, grabador y flujo de interfaz.</li>
+<li>Guardan capturas, archivos HAR y logs en S3.</li>
+<li>Publican <code>SuccessPercent</code> y <code>Duration</code> en <code>CloudWatchSynthetics</code>.</li>
+<li>Pueden correr en una <strong>VPC</strong> para probar endpoints privados. Necesitan salida a S3 y CloudWatch por NAT o endpoints.</li>
+</ul>
+<p>Una canary no es un health check de Route 53: el health check hace una petición simple y puede dirigir DNS; la canary recorre un flujo de varios pasos.</p>
+<h3 id="5-5-rum">5.5 RUM</h3>
+<p>Mide la experiencia <strong>real</strong> en el navegador: tiempos de carga, Core Web Vitals, errores de JavaScript, por país y dispositivo. Se integra con un fragmento de JavaScript y suele autorizarse con un identity pool de Cognito. Conserva los datos 30 días; se pueden copiar a CloudWatch Logs para guardarlos más tiempo.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pregunta</th>
+<th>Herramienta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>¿Funciona el checkout a las 3 a. m. sin usuarios?</td>
+<td>Synthetics</td>
+</tr>
+<tr>
+<td>¿Por qué es lento para usuarios de Chile en móvil?</td>
+<td>RUM</td>
+</tr>
+<tr>
+<td>¿Qué microservicio añade latencia?</td>
+<td>X-Ray o Application Signals</td>
+</tr>
+<tr>
+<td>¿Qué contenedor agota la memoria?</td>
+<td>Container Insights</td>
+</tr>
+<tr>
+<td>¿Qué clientes generan más tráfico o errores?</td>
+<td>Contributor Insights</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-6-contributor-insights">5.6 Contributor Insights</h3>
+<p>Analiza logs y ordena los <strong>principales contribuyentes</strong> (top N): IP con más errores, usuarios con más consumo, claves más accedidas. Se define con reglas JSON sobre log groups de clase Standard. Para DynamoDB existe una integración que muestra las <strong>claves más accedidas y las más limitadas</strong>: es la respuesta para encontrar una partición caliente.</p>
+<h3 id="5-7-managed-prometheus-y-managed-grafana">5.7 Managed Prometheus y Managed Grafana</h3>
+<ul>
+<li><strong>Amazon Managed Service for Prometheus (AMP)</strong>: almacena métricas de Prometheus y se consulta con PromQL. Recibe datos por <code>remote_write</code> firmado con SigV4, o mediante un recolector administrado sin agente en EKS. Su alert manager notifica a SNS.</li>
+<li><strong>Amazon Managed Grafana</strong>: visualización de AMP, CloudWatch, X-Ray, OpenSearch, Athena y otras fuentes. La autenticación es por <strong>IAM Identity Center</strong> o <strong>SAML</strong>, no con usuarios de IAM.</li>
+</ul>
+<p>Elígelos si el escenario menciona PromQL, dashboards de Grafana existentes o Kubernetes con Prometheus y &quot;minimal operational overhead&quot;.</p>
+<h2 id="6-aws-x-ray">6. AWS X-Ray</h2>
+<h3 id="6-1-conceptos">6.1 Conceptos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Concepto</th>
+<th>Descripción</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Trace</strong></td>
+<td>Recorrido completo de una petición, con un trace ID</td>
+</tr>
+<tr>
+<td><strong>Segment</strong></td>
+<td>Trabajo de un servicio. Documento de hasta 64 KB</td>
+</tr>
+<tr>
+<td><strong>Subsegment</strong></td>
+<td>Detalle interno: consulta SQL, llamada HTTP, función</td>
+</tr>
+<tr>
+<td><strong>Inferred segment</strong></td>
+<td>Nodo deducido para servicios que no envían datos, como DynamoDB</td>
+</tr>
+<tr>
+<td><strong>Annotation</strong></td>
+<td>Par clave-valor <strong>indexado</strong>; se filtra y agrupa por él. Hasta 50 por trace</td>
+</tr>
+<tr>
+<td><strong>Metadata</strong></td>
+<td>Cualquier objeto, <strong>no indexado</strong>: solo se ve al abrir el trace</td>
+</tr>
+<tr>
+<td><strong>Trace map</strong></td>
+<td>Grafo de servicios con latencia y errores (antes service map)</td>
+</tr>
+<tr>
+<td><strong>Group</strong></td>
+<td>Expresión de filtro guardada, con su propio mapa y métricas</td>
+</tr>
+</tbody></table></div>
+<p>Clasificación: <strong>Error</strong> es 4xx, <strong>Fault</strong> es 5xx y <strong>Throttle</strong> es 429. Las trazas se conservan 30 días.</p>
+<p>La pregunta clásica: &quot;los desarrolladores deben buscar trazas por <code>customer_id</code>&quot;. Respuesta: <strong>annotation</strong>. Con metadata la búsqueda es imposible.</p>
+<pre><code class="hljs"># Expresiones de filtro
+service(&quot;orders-api&quot;) AND fault
+responsetime &gt; 2
+annotation[customer_id] = &quot;C-1042&quot;
+http.url CONTAINS &quot;/checkout&quot; AND error</code></pre>
+<p>El contexto viaja en una cabecera HTTP:</p>
+<pre><code class="hljs">X-Amzn-Trace-Id: Root=1-5759e988-bd862e3fe1be46a994272793;Parent=53995c3f42cd8ad8;Sampled=1</code></pre>
+<p>Un ALB agrega o actualiza esa cabecera pero <strong>no envía segmentos</strong> ni aparece como nodo del mapa.</p>
+<h3 id="6-2-muestreo">6.2 Muestreo</h3>
+<p>Por defecto se registra la <strong>primera petición de cada segundo</strong> (reservoir de 1) y el <strong>5 %</strong> del resto (fixed rate).</p>
+<ul>
+<li>Las <strong>sampling rules</strong> centralizadas se cambian en la consola o la API sin redesplegar.</li>
+<li>Se evalúan por <strong>prioridad ascendente</strong> (1 a 9999) y gana la primera que coincide.</li>
+<li>Coinciden por nombre y tipo de servicio, host, método, ruta, ARN y atributos.</li>
+<li>Decide el <strong>primer servicio</strong> de la cadena; los siguientes respetan <code>Sampled</code>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;SamplingRule&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;RuleName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;checkout-high&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Priority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">100</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ReservoirSize&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;FixedRate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">0.5</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ServiceName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders-api&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ServiceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Host&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;HTTPMethod&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;POST&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;URLPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/checkout&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ResourceARN&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Cálculo: 110 peticiones por segundo con reservoir 10 y tasa 0.5 dan 10 + (100 x 0.5) = 60 trazas por segundo. Para excluir health checks, crea una regla con prioridad alta (número bajo), reservoir 0 y tasa 0 sobre <code>/healthz</code>.</p>
+<h3 id="6-3-instrumentacion-y-daemon">6.3 Instrumentación y daemon</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph T[&quot;Forma tradicional&quot;]
+    direction TB
+    A[&quot;App + X-Ray SDK&quot;] --&gt;|&quot;UDP 2000&quot;| B[&quot;X-Ray daemon&quot;] --&gt;|&quot;HTTPS&quot;| C[&quot;X-Ray API&quot;]
+  end
+  subgraph N[&quot;Forma actual&quot;]
+    direction TB
+    D[&quot;App + OpenTelemetry&lt;br/&gt;(ADOT)&quot;] --&gt;|&quot;OTLP&quot;| E[&quot;Collector o&lt;br/&gt;CloudWatch agent&quot;]:::key --&gt; F[&quot;X-Ray&quot;]
+  end
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<blockquote>
+<p><strong>Estado actual.</strong> Los <strong>X-Ray SDK y el X-Ray daemon están en modo de mantenimiento desde el 25 de febrero de 2026</strong>: solo reciben correcciones de seguridad. AWS recomienda migrar a <strong>OpenTelemetry</strong>, con ADOT o el CloudWatch agent. El <strong>servicio</strong> X-Ray sigue plenamente soportado. En el examen, las respuestas con &quot;X-Ray daemon as a sidecar&quot; siguen siendo válidas.</p>
+</blockquote>
+<p>Permisos: <code>AWSXRayDaemonWriteAccess</code>, que incluye <code>xray:PutTraceSegments</code>, <code>xray:PutTelemetryRecords</code>, <code>xray:GetSamplingRules</code> y <code>xray:GetSamplingTargets</code>.</p>
+<h3 id="6-4-configuracion-por-plataforma">6.4 Configuración por plataforma</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Plataforma</th>
+<th>Cómo se activa</th>
+<th>Detalle de examen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>EC2</strong></td>
+<td>Instalar daemon o CloudWatch agent (user data, SSM)</td>
+<td>Permisos en el instance profile</td>
+</tr>
+<tr>
+<td><strong>ECS</strong></td>
+<td>Contenedor sidecar del daemon o collector</td>
+<td>Permisos en el <strong>task role</strong>; puerto UDP 2000</td>
+</tr>
+<tr>
+<td><strong>EKS</strong></td>
+<td>DaemonSet o sidecar, o el add-on de observabilidad</td>
+<td>Permisos con IRSA o Pod Identity</td>
+</tr>
+<tr>
+<td><strong>Lambda</strong></td>
+<td><code>TracingConfig: Active</code></td>
+<td>No se instala daemon: lo ejecuta Lambda. Permisos en el execution role</td>
+</tr>
+<tr>
+<td><strong>API Gateway</strong></td>
+<td><code>TracingEnabled: true</code> en el <strong>stage</strong></td>
+<td>Solo REST API</td>
+</tr>
+<tr>
+<td><strong>Elastic Beanstalk</strong></td>
+<td>Opción <code>XRayEnabled</code></td>
+<td>El daemon viene en la plataforma; no en Multicontainer Docker</td>
+</tr>
+</tbody></table></div>
+<p>Sidecar en ECS:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;family&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;networkMode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;awsvpc&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;requiresCompatibilities&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;FARGATE&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;cpu&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;512&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;memory&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1024&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;taskRoleArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/orders-task-role&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;executionRoleArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/orders-execution-role&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;containerDefinitions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;app&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;image&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;111122223333.dkr.ecr.us-east-1.amazonaws.com/orders:1.4.2&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;essential&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;portMappings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;containerPort&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">8080</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;xray-daemon&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;image&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;public.ecr.aws/xray/aws-xray-daemon:latest&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;essential&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;cpu&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">32</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;memoryReservation&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">256</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;portMappings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;containerPort&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2000</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;protocol&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;udp&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>En <code>awsvpc</code>, la aplicación encuentra el daemon en localhost. En modo <code>bridge</code>, define <code>AWS_XRAY_DAEMON_ADDRESS=xray-daemon:2000</code> y un link entre contenedores.</p>
+<p>Beanstalk:</p>
+<pre><code class="hljs"><span class="hljs-comment"># .ebextensions/xray.config</span>
+<span class="hljs-attr">option_settings:</span>
+  <span class="hljs-attr">aws:elasticbeanstalk:xray:</span>
+    <span class="hljs-attr">XRayEnabled:</span> <span class="hljs-literal">true</span></code></pre>
+<p>Lambda y API Gateway con SAM:</p>
+<pre><code class="hljs"><span class="hljs-attr">Globals:</span>
+  <span class="hljs-attr">Function:</span>
+    <span class="hljs-attr">Tracing:</span> <span class="hljs-string">Active</span>
+  <span class="hljs-attr">Api:</span>
+    <span class="hljs-attr">TracingEnabled:</span> <span class="hljs-literal">true</span></code></pre>
+<p>En Lambda, el segmento principal lo crea el servicio y el código <strong>no puede modificarlo</strong>: agrega annotations en un <strong>subsegmento</strong>. Con tracing activo se ven los nodos de Lambda, pero para ver las llamadas a DynamoDB o HTTP hay que instrumentar el código.</p>
+<h3 id="6-5-transaction-search">6.5 Transaction Search</h3>
+<p>Ingiere el <strong>100 % de los spans</strong> en el log group <code>aws/spans</code> y permite buscarlos con cualquier atributo, no solo annotations. Un porcentaje configurable se indexa además como trace summaries. Útil si el muestreo oculta casos raros.</p>
+<h2 id="7-aws-cloudtrail">7. AWS CloudTrail</h2>
+<h3 id="7-1-tipos-de-eventos">7.1 Tipos de eventos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Qué registra</th>
+<th>¿Por defecto?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Management events</strong></td>
+<td>Plano de control: <code>RunInstances</code>, <code>CreateBucket</code>, <code>ConsoleLogin</code></td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><strong>Data events</strong></td>
+<td>Plano de datos: <code>GetObject</code>, <code>PutObject</code>, <code>Invoke</code> de Lambda, operaciones de ítems en DynamoDB</td>
+<td>No; con costo adicional</td>
+</tr>
+<tr>
+<td><strong>Network activity events</strong></td>
+<td>Llamadas que pasan por VPC endpoints</td>
+<td>No</td>
+</tr>
+<tr>
+<td><strong>Insights events</strong></td>
+<td>Volumen o tasa de error anómalos de API</td>
+<td>No; con costo adicional</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Event history</strong>: 90 días, solo management events, por Region y sin crear un trail. Si piden 6 meses atrás o data events, no alcanza.</li>
+<li><strong>Trail</strong>: entrega a S3 de forma continua, con entrega opcional a CloudWatch Logs y notificación por SNS.</li>
+<li>Los trails creados en la <strong>consola</strong> son de todas las Regions. Con la <strong>CLI</strong>, el valor por defecto es una sola Region: usa <code>--is-multi-region-trail</code>.</li>
+<li>Los eventos de servicios globales, como IAM, se registran en us-east-1.</li>
+<li>Máximo 5 trails por Region.</li>
+</ul>
+<pre><code class="hljs">aws cloudtrail create-trail <span class="hljs-attr">--name</span> org-trail \
+  <span class="hljs-attr">--s3-bucket-name</span> example-org-trail \
+  <span class="hljs-attr">--is-organization-trail</span> \
+  <span class="hljs-attr">--is-multi-region-trail</span> \
+  <span class="hljs-attr">--enable-log-file-validation</span> \
+  <span class="hljs-attr">--kms-key-id</span> arn:aws:kms:us-east-1:111122223333:key/11112222-3333-4444-5555-666677778888
+aws cloudtrail start-logging <span class="hljs-attr">--name</span> org-trail     <span class="hljs-comment"># La CLI no lo inicia sola</span></code></pre>
+<h3 id="7-2-organization-trail">7.2 Organization trail</h3>
+<ul>
+<li>Lo crea la management account o un delegated administrator.</li>
+<li>Se replica en todas las cuentas miembro, presentes y futuras. Los miembros lo ven, pero <strong>no pueden modificarlo ni borrarlo</strong>.</li>
+<li>La bucket policy debe permitir a <code>cloudtrail.amazonaws.com</code> escribir en <code>AWSLogs/ORG_ID/*</code>, y conviene restringirla con <code>aws:SourceArn</code>.</li>
+<li>Complemento habitual: una SCP que niegue <code>cloudtrail:StopLogging</code> y <code>cloudtrail:DeleteTrail</code>.</li>
+</ul>
+<h3 id="7-3-integridad">7.3 Integridad</h3>
+<p><code>--enable-log-file-validation</code> genera cada hora un <strong>digest file</strong> firmado con el hash de los archivos. <code>aws cloudtrail validate-logs</code> detecta archivos modificados o borrados. Detecta la alteración; para impedirla, S3 Object Lock.</p>
+<h3 id="7-4-insights">7.4 Insights</h3>
+<p>Aprende el ritmo normal de llamadas y señala desviaciones de dos tipos: <strong>API call rate</strong> y <strong>API error rate</strong>. Ejemplo: un script que lanza miles de <code>RunInstances</code> o una ola de <code>AccessDenied</code>. No confundir con CloudWatch anomaly detection (métricas) ni con GuardDuty (amenazas).</p>
+<h3 id="7-5-del-evento-a-la-alerta">7.5 Del evento a la alerta</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Camino</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Reaccionar en segundos a una llamada concreta</td>
+<td>EventBridge: <code>AWS API Call via CloudTrail</code></td>
+</tr>
+<tr>
+<td>Contar ocurrencias y alarmar por umbral</td>
+<td>CloudTrail, CloudWatch Logs, metric filter, alarma</td>
+</tr>
+<tr>
+<td>Investigar meses de actividad</td>
+<td>Athena sobre el bucket</td>
+</tr>
+<tr>
+<td>Buscar algo de la última semana</td>
+<td>Event history</td>
+</tr>
+</tbody></table></div>
+<p>Para que EventBridge reciba llamadas de API debe existir un <strong>trail</strong> que registre ese tipo de evento. Los eventos de solo lectura (<code>List*</code>, <code>Get*</code>, <code>Describe*</code>) requieren además que la regla tenga el estado <code>ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS</code>.</p>
+<blockquote>
+<p><strong>Estado actual.</strong> <strong>CloudTrail Lake está cerrado a clientes nuevos desde el 31 de mayo de 2026</strong>. Los clientes existentes pueden seguir usándolo, y AWS orienta a CloudWatch como alternativa. Para el examen, recuerda que Lake guarda eventos en <em>event data stores</em> inmutables y los consulta con SQL, sin administrar S3 ni tablas.</p>
+</blockquote>
+<h2 id="8-athena-sobre-logs">8. Athena sobre logs</h2>
+<p>SQL sin servidores sobre S3, con pago por datos escaneados. Buenas prácticas: <strong>particionar</strong>, usar <strong>Parquet</strong>, comprimir y evitar archivos diminutos. Los workgroups separan equipos, imponen cifrado y limitan los datos escaneados por consulta.</p>
+<h3 id="8-1-partition-projection">8.1 Partition projection</h3>
+<p>Las particiones se calculan desde la configuración de la tabla. No hace falta <code>MSCK REPAIR TABLE</code>, <code>ALTER TABLE ADD PARTITION</code> ni un crawler, y las particiones nuevas se consultan al instante.</p>
+<pre><code class="hljs"><span class="hljs-keyword">CREATE</span> <span class="hljs-keyword">EXTERNAL</span> <span class="hljs-keyword">TABLE</span> cloudtrail_logs (
+  eventversion STRING,
+  useridentity STRUCT<span class="hljs-operator">&lt;</span>
+    type: STRING,
+    principalid: STRING,
+    arn: STRING,
+    accountid: STRING,
+    invokedby: STRING,
+    accesskeyid: STRING,
+    username: STRING<span class="hljs-operator">&gt;</span>,
+  eventtime STRING,
+  eventsource STRING,
+  eventname STRING,
+  awsregion STRING,
+  sourceipaddress STRING,
+  useragent STRING,
+  errorcode STRING,
+  errormessage STRING,
+  requestparameters STRING,
+  responseelements STRING,
+  eventid STRING,
+  readonly STRING,
+  eventtype STRING,
+  recipientaccountid STRING
+)
+PARTITIONED <span class="hljs-keyword">BY</span> (`<span class="hljs-keyword">day</span>` STRING)
+<span class="hljs-type">ROW</span> FORMAT SERDE <span class="hljs-string">&#x27;org.apache.hive.hcatalog.data.JsonSerDe&#x27;</span>
+STORED <span class="hljs-keyword">AS</span> INPUTFORMAT <span class="hljs-string">&#x27;com.amazon.emr.cloudtrail.CloudTrailInputFormat&#x27;</span>
+OUTPUTFORMAT <span class="hljs-string">&#x27;org.apache.hadoop.hive.ql.io.HiveIgnoreKeyTextOutputFormat&#x27;</span>
+LOCATION <span class="hljs-string">&#x27;s3://example-org-trail/AWSLogs/111122223333/CloudTrail/us-east-1/&#x27;</span>
+TBLPROPERTIES (
+  <span class="hljs-string">&#x27;projection.enabled&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;true&#x27;</span>,
+  <span class="hljs-string">&#x27;projection.day.type&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;date&#x27;</span>,
+  <span class="hljs-string">&#x27;projection.day.format&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;yyyy/MM/dd&#x27;</span>,
+  <span class="hljs-string">&#x27;projection.day.range&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;2025/01/01,NOW&#x27;</span>,
+  <span class="hljs-string">&#x27;projection.day.interval&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;1&#x27;</span>,
+  <span class="hljs-string">&#x27;projection.day.interval.unit&#x27;</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;DAYS&#x27;</span>,
+  <span class="hljs-string">&#x27;storage.location.template&#x27;</span> <span class="hljs-operator">=</span>
+    <span class="hljs-string">&#x27;s3://example-org-trail/AWSLogs/111122223333/CloudTrail/us-east-1/${day}&#x27;</span>
+);</code></pre>
+<h3 id="8-2-consultas-de-ejemplo">8.2 Consultas de ejemplo</h3>
+<pre><code class="hljs"><span class="hljs-comment">-- Quién eliminó un bucket</span>
+<span class="hljs-keyword">SELECT</span> eventtime, useridentity.arn, sourceipaddress, requestparameters
+<span class="hljs-keyword">FROM</span> cloudtrail_logs
+<span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">day</span> <span class="hljs-keyword">BETWEEN</span> <span class="hljs-string">&#x27;2026/12/01&#x27;</span> <span class="hljs-keyword">AND</span> <span class="hljs-string">&#x27;2026/12/07&#x27;</span>   <span class="hljs-comment">-- Siempre filtra la partición</span>
+  <span class="hljs-keyword">AND</span> eventsource <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;s3.amazonaws.com&#x27;</span>
+  <span class="hljs-keyword">AND</span> eventname <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;DeleteBucket&#x27;</span>;</code></pre>
+<pre><code class="hljs"><span class="hljs-comment">-- Identidades con más accesos denegados en un día</span>
+<span class="hljs-keyword">SELECT</span> useridentity.arn <span class="hljs-keyword">AS</span> <span class="hljs-keyword">identity</span>, eventsource, eventname, <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">AS</span> denied
+<span class="hljs-keyword">FROM</span> cloudtrail_logs
+<span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">day</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;2026/12/07&#x27;</span>
+  <span class="hljs-keyword">AND</span> errorcode <span class="hljs-keyword">IN</span> (<span class="hljs-string">&#x27;AccessDenied&#x27;</span>, <span class="hljs-string">&#x27;Client.UnauthorizedOperation&#x27;</span>)
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> <span class="hljs-number">1</span>, <span class="hljs-number">2</span>, <span class="hljs-number">3</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> denied <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">25</span>;</code></pre>
+<pre><code class="hljs"><span class="hljs-comment">-- ALB: rutas con más 5xx generados por el backend y su latencia</span>
+<span class="hljs-keyword">SELECT</span> request_url,
+       <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">AS</span> errors,
+       approx_percentile(target_processing_time, <span class="hljs-number">0.99</span>) <span class="hljs-keyword">AS</span> p99_seconds
+<span class="hljs-keyword">FROM</span> alb_access_logs
+<span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">day</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;2026/12/07&#x27;</span>
+  <span class="hljs-keyword">AND</span> target_status_code <span class="hljs-keyword">LIKE</span> <span class="hljs-string">&#x27;5%&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> request_url
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> errors <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">20</span>;</code></pre>
+<pre><code class="hljs"><span class="hljs-comment">-- VPC Flow Logs: principales conversaciones rechazadas</span>
+<span class="hljs-keyword">SELECT</span> srcaddr, dstaddr, dstport, <span class="hljs-built_in">sum</span>(packets) <span class="hljs-keyword">AS</span> packets
+<span class="hljs-keyword">FROM</span> vpc_flow_logs
+<span class="hljs-keyword">WHERE</span> <span class="hljs-keyword">day</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;2026/12/07&#x27;</span> <span class="hljs-keyword">AND</span> action <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;REJECT&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> srcaddr, dstaddr, dstport
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> packets <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">20</span>;</code></pre>
+<p>El identificador <code>day</code> puede chocar con funciones del motor en algunos contextos; si una consulta falla, enciérralo entre comillas dobles en <code>SELECT</code>.</p>
+<h2 id="9-kinesis-data-streams">9. Kinesis Data Streams</h2>
+<h3 id="9-1-capacidad-y-consumidores">9.1 Capacidad y consumidores</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Por shard</th>
+<th>Límite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Escritura</td>
+<td>1 MB/s o 1,000 registros/s</td>
+</tr>
+<tr>
+<td>Lectura compartida</td>
+<td>2 MB/s entre todos los consumidores, 5 llamadas <code>GetRecords</code> por segundo</td>
+</tr>
+<tr>
+<td>Enhanced fan-out</td>
+<td>2 MB/s <strong>por consumidor</strong>, con entrega push</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>La <strong>partition key</strong> determina el shard. Una clave poco variada crea un <em>hot shard</em>.</li>
+<li>Retención de 24 horas, ampliable hasta 365 días.</li>
+<li><strong>On-demand</strong> ajusta la capacidad; <strong>provisioned</strong> exige planificar shards.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> El tamaño máximo de registro es ahora de <strong>10 MiB</strong>. Muchos materiales y preguntas asumen 1 MB.</p>
+</blockquote>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Consumo compartido</th>
+<th>Enhanced fan-out</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Modelo</td>
+<td>Pull (<code>GetRecords</code>)</td>
+<td>Push (<code>SubscribeToShard</code>, HTTP/2)</td>
+</tr>
+<tr>
+<td>Latencia típica</td>
+<td>Unos 200 ms con un consumidor; crece al añadir más</td>
+<td>Unos 70 ms</td>
+</tr>
+<tr>
+<td>Costo</td>
+<td>Incluido</td>
+<td>Adicional por consumidor y datos</td>
+</tr>
+</tbody></table></div>
+<h3 id="9-2-kcl">9.2 KCL</h3>
+<p>Kinesis Client Library reparte shards entre workers, gestiona checkpoints y se adapta a splits y merges.</p>
+<ul>
+<li>Guarda <strong>leases y checkpoints en una tabla de DynamoDB</strong>. Si esa tabla sufre throttling, el consumidor se retrasa aunque el stream esté bien.</li>
+<li>Cada shard lo procesa un solo worker. Más instancias que shards no aportan.</li>
+<li>Garantía <em>at-least-once</em>: el procesamiento debe ser idempotente.</li>
+<li>Permisos del consumidor: Kinesis, DynamoDB y CloudWatch.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> KCL 1.x terminó su soporte el 30 de enero de 2026. La versión actual es 3.x.</p>
+</blockquote>
+<h3 id="9-3-diagnostico-de-retraso">9.3 Diagnóstico de retraso</h3>
+<p><code>GetRecords.IteratorAgeMilliseconds</code> en aumento significa que el consumidor no alcanza al productor.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Consumidor</th>
+<th>Acciones</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lambda</td>
+<td>Aumentar <strong>parallelization factor</strong> (hasta 10 por shard), batch size o memoria; más shards; enhanced fan-out</td>
+</tr>
+<tr>
+<td>KCL</td>
+<td>Más workers hasta igualar los shards; luego más shards</td>
+</tr>
+<tr>
+<td>Todos</td>
+<td>Ampliar la retención como <strong>mitigación</strong> para no perder datos</td>
+</tr>
+</tbody></table></div>
+<p>Si una Lambda se atasca en un registro defectuoso, el shard se bloquea hasta que el registro expira. Configura <code>BisectBatchOnFunctionError</code>, <code>MaximumRetryAttempts</code>, <code>MaximumRecordAgeInSeconds</code> y un destino de fallos.</p>
+<h2 id="10-aws-config">10. AWS Config</h2>
+<p>Config registra la <strong>configuración</strong> de los recursos y su historial, y evalúa si cumplen reglas. CloudTrail dice <em>quién hizo qué llamada</em>; Config, <em>cómo quedó el recurso y si cumple</em>.</p>
+<ul>
+<li><strong>Desencadenantes</strong>: por cambio de configuración, periódico (1, 3, 6, 12 o 24 horas) o híbrido.</li>
+<li><strong>Tipos</strong>: reglas administradas, personalizadas con Lambda y personalizadas con Guard.</li>
+<li>Las reglas <strong>detectan</strong>; no bloquean cambios. Para prevenir, usa SCP. La evaluación <em>proactive</em> revisa recursos antes de desplegarlos si tu pipeline la invoca.</li>
+<li><strong>Conformance packs</strong>: conjuntos de reglas y remediaciones, desplegables en toda la organización.</li>
+<li><strong>Aggregator</strong>: vista de cumplimiento de varias cuentas y Regions. Solo lectura.</li>
+</ul>
+<p>Reglas que conviene reconocer: <code>cloudtrail-enabled</code>, <code>encrypted-volumes</code>, <code>s3-bucket-public-read-prohibited</code>, <code>restricted-ssh</code> (identificador <code>INCOMING_SSH_DISABLED</code>), <code>required-tags</code>, <code>approved-amis-by-id</code>, <code>rds-storage-encrypted</code>, <code>cw-loggroup-retention-period-check</code> y <code>ec2-managedinstance-association-compliance-status-check</code>.</p>
+<p>La remediación se trata en el capítulo siguiente.</p>
+<h2 id="11-amazon-inspector">11. Amazon Inspector</h2>
+<h3 id="11-1-servicio-actual">11.1 Servicio actual</h3>
+<p>Escaneo <strong>continuo y automático</strong>, sin programar evaluaciones.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Recurso</th>
+<th>Qué busca</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EC2</td>
+<td>CVE en paquetes y exposición de red. Con SSM Agent, o sin agente mediante snapshots de EBS</td>
+</tr>
+<tr>
+<td>Imágenes en ECR</td>
+<td>CVE al subir la imagen y cuando aparecen nuevos CVE</td>
+</tr>
+<tr>
+<td>Lambda</td>
+<td>CVE en dependencias y, opcionalmente, vulnerabilidades en el código</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>La red se revisa cada 12 horas. Los paquetes, cuando cambia el software o se publica un CVE relevante.</li>
+<li>En Organizations, un delegated administrator activa el servicio en las cuentas miembro.</li>
+<li>Los hallazgos van a <strong>EventBridge</strong> y a <strong>Security Hub CSPM</strong>.</li>
+<li>El <em>Inspector score</em> ajusta la gravedad CVSS según el contexto, por ejemplo si la instancia es accesible desde internet.</li>
+<li>Si una instancia aparece como no administrada, revisa el SSM Agent, el instance profile y la conectividad con Systems Manager.</li>
+</ul>
+<h3 id="11-2-assessment-templates-inspector-classic">11.2 Assessment templates (Inspector Classic)</h3>
+<p>La guía aún menciona &quot;common assessment templates&quot;. Ese concepto es de <strong>Inspector Classic</strong>:</p>
+<ul>
+<li><strong>Assessment target</strong>: instancias EC2 elegidas por tags.</li>
+<li><strong>Assessment template</strong>: paquetes de reglas, duración y topic de SNS.</li>
+<li><strong>Assessment run</strong>: ejecución, programada por ejemplo con EventBridge.</li>
+<li><strong>Rules packages</strong>: Common Vulnerabilities and Exposures, CIS Benchmarks, Security Best Practices y Network Reachability. Este último funcionaba sin agente, que solo era necesario para ver los procesos que escuchan en cada puerto.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> El soporte de <strong>Inspector Classic terminó el 20 de mayo de 2026</strong>. En una pregunta que hable de &quot;assessment templates&quot;, piensa en Classic: agente propio, objetivos por tag y ejecuciones programadas. Si habla de &quot;continuous scanning&quot;, ECR o Lambda, es el servicio actual.</p>
+</blockquote>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Servicio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CVE en EC2, ECR o Lambda</td>
+<td>Inspector</td>
+</tr>
+<tr>
+<td>Amenazas activas (malware, credenciales robadas, criptominería)</td>
+<td>GuardDuty</td>
+</tr>
+<tr>
+<td>Configuración incorrecta</td>
+<td>Config o Security Hub CSPM</td>
+</tr>
+<tr>
+<td>Datos sensibles en S3</td>
+<td>Macie</td>
+</tr>
+<tr>
+<td>Instalar parches</td>
+<td>Systems Manager Patch Manager</td>
+</tr>
+</tbody></table></div>
+<h2 id="12-decisiones-de-examen">12. Decisiones de examen</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Por qué no otra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Umbral fijo da falsas alarmas por estacionalidad</td>
+<td>Anomaly detection</td>
+<td>Subir el umbral oculta fallos reales</td>
+</tr>
+<tr>
+<td>Decenas de avisos por un mismo incidente</td>
+<td>Composite alarm</td>
+<td>Quitar alarmas pierde el diagnóstico</td>
+</tr>
+<tr>
+<td>Avisar si un job no se ejecutó</td>
+<td>Alarma con <code>breaching</code></td>
+<td>Un metric filter de errores no ve la ausencia</td>
+</tr>
+<tr>
+<td>Buscar trazas por ID de cliente</td>
+<td>Annotations</td>
+<td>Metadata no se indexa</td>
+</tr>
+<tr>
+<td>Trazar una API en Fargate</td>
+<td>Sidecar y permisos en el task role</td>
+<td>No hay host donde instalar el daemon</td>
+</tr>
+<tr>
+<td>Ver logs, métricas y trazas de 30 cuentas juntas</td>
+<td>OAM</td>
+<td>Un organization trail solo cubre llamadas de API</td>
+</tr>
+<tr>
+<td>Probar el flujo de compra cada 5 minutos</td>
+<td>Synthetics</td>
+<td>RUM necesita usuarios reales</td>
+</tr>
+<tr>
+<td>Clave de DynamoDB que causa throttling</td>
+<td>Contributor Insights</td>
+<td><code>ThrottledRequests</code> no dice qué clave</td>
+</tr>
+<tr>
+<td>Quién borró un objeto de S3</td>
+<td>CloudTrail <strong>data events</strong></td>
+<td>Los management events no incluyen objetos</td>
+</tr>
+<tr>
+<td>Consultar un año de access logs con SQL</td>
+<td>Athena con partition projection</td>
+<td>OpenSearch requiere un dominio permanente</td>
+</tr>
+<tr>
+<td><code>IteratorAge</code> alto con varios consumidores</td>
+<td>Enhanced fan-out</td>
+<td>Más Lambda no elimina el límite compartido</td>
+</tr>
+<tr>
+<td>Informe semanal para gerencia desde logs en S3</td>
+<td>Athena + Quick Sight</td>
+<td>Los dashboards de CloudWatch no leen S3</td>
+</tr>
+</tbody></table></div>
+<h2 id="13-trampas-tipicas">13. Trampas típicas</h2>
+<ol>
+<li><code>HTTPCode_ELB_5XX</code> y <code>HTTPCode_Target_5XX</code> apuntan a responsables distintos.</li>
+<li><code>INSUFFICIENT_DATA</code> no significa que haya un fallo, solo que faltan datos.</li>
+<li>Una composite alarm <strong>no</strong> puede recuperar una instancia ni escalar un grupo.</li>
+<li>El recover de EC2 es para <code>StatusCheckFailed_System</code>, no <code>_Instance</code>.</li>
+<li>Un topic SNS cifrado con <code>alias/aws/sns</code> no recibe alarmas.</li>
+<li>Los permisos de X-Ray en ECS van en el task role, no en el execution role.</li>
+<li>El tracing de API Gateway es solo para REST API.</li>
+<li>Event history no guarda data events ni pasa de 90 días.</li>
+<li>Config detecta; no previene.</li>
+<li>OAM es regional: con dos Regions, se configura dos veces.</li>
+<li>Lambda <code>Errors</code> no incluye throttles.</li>
+<li>En anomaly detection, un número mayor hace la alarma <strong>menos</strong> sensible.</li>
+</ol>
+<h2 id="14-troubleshooting">14. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Alarma siempre en <code>INSUFFICIENT_DATA</code></td>
+<td>Dimensiones distintas a las publicadas, unidad errónea o métrica esporádica</td>
+<td>Copiar las dimensiones exactas; quitar la unidad; ajustar datos faltantes</td>
+</tr>
+<tr>
+<td>Alarma en <code>ALARM</code> sin notificación</td>
+<td>Suscripción SNS sin confirmar, política del topic o KMS</td>
+<td>Revisar el historial de la alarma</td>
+</tr>
+<tr>
+<td>La alarma oscila</td>
+<td>Umbral justo o N pequeño</td>
+<td>M out of N y período mayor</td>
+</tr>
+<tr>
+<td>Traza cortada entre servicios</td>
+<td>No se propaga la cabecera</td>
+<td>Instrumentar el cliente HTTP</td>
+</tr>
+<tr>
+<td>Trazas ausentes en ECS</td>
+<td>Task role sin permisos, o <code>AWS_XRAY_DAEMON_ADDRESS</code></td>
+<td>Agregar <code>AWSXRayDaemonWriteAccess</code></td>
+</tr>
+<tr>
+<td>Solo aparecen algunas trazas</td>
+<td>Muestreo</td>
+<td>Ajustar la sampling rule o Transaction Search</td>
+</tr>
+<tr>
+<td>Container Insights vacío en EKS</td>
+<td>Add-on sin permisos</td>
+<td>IRSA o Pod Identity para el service account</td>
+</tr>
+<tr>
+<td>Athena devuelve cero filas</td>
+<td>Ruta o formato de partición incorrectos</td>
+<td>Comparar <code>storage.location.template</code> con las rutas reales</td>
+</tr>
+<tr>
+<td>Athena devuelve <code>Access Denied</code></td>
+<td>Sin permiso en el bucket, en el de resultados o en KMS</td>
+<td>Completar los permisos</td>
+</tr>
+<tr>
+<td>La source account no aparece en la monitoring account</td>
+<td>Falta el link o la política del sink</td>
+<td>Crear el link; revisar los tipos compartidos</td>
+</tr>
+<tr>
+<td>Una canary en VPC falla siempre</td>
+<td>Sin ruta a S3 o CloudWatch</td>
+<td>NAT o VPC endpoints</td>
+</tr>
+</tbody></table></div>
+<h2 id="15-laboratorio-opcional">15. Laboratorio opcional</h2>
+<p>Alarmas y composite sobre una métrica propia. Costo bajo, no gratuito: alarmas y métricas personalizadas.</p>
+<pre><code class="hljs"><span class="hljs-comment"># 1. Topic y suscripción (confirma el correo)</span>
+aws sns create-topic <span class="hljs-attr">--name</span> lab-alerts
+aws sns subscribe <span class="hljs-attr">--topic-arn</span> arn:aws:sns:us-east-1:111122223333:lab-alerts \
+  <span class="hljs-attr">--protocol</span> email <span class="hljs-attr">--notification-endpoint</span> you@example.com
+
+<span class="hljs-comment"># 2. Dos alarmas hijas sin acciones</span>
+aws cloudwatch put-metric-alarm <span class="hljs-attr">--alarm-name</span> lab-errors <span class="hljs-attr">--namespace</span> Lab \
+  <span class="hljs-attr">--metric-name</span> Errors <span class="hljs-attr">--statistic</span> Sum <span class="hljs-attr">--period</span> 60 <span class="hljs-attr">--evaluation-periods</span> 1 \
+  <span class="hljs-attr">--threshold</span> 5 <span class="hljs-attr">--comparison-operator</span> GreaterThanThreshold \
+  <span class="hljs-attr">--treat-missing-data</span> notBreaching
+aws cloudwatch put-metric-alarm <span class="hljs-attr">--alarm-name</span> lab-latency <span class="hljs-attr">--namespace</span> Lab \
+  <span class="hljs-attr">--metric-name</span> Latency <span class="hljs-attr">--extended-statistic</span> p99 <span class="hljs-attr">--period</span> 60 <span class="hljs-attr">--evaluation-periods</span> 1 \
+  <span class="hljs-attr">--threshold</span> 500 <span class="hljs-attr">--comparison-operator</span> GreaterThanThreshold \
+  <span class="hljs-attr">--treat-missing-data</span> notBreaching
+
+<span class="hljs-comment"># 3. Composite con la notificación</span>
+aws cloudwatch put-composite-alarm <span class="hljs-attr">--alarm-name</span> lab-impact \
+  <span class="hljs-attr">--alarm-rule</span> <span class="hljs-string">&#x27;ALARM(&quot;lab-errors&quot;) AND ALARM(&quot;lab-latency&quot;)&#x27;</span> \
+  <span class="hljs-attr">--alarm-actions</span> arn:aws:sns:us-east-1:111122223333:lab-alerts
+
+<span class="hljs-comment"># 4. Provoca solo una: no debe llegar correo. Después, ambas</span>
+aws cloudwatch put-metric-data <span class="hljs-attr">--namespace</span> Lab <span class="hljs-attr">--metric-name</span> Errors <span class="hljs-attr">--value</span> 10
+aws cloudwatch put-metric-data <span class="hljs-attr">--namespace</span> Lab <span class="hljs-attr">--metric-name</span> Latency <span class="hljs-attr">--value</span> 900
+
+<span class="hljs-comment"># 5. Limpieza: primero la composite</span>
+aws cloudwatch delete-alarms <span class="hljs-attr">--alarm-names</span> lab-impact
+aws cloudwatch delete-alarms <span class="hljs-attr">--alarm-names</span> lab-errors lab-latency
+aws sns delete-topic <span class="hljs-attr">--topic-arn</span> arn:aws:sns:us-east-1:111122223333:lab-alerts</code></pre>
+<h2 id="16-lista-de-repaso-rapido">16. Lista de repaso rápido</h2>
+<ul>
+<li>M out of N; por defecto <code>missing</code>; las acciones se disparan al cambiar de estado.</li>
+<li><code>breaching</code> para heartbeats, <code>notBreaching</code> para errores esporádicos.</li>
+<li>Composite: misma cuenta y Region, sin acciones EC2 ni Auto Scaling, con suppressor.</li>
+<li>Recover: <code>StatusCheckFailed_System</code>; conserva ID, IP y EBS.</li>
+<li>ELB 5xx es del balanceador; Target 5xx, de la aplicación.</li>
+<li><code>DiskQueueDepth</code>, <code>ApproximateAgeOfOldestMessage</code>, <code>IteratorAge</code>: las métricas de espera.</li>
+<li>X-Ray: annotations indexadas (50), metadata no; 1 por segundo más 5 %; UDP 2000; 30 días.</li>
+<li>X-Ray SDK y daemon en mantenimiento; OpenTelemetry es el camino actual.</li>
+<li>CloudTrail: 90 días de historial, data events opcionales, trail de organización inmutable para los miembros, Lake cerrado a clientes nuevos.</li>
+<li>Athena: partition projection evita <code>MSCK REPAIR TABLE</code>.</li>
+<li>Kinesis: 1 MB/s de escritura y 2 MB/s de lectura por shard; enhanced fan-out da 2 MB/s por consumidor.</li>
+<li>Inspector actual es continuo; assessment templates son de Classic, retirado.</li>
+</ul>
+<h2 id="17-fuentes">17. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-evaluation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-actions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-actions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-combining.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-combining.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-suppression.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-suppression.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Anomaly_Detection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Anomaly_Detection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/UsingAlarmActions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/UsingAlarmActions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_dashboard_variables_pattern.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_dashboard_variables_pattern.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Application-Monitoring-Sections.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContainerInsights.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContainerInsights.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContributorInsights.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/ContributorInsights.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Transaction-Search.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Transaction-Search.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/cloudwatch-configure-alarm-sns" target="_blank" rel="noopener">https://repost.aws/knowledge-center/cloudwatch-configure-alarm-sns</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/introducing-cloudwatch-lambda-insights/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/introducing-cloudwatch-lambda-insights/</a></li>
+<li><a href="https://aws.amazon.com/blogs/aws/cloudwatch-rum/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/aws/cloudwatch-rum/</a></li>
+<li><a href="https://docs.aws.amazon.com/prometheus/latest/userguide/AMP-secure-metric-ingestion.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/prometheus/latest/userguide/AMP-secure-metric-ingestion.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/monitoring-metrics-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-metrics-and-dimensions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apigateway/latest/developerguide/api-gateway-metrics-and-dimensions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-cloudwatch-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/network/load-balancer-cloudwatch-metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-available-cloudwatch-metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Replication.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Replication.html</a></li>
+<li><a href="https://docs.aws.amazon.com/quick/latest/userguide/troubleshoot-athena.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/quick/latest/userguide/troubleshoot-athena.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-console-sampling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-console-sampling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-migration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-migration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-daemon-ecs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-daemon-ecs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-daemon-beanstalk.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-daemon-beanstalk.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-services-lambda.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-services-lambda.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-services-apigateway.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-services-apigateway.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-services-elb.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-services-elb.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-insights-events-with-cloudtrail.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html</a></li>
+<li><a href="https://docs.aws.amazon.com/athena/latest/ug/create-cloudtrail-table-partition-projection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/athena/latest/ug/create-cloudtrail-table-partition-projection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/athena/latest/ug/create-alb-access-logs-table-partition-projection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/athena/latest/ug/create-alb-access-logs-table-partition-projection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html</a></li>
+<li><a href="https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html</a></li>
+<li><a href="https://docs.aws.amazon.com/streams/latest/dev/kcl.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/streams/latest/dev/kcl.html</a></li>
+<li><a href="https://docs.aws.amazon.com/streams/latest/dev/shared-throughput-kcl-consumers.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/streams/latest/dev/shared-throughput-kcl-consumers.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/config-concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/config-concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/what-is-inspector.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/what-is-inspector.html</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html</a></li>
+<li><a href="https://docs.aws.amazon.com/managedservices/latest/onboardingguide/inspector.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/managedservices/latest/onboardingguide/inspector.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-cloudwatch-metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.AuroraMonitoring.Metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.AuroraMonitoring.Metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.setting-capacity.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.setting-capacity.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/database/understanding-amazon-aurora-mysql-storage-space-utilization/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/database/understanding-amazon-aurora-mysql-storage-space-utilization/</a></li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/ebs/latest/userguide/using_cloudwatch_ebs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/ebs/latest/userguide/using_cloudwatch_ebs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/available-metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service_utilization.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/service_utilization.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Database-Insights.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/Database-Insights.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/aws/amazon-inspector-automated-security-assessment-service/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/aws/amazon-inspector-automated-security-assessment-service/</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/amazon-inspector-assess-network-exposure-ec2-instances-aws-network-reachability-assessments/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/amazon-inspector-assess-network-exposure-ec2-instances-aws-network-reachability-assessments/</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="13a-monitoreo-analisis-alertas"> Capítulo estudiado</label><div class="pn"><a href="12-monitoreo-recoleccion-logs-metricas.html">Anterior: Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13b-monitoreo-automatizacion-eventos.html">Siguiente: Monitoreo III: automatización a partir de eventos y métricas</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-de-la-guia-del-examen-y-por-que-importa">1. Qué cubre de la guía del examen y por qué importa</a><a class="d2" href="#2-alarmas-de-cloudwatch">2. Alarmas de CloudWatch</a><a class="d3" href="#2-1-tipos-y-estados">2.1 Tipos y estados</a><a class="d3" href="#2-2-period-evaluation-periods-y-datapoints-to-alarm">2.2 Period, Evaluation Periods y Datapoints to Alarm</a><a class="d3" href="#2-3-datos-faltantes">2.3 Datos faltantes</a><a class="d3" href="#2-4-ejemplo-tasa-de-error-con-metric-math">2.4 Ejemplo: tasa de error con metric math</a><a class="d3" href="#2-5-deteccion-de-anomalias">2.5 Detección de anomalías</a><a class="d3" href="#2-6-composite-alarms">2.6 Composite alarms</a><a class="d3" href="#2-7-acciones-de-alarma">2.7 Acciones de alarma</a><a class="d3" href="#2-8-alarmas-entre-cuentas">2.8 Alarmas entre cuentas</a><a class="d2" href="#3-metricas-clave-por-servicio">3. Métricas clave por servicio</a><a class="d3" href="#3-1-computo">3.1 Cómputo</a><a class="d3" href="#3-2-balanceadores-y-api">3.2 Balanceadores y API</a><a class="d3" href="#3-3-bases-de-datos-y-almacenamiento">3.3 Bases de datos y almacenamiento</a><a class="d3" href="#3-4-mensajeria-y-streaming">3.4 Mensajería y streaming</a><a class="d2" href="#4-dashboards-y-visualizacion">4. Dashboards y visualización</a><a class="d3" href="#4-1-cloudwatch-dashboards">4.1 CloudWatch dashboards</a><a class="d3" href="#4-2-cross-account-observability-oam">4.2 Cross-account observability (OAM)</a><a class="d3" href="#4-3-quick-sight">4.3 Quick Sight</a><a class="d2" href="#5-monitoreo-de-aplicaciones">5. Monitoreo de aplicaciones</a><a class="d3" href="#5-1-container-insights">5.1 Container Insights</a><a class="d3" href="#5-2-lambda-insights">5.2 Lambda Insights</a><a class="d3" href="#5-3-application-signals">5.3 Application Signals</a><a class="d3" href="#5-4-synthetics">5.4 Synthetics</a><a class="d3" href="#5-5-rum">5.5 RUM</a><a class="d3" href="#5-6-contributor-insights">5.6 Contributor Insights</a><a class="d3" href="#5-7-managed-prometheus-y-managed-grafana">5.7 Managed Prometheus y Managed Grafana</a><a class="d2" href="#6-aws-x-ray">6. AWS X-Ray</a><a class="d3" href="#6-1-conceptos">6.1 Conceptos</a><a class="d3" href="#6-2-muestreo">6.2 Muestreo</a><a class="d3" href="#6-3-instrumentacion-y-daemon">6.3 Instrumentación y daemon</a><a class="d3" href="#6-4-configuracion-por-plataforma">6.4 Configuración por plataforma</a><a class="d3" href="#6-5-transaction-search">6.5 Transaction Search</a><a class="d2" href="#7-aws-cloudtrail">7. AWS CloudTrail</a><a class="d3" href="#7-1-tipos-de-eventos">7.1 Tipos de eventos</a><a class="d3" href="#7-2-organization-trail">7.2 Organization trail</a><a class="d3" href="#7-3-integridad">7.3 Integridad</a><a class="d3" href="#7-4-insights">7.4 Insights</a><a class="d3" href="#7-5-del-evento-a-la-alerta">7.5 Del evento a la alerta</a><a class="d2" href="#8-athena-sobre-logs">8. Athena sobre logs</a><a class="d3" href="#8-1-partition-projection">8.1 Partition projection</a><a class="d3" href="#8-2-consultas-de-ejemplo">8.2 Consultas de ejemplo</a><a class="d2" href="#9-kinesis-data-streams">9. Kinesis Data Streams</a><a class="d3" href="#9-1-capacidad-y-consumidores">9.1 Capacidad y consumidores</a><a class="d3" href="#9-2-kcl">9.2 KCL</a><a class="d3" href="#9-3-diagnostico-de-retraso">9.3 Diagnóstico de retraso</a><a class="d2" href="#10-aws-config">10. AWS Config</a><a class="d2" href="#11-amazon-inspector">11. Amazon Inspector</a><a class="d3" href="#11-1-servicio-actual">11.1 Servicio actual</a><a class="d3" href="#11-2-assessment-templates-inspector-classic">11.2 Assessment templates (Inspector Classic)</a><a class="d2" href="#12-decisiones-de-examen">12. Decisiones de examen</a><a class="d2" href="#13-trampas-tipicas">13. Trampas típicas</a><a class="d2" href="#14-troubleshooting">14. Troubleshooting</a><a class="d2" href="#15-laboratorio-opcional">15. Laboratorio opcional</a><a class="d2" href="#16-lista-de-repaso-rapido">16. Lista de repaso rápido</a><a class="d2" href="#17-fuentes">17. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

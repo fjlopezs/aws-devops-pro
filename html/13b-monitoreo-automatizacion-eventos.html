@@ -1,0 +1,986 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Monitoreo III: automatización a partir de eventos y métricas | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html" class="on" aria-current="page">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="monitoreo-iii-automatizacion-a-partir-de-eventos-y-metricas">Monitoreo III: automatización a partir de eventos y métricas</h1>
+<h2 id="1-que-cubre-de-la-guia-del-examen-y-por-que-importa">1. Qué cubre de la guía del examen y por qué importa</h2>
+<p>Este capítulo desarrolla la <strong>task 4.3</strong> (&quot;Automate monitoring and event management of complex environments&quot;) del dominio 4 (15 % del examen).</p>
+<p>La guía pide conocer:</p>
+<ul>
+<li>Patrones asíncronos basados en eventos: S3 Event Notifications, EventBridge hacia SNS o Lambda.</li>
+<li>Auto scaling de EC2, almacenamiento de RDS, DynamoDB, ECS capacity providers y EKS.</li>
+<li>Acciones de alarma: SNS, Lambda, recuperación automática de EC2.</li>
+<li>Health checks de ALB y Route 53.</li>
+</ul>
+<p>Y poder:</p>
+<ul>
+<li>Configurar esos escalados, métricas, filtros, alarmas y notificaciones.</li>
+<li>Procesar logs que llegan a S3 y entregarlos a OpenSearch o CloudWatch Logs.</li>
+<li>Configurar EventBridge según un patrón de evento.</li>
+<li>Instalar y configurar agentes (SSM Agent, CloudWatch agent).</li>
+<li>Remediar con reglas de AWS Config.</li>
+</ul>
+<p>La estructura mental que resuelve casi todas estas preguntas:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  M[&quot;&lt;b&gt;Métrica&lt;/b&gt;&quot;] --&gt; M1[&quot;Alarma&quot;] --&gt; M2[&quot;SNS, Lambda,&lt;br/&gt;ASG, EC2, SSM&quot;]
+  L[&quot;&lt;b&gt;Log&lt;/b&gt;&quot;] --&gt; L1[&quot;Metric filter&quot;] --&gt; M1
+  L --&gt; L2[&quot;Subscription filter&quot;] --&gt; L3[&quot;Lambda, Firehose&quot;]
+  E[&quot;&lt;b&gt;Evento&lt;/b&gt;&quot;] --&gt; E1[&quot;EventBridge rule&quot;] --&gt; E2[&quot;Lambda, SSM Automation,&lt;br/&gt;Step Functions, SNS, SQS&quot;]
+  C[&quot;&lt;b&gt;Config&lt;/b&gt;&quot;] --&gt; C1[&quot;Regla&quot;] --&gt; C2[&quot;Remediación con&lt;br/&gt;SSM Automation&quot;]
+  S[&quot;&lt;b&gt;Salud&lt;/b&gt;&quot;] --&gt; S1[&quot;Health check&quot;] --&gt; S2[&quot;ALB retira target,&lt;br/&gt;ASG reemplaza,&lt;br/&gt;Route 53 cambia DNS&quot;]</pre></div>
+<p>El examen suele premiar la opción con <strong>menos código y menos piezas</strong>: remediación nativa de Config antes que una Lambda programada, target tracking antes que alarmas manuales, integración directa antes que polling.</p>
+<h2 id="2-eventbridge">2. EventBridge</h2>
+<h3 id="2-1-componentes">2.1 Componentes</h3>
+<ul>
+<li><strong>Event bus</strong>: <code>default</code> (eventos de servicios de AWS), personalizados y de partners.</li>
+<li><strong>Rule</strong>: patrón de evento o programación. Hasta 5 targets por regla. Una regla pertenece a un solo bus.</li>
+<li><strong>Target</strong>: Lambda, SNS, SQS, Kinesis, Firehose, Step Functions, Systems Manager (Run Command, Automation, OpsItem), CodePipeline, CodeBuild, ECS task, otro bus o una API destination, entre otros.</li>
+<li><strong>Archive y replay</strong>: guarda eventos y los reproduce, por ejemplo después de corregir un error del consumidor.</li>
+<li><strong>Scheduler</strong>: servicio para tareas programadas, con zona horaria y ventanas flexibles. Reemplaza en la práctica a las reglas programadas.</li>
+<li><strong>Pipes</strong>: conexión punto a punto entre una fuente (SQS, Kinesis, DynamoDB Streams) y un destino, con filtro y enriquecimiento.</li>
+</ul>
+<h3 id="2-2-patrones-de-evento">2.2 Patrones de evento</h3>
+<p>Reglas básicas:</p>
+<ul>
+<li>Todos los <strong>campos</strong> del patrón deben coincidir (AND).</li>
+<li>Los valores de un <strong>array</strong> son alternativas (OR).</li>
+<li>Los campos no mencionados se ignoran.</li>
+<li>Los valores van siempre dentro de un array.</li>
+<li>La comparación es exacta y distingue mayúsculas, salvo que uses un operador.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.ec2&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;EC2 Instance State-change Notification&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;stopped&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;terminated&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Operadores disponibles:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Operador</th>
+<th>Ejemplo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>prefix</code></td>
+<td><code>{&quot;prefix&quot;: &quot;prod-&quot;}</code></td>
+</tr>
+<tr>
+<td><code>suffix</code></td>
+<td><code>{&quot;suffix&quot;: &quot;.png&quot;}</code></td>
+</tr>
+<tr>
+<td><code>anything-but</code></td>
+<td><code>{&quot;anything-but&quot;: [&quot;dev&quot;, &quot;test&quot;]}</code></td>
+</tr>
+<tr>
+<td><code>numeric</code></td>
+<td><code>{&quot;numeric&quot;: [&quot;&gt;&quot;, 0, &quot;&lt;=&quot;, 100]}</code></td>
+</tr>
+<tr>
+<td><code>cidr</code></td>
+<td><code>{&quot;cidr&quot;: &quot;10.0.0.0/24&quot;}</code></td>
+</tr>
+<tr>
+<td><code>exists</code></td>
+<td><code>{&quot;exists&quot;: false}</code>; solo en campos hoja</td>
+</tr>
+<tr>
+<td><code>equals-ignore-case</code></td>
+<td><code>{&quot;equals-ignore-case&quot;: &quot;alice&quot;}</code></td>
+</tr>
+<tr>
+<td><code>wildcard</code></td>
+<td><code>{&quot;wildcard&quot;: &quot;logs/*/errors/*.json&quot;}</code></td>
+</tr>
+<tr>
+<td><code>$or</code></td>
+<td>OR entre campos distintos</td>
+</tr>
+</tbody></table></div>
+<p>Ejemplos frecuentes en el examen:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.ec2&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS API Call via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;eventSource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ec2.amazonaws.com&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AuthorizeSecurityGroupIngress&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ModifySecurityGroupRules&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.s3&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Object Created&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;bucket&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;example-app-logs&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;object&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;wildcard&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;raw/*/*.json.gz&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;numeric&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;&gt;&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">0</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.cloudwatch&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CloudWatch Alarm State Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;alarmName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;prefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;prod-&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ALARM&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.inspector2&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Inspector2 Finding&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;severity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CRITICAL&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;HIGH&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ACTIVE&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.config&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Config Rules Compliance Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;configRuleName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;restricted-ssh&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;newEvaluationResult&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;complianceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;NON_COMPLIANT&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.health&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS Health Event&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;EC2&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventTypeCategory&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;scheduledChange&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Probar sin desplegar:</p>
+<pre><code class="hljs">aws events test-event-pattern \
+  <span class="hljs-attr">--event-pattern</span> file://pattern.json \
+  <span class="hljs-attr">--event</span> file://event.json</code></pre>
+<h3 id="2-3-input-transformer">2.3 Input transformer</h3>
+<p>Convierte el evento en un mensaje legible sin una Lambda intermedia. Es la respuesta cuando piden &quot;notificación personalizada con menos esfuerzo&quot;.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">StateChangeRule:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Events::Rule</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">EventPattern:</span>
+        <span class="hljs-attr">source:</span> [<span class="hljs-string">aws.ec2</span>]
+        <span class="hljs-attr">detail-type:</span> [<span class="hljs-string">EC2</span> <span class="hljs-string">Instance</span> <span class="hljs-string">State-change</span> <span class="hljs-string">Notification</span>]
+        <span class="hljs-attr">detail:</span>
+          <span class="hljs-attr">state:</span> [<span class="hljs-string">terminated</span>]
+      <span class="hljs-attr">Targets:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">notify</span>
+          <span class="hljs-attr">Arn:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">OpsTopic</span>
+          <span class="hljs-attr">InputTransformer:</span>
+            <span class="hljs-attr">InputPathsMap:</span>
+              <span class="hljs-attr">instance:</span> <span class="hljs-string">&quot;$.detail.instance-id&quot;</span>
+              <span class="hljs-attr">state:</span> <span class="hljs-string">&quot;$.detail.state&quot;</span>
+              <span class="hljs-attr">region:</span> <span class="hljs-string">&quot;$.region&quot;</span>
+            <span class="hljs-attr">InputTemplate:</span> <span class="hljs-string">&#x27;&quot;La instancia &lt;instance&gt; en &lt;region&gt; paso a &lt;state&gt;.&quot;&#x27;</span>
+          <span class="hljs-attr">DeadLetterConfig:</span>
+            <span class="hljs-attr">Arn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">EventsDlq.Arn</span>
+          <span class="hljs-attr">RetryPolicy:</span>
+            <span class="hljs-attr">MaximumRetryAttempts:</span> <span class="hljs-number">10</span>
+            <span class="hljs-attr">MaximumEventAgeInSeconds:</span> <span class="hljs-number">3600</span>
+
+  <span class="hljs-attr">OpsTopicPolicy:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SNS::TopicPolicy</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Topics:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">OpsTopic</span>]
+      <span class="hljs-attr">PolicyDocument:</span>
+        <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+        <span class="hljs-attr">Statement:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+            <span class="hljs-attr">Principal:</span> { <span class="hljs-attr">Service:</span> <span class="hljs-string">events.amazonaws.com</span> }
+            <span class="hljs-attr">Action:</span> <span class="hljs-string">sns:Publish</span>
+            <span class="hljs-attr">Resource:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">OpsTopic</span>
+            <span class="hljs-attr">Condition:</span>
+              <span class="hljs-attr">ArnEquals:</span>
+                <span class="hljs-attr">aws:SourceArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">StateChangeRule.Arn</span></code></pre>
+<h3 id="2-4-permisos-y-fallos">2.4 Permisos y fallos</h3>
+<ul>
+<li><strong>Lambda, SNS, SQS y CloudWatch Logs</strong> se autorizan con <strong>resource-based policies</strong>.</li>
+<li><strong>Kinesis, Firehose, Step Functions, ECS, Systems Manager y buses de otra cuenta</strong> se autorizan con un <strong>rol de IAM</strong> que asume EventBridge.</li>
+<li>Por defecto, reintenta hasta <strong>24 horas y 185 veces</strong> con backoff. Después descarta el evento, salvo que exista una <strong>DLQ</strong> de SQS en el target.</li>
+<li>Un error no recuperable, como falta de permisos o un target inexistente, va directo a la DLQ, sin reintentos.</li>
+<li>Métricas: <code>TriggeredRules</code>, <code>Invocations</code>, <code>FailedInvocations</code>.</li>
+</ul>
+<p>Crear la regla desde la consola agrega el permiso de Lambda. Con CloudFormation hay que declararlo:</p>
+<pre><code class="hljs">  <span class="hljs-attr">AllowEventBridge:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Permission</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Remediator</span>
+      <span class="hljs-attr">Action:</span> <span class="hljs-string">lambda:InvokeFunction</span>
+      <span class="hljs-attr">Principal:</span> <span class="hljs-string">events.amazonaws.com</span>
+      <span class="hljs-attr">SourceArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">StateChangeRule.Arn</span></code></pre>
+<h3 id="2-5-entre-cuentas-y-regions">2.5 Entre cuentas y Regions</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  A[&quot;Cuenta A&lt;br/&gt;default bus&quot;] --&gt;|&quot;rule&quot;| C
+  B[&quot;Cuenta B&lt;br/&gt;default bus&quot;] --&gt;|&quot;rule&quot;| C
+  C[&quot;Bus central&lt;br/&gt;cuenta de seguridad&quot;]:::key --&gt;|&quot;rule&quot;| D[&quot;SNS, Lambda,&lt;br/&gt;OpsCenter&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ol>
+<li>El bus central tiene una <strong>resource policy</strong> que permite <code>events:PutEvents</code> a la organización (<code>aws:PrincipalOrgID</code>).</li>
+<li>Cada cuenta tiene una regla cuyo target es el ARN del bus central, con un rol. Se despliega con <strong>StackSets</strong>.</li>
+<li>Las reglas de procesamiento están en la cuenta central.</li>
+</ol>
+<p>El evento conserva el campo <code>account</code> de origen, así que puedes filtrar o enriquecer por cuenta.</p>
+<h2 id="3-eventos-de-s3">3. Eventos de S3</h2>
+<h3 id="3-1-notificaciones-directas-o-eventbridge">3.1 Notificaciones directas o EventBridge</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>S3 Event Notifications</th>
+<th>S3 con EventBridge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Destinos</td>
+<td>SNS, SQS <strong>estándar</strong>, Lambda</td>
+<td>Todos los de EventBridge</td>
+</tr>
+<tr>
+<td>Filtros</td>
+<td>Prefijo y sufijo</td>
+<td>Metadatos, tamaño, clave con comodines, y más</td>
+</tr>
+<tr>
+<td>Varios destinos</td>
+<td>Las configuraciones con el mismo evento no pueden solapar prefijo y sufijo</td>
+<td>Varias reglas y targets</td>
+</tr>
+<tr>
+<td>Archive, replay, DLQ</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>SQS FIFO</td>
+<td><strong>No</strong></td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Configuración</td>
+<td>Por tipo de evento</td>
+<td>Un interruptor por bucket; después, reglas</td>
+</tr>
+</tbody></table></div>
+<p>Ambas entregan <em>at-least-once</em>, normalmente en segundos, sin garantía de orden. El consumidor debe ser <strong>idempotente</strong>.</p>
+<p>Elección:</p>
+<ul>
+<li>Un destino, filtro simple y mínima latencia: notificación directa.</li>
+<li>Varios consumidores o filtros por tamaño: EventBridge.</li>
+<li>Fan-out clásico: S3 a SNS a varias colas SQS.</li>
+</ul>
+<p><strong>Bucle infinito</strong>: si la Lambda escribe en el mismo bucket y prefijo que la dispara, se invoca a sí misma. Usa otro bucket o un prefijo excluido.</p>
+<p><strong>Permiso del destino</strong>: el topic, la cola o la función necesitan una política que permita a <code>s3.amazonaws.com</code>, con <code>aws:SourceArn</code> y <code>aws:SourceAccount</code>. Si falta, S3 rechaza la configuración con <code>Unable to validate the following destination configurations</code>. En CloudFormation, la política debe crearse <strong>antes</strong> que el bucket (<code>DependsOn</code>).</p>
+<h3 id="3-2-procesar-logs-de-s3-hacia-opensearch-o-cloudwatch-logs">3.2 Procesar logs de S3 hacia OpenSearch o CloudWatch Logs</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;ALB / CloudFront&quot;] --&gt; B[(&quot;S3&quot;)] --&gt;|&quot;S3 Event Notification&quot;| Q[[&quot;SQS&quot;]]:::key --&gt; L[&quot;Lambda&quot;]
+  Q --&gt;|&quot;tras varios fallos&quot;| X[[&quot;DLQ&quot;]]:::bad
+  L --&gt; O[&quot;OpenSearch Service&quot;]
+  L --&gt; W[&quot;CloudWatch Logs&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>La cola SQS absorbe picos, permite reintentos y evita saturar OpenSearch.</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> gzip
+<span class="hljs-keyword">import</span> json
+<span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">import</span> time
+<span class="hljs-keyword">import</span> urllib.parse
+
+<span class="hljs-keyword">import</span> boto3
+
+s3 = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;s3&quot;</span>)
+logs = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;logs&quot;</span>)
+LOG_GROUP = os.<span class="hljs-property">enviro</span>n[<span class="hljs-string">&quot;LOG_GROUP&quot;</span>]
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    <span class="hljs-string">&quot;&quot;&quot;Lee access logs desde S3 y los publica en CloudWatch Logs.&quot;&quot;&quot;</span>
+    failures = []
+    <span class="hljs-keyword">for</span> message <span class="hljs-keyword">in</span> event[<span class="hljs-string">&quot;Records&quot;</span>]:
+        <span class="hljs-keyword">try</span>:
+            process(json.<span class="hljs-title function_ invoke__">loads</span>(message[<span class="hljs-string">&quot;body&quot;</span>]), context)
+        <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> exc:
+            <span class="hljs-built_in">print</span>(json.<span class="hljs-title function_ invoke__">dumps</span>({<span class="hljs-string">&quot;level&quot;</span>: <span class="hljs-string">&quot;ERROR&quot;</span>, <span class="hljs-string">&quot;error&quot;</span>: <span class="hljs-built_in">str</span>(exc)}))
+            failures.<span class="hljs-title function_ invoke__">append</span>({<span class="hljs-string">&quot;itemIdentifier&quot;</span>: message[<span class="hljs-string">&quot;messageId&quot;</span>]})
+    <span class="hljs-comment"># Requiere ReportBatchItemFailures en el event source mapping</span>
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;batchItemFailures&quot;</span>: failures}
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">process</span>(<span class="hljs-params">body, context</span>):
+    <span class="hljs-comment"># S3 envía un s3:TestEvent sin Records al configurar la notificación</span>
+    <span class="hljs-keyword">for</span> record <span class="hljs-keyword">in</span> body.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;Records&quot;</span>, []):
+        bucket = record[<span class="hljs-string">&quot;s3&quot;</span>][<span class="hljs-string">&quot;bucket&quot;</span>][<span class="hljs-string">&quot;name&quot;</span>]
+        <span class="hljs-comment"># La clave llega codificada como URL</span>
+        key = urllib.<span class="hljs-property">parse</span>.<span class="hljs-title function_ invoke__">unquote_plus</span>(record[<span class="hljs-string">&quot;s3&quot;</span>][<span class="hljs-string">&quot;object&quot;</span>][<span class="hljs-string">&quot;key&quot;</span>])
+        raw = s3.<span class="hljs-title function_ invoke__">get_object</span>(Bucket=bucket, Key=key)[<span class="hljs-string">&quot;Body&quot;</span>].<span class="hljs-title function_ invoke__">read</span>()
+        lines = gzip.<span class="hljs-title function_ invoke__">decompress</span>(raw).<span class="hljs-title function_ invoke__">decode</span>(<span class="hljs-string">&quot;utf-8&quot;</span>).<span class="hljs-title function_ invoke__">splitlines</span>()
+
+        stream = <span class="hljs-string">f&quot;<span class="hljs-subst">{context.aws_request_id}</span>-<span class="hljs-subst">{<span class="hljs-built_in">abs</span>(<span class="hljs-built_in">hash</span>(key))}</span>&quot;</span>
+        logs.<span class="hljs-title function_ invoke__">create_log_stream</span>(logGroupName=LOG_GROUP, logStreamName=stream)
+        now = <span class="hljs-built_in">int</span>(time.<span class="hljs-title function_ invoke__">time</span>() * <span class="hljs-number">1000</span>)
+        <span class="hljs-keyword">for</span> start <span class="hljs-keyword">in</span> <span class="hljs-built_in">range</span>(<span class="hljs-number">0</span>, <span class="hljs-built_in">len</span>(lines), <span class="hljs-number">1000</span>):
+            batch = [{<span class="hljs-string">&quot;timestamp&quot;</span>: now, <span class="hljs-string">&quot;message&quot;</span>: m} <span class="hljs-keyword">for</span> m <span class="hljs-keyword">in</span> lines[start:start + <span class="hljs-number">1000</span>] <span class="hljs-keyword">if</span> m]
+            <span class="hljs-keyword">if</span> batch:
+                logs.<span class="hljs-title function_ invoke__">put_log_events</span>(
+                    logGroupName=LOG_GROUP, logStreamName=stream, logEvents=batch
+                )</code></pre>
+<p>El <em>visibility timeout</em> de la cola debe superar al timeout de la función; AWS recomienda al menos seis veces.</p>
+<h2 id="4-auto-scaling">4. Auto scaling</h2>
+<h3 id="4-1-ec2-auto-scaling">4.1 EC2 Auto Scaling</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Política</th>
+<th>Cómo funciona</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Target tracking</strong></td>
+<td>Mantiene una métrica cerca de un objetivo; crea y administra sus alarmas</td>
+<td>Primera opción</td>
+</tr>
+<tr>
+<td><strong>Step scaling</strong></td>
+<td>Ajustes según cuánto se supera el umbral</td>
+<td>Respuesta más agresiva ante desvíos grandes</td>
+</tr>
+<tr>
+<td><strong>Simple scaling</strong></td>
+<td>Un ajuste y luego cooldown</td>
+<td>Heredada</td>
+</tr>
+<tr>
+<td><strong>Scheduled</strong></td>
+<td>Fecha u horario</td>
+<td>Picos conocidos</td>
+</tr>
+<tr>
+<td><strong>Predictive</strong></td>
+<td>Pronóstico a partir del historial</td>
+<td>Patrones cíclicos y arranque lento</td>
+</tr>
+</tbody></table></div>
+<p>Target tracking, métricas predefinidas: <code>ASGAverageCPUUtilization</code>, <code>ASGAverageNetworkIn</code>, <code>ASGAverageNetworkOut</code> y <code>ALBRequestCountPerTarget</code>. Hay además una variante de CPU de alta resolución.</p>
+<p>La métrica debe ser <strong>proporcional a la capacidad</strong>: al duplicar instancias, el valor por instancia baja a la mitad. No sirven <code>RequestCount</code> total, la latencia ni el número bruto de mensajes de SQS.</p>
+<p><strong>Escalar por SQS</strong>: usa <strong>backlog per instance</strong>.</p>
+<pre><code class="hljs">backlog per instance = ApproximateNumberOfMessagesVisible / instancias InService
+objetivo             = latencia aceptable / tiempo de proceso por mensaje
+
+Ejemplo: 10 s aceptables / 0.1 s por mensaje = 100 mensajes por instancia
+1500 mensajes / 10 instancias = 150 &gt; 100, escala a 15 instancias</code></pre>
+<p>Con metric math no hace falta publicar una métrica propia:</p>
+<pre><code class="hljs">  <span class="hljs-attr">BacklogPolicy:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AutoScaling::ScalingPolicy</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AutoScalingGroupName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">WorkersAsg</span>
+      <span class="hljs-attr">PolicyType:</span> <span class="hljs-string">TargetTrackingScaling</span>
+      <span class="hljs-attr">TargetTrackingConfiguration:</span>
+        <span class="hljs-attr">TargetValue:</span> <span class="hljs-number">100</span>
+        <span class="hljs-attr">CustomizedMetricSpecification:</span>
+          <span class="hljs-attr">Metrics:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">messages</span>
+              <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">false</span>
+              <span class="hljs-attr">MetricStat:</span>
+                <span class="hljs-attr">Stat:</span> <span class="hljs-string">Sum</span>
+                <span class="hljs-attr">Metric:</span>
+                  <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/SQS</span>
+                  <span class="hljs-attr">MetricName:</span> <span class="hljs-string">ApproximateNumberOfMessagesVisible</span>
+                  <span class="hljs-attr">Dimensions:</span>
+                    <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">QueueName</span>
+                      <span class="hljs-attr">Value:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">WorkQueue.QueueName</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">instances</span>
+              <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">false</span>
+              <span class="hljs-attr">MetricStat:</span>
+                <span class="hljs-attr">Stat:</span> <span class="hljs-string">Average</span>
+                <span class="hljs-attr">Metric:</span>
+                  <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/AutoScaling</span>
+                  <span class="hljs-attr">MetricName:</span> <span class="hljs-string">GroupInServiceInstances</span>   <span class="hljs-comment"># Requiere group metrics</span>
+                  <span class="hljs-attr">Dimensions:</span>
+                    <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">AutoScalingGroupName</span>
+                      <span class="hljs-attr">Value:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">WorkersAsg</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">backlog</span>
+              <span class="hljs-attr">Expression:</span> <span class="hljs-string">messages</span> <span class="hljs-string">/</span> <span class="hljs-string">instances</span>
+              <span class="hljs-attr">ReturnData:</span> <span class="hljs-literal">true</span></code></pre>
+<p>Con cero instancias, la división no produce datos. Mantén un mínimo de 1, o agrega una step policy para salir de cero.</p>
+<p>Comportamiento:</p>
+<ul>
+<li>Con varias políticas, escala hacia afuera si <strong>cualquiera</strong> lo pide y hacia adentro solo si <strong>todas</strong> lo permiten.</li>
+<li>No edites las alarmas <code>TargetTracking-*</code>: Auto Scaling las administra.</li>
+<li><strong>Instance warmup</strong> evita contar instancias que aún arrancan.</li>
+<li>Activa detailed monitoring para reaccionar cada minuto.</li>
+<li><strong>Lifecycle hooks</strong>: pausan el arranque (<code>Pending:Wait</code>) para configurar, o la terminación (<code>Terminating:Wait</code>) para subir logs a S3 antes de perder la instancia. La espera es de una hora por defecto; al agotarse, la terminación continúa.</li>
+<li><strong>Warm pools</strong>: instancias preinicializadas (<code>Stopped</code>, <code>Hibernated</code> o <code>Running</code>) para aplicaciones con arranque lento.</li>
+</ul>
+<p>Escalar por memoria exige el CloudWatch agent con la métrica agregada por <code>AutoScalingGroupName</code>.</p>
+<h3 id="4-2-application-auto-scaling">4.2 Application Auto Scaling</h3>
+<p>Servicio común para ECS services, DynamoDB, réplicas de Aurora, provisioned concurrency de Lambda, Spot Fleet, SageMaker y otros. Admite target tracking, step y scheduled. Requiere dos objetos: <strong>scalable target</strong> (mínimo y máximo) y <strong>scaling policy</strong>.</p>
+<pre><code class="hljs">aws application-autoscaling register-scalable-target \
+  <span class="hljs-attr">--service-namespace</span> ecs \
+  <span class="hljs-attr">--scalable-dimension</span> ecs:service:DesiredCount \
+  <span class="hljs-attr">--resource-id</span> service/prod/orders \
+  <span class="hljs-attr">--min-capacity</span> 2 <span class="hljs-attr">--max-capacity</span> 20
+
+aws application-autoscaling put-scaling-policy \
+  <span class="hljs-attr">--service-namespace</span> ecs \
+  <span class="hljs-attr">--scalable-dimension</span> ecs:service:DesiredCount \
+  <span class="hljs-attr">--resource-id</span> service/prod/orders \
+  <span class="hljs-attr">--policy-name</span> cpu60 <span class="hljs-attr">--policy-type</span> TargetTrackingScaling \
+  <span class="hljs-attr">--target-tracking-scaling-policy-configuration</span> <span class="hljs-string">&#x27;{
+    &quot;TargetValue&quot;: 60,
+    &quot;PredefinedMetricSpecification&quot;: {
+      &quot;PredefinedMetricType&quot;: &quot;ECSServiceAverageCPUUtilization&quot;
+    },
+    &quot;ScaleOutCooldown&quot;: 60,
+    &quot;ScaleInCooldown&quot;: 300
+  }&#x27;</span></code></pre>
+<h3 id="4-3-dynamodb">4.3 DynamoDB</h3>
+<ul>
+<li>Capacidad <strong>provisioned</strong> con auto scaling: utilización objetivo de 20 a 90 %.</li>
+<li>Sube tras 2 minutos consecutivos por encima del objetivo y baja tras 15 datos por debajo. Por eso <strong>no</strong> absorbe picos repentinos; la burst capacity cubre los breves.</li>
+<li>Los <strong>global secondary indexes</strong> se configuran <strong>aparte</strong>. Un GSI con poca capacidad limita las escrituras de la tabla base.</li>
+<li>Tráfico impredecible o en ráfagas: modo <strong>on-demand</strong>. Pico conocido: scheduled scaling.</li>
+<li>Ni auto scaling ni on-demand arreglan una <strong>partición caliente</strong>: hay que rediseñar la clave o usar caché (DAX).</li>
+</ul>
+<h3 id="4-4-almacenamiento-de-rds">4.4 Almacenamiento de RDS</h3>
+<p><code>MaxAllocatedStorage</code> activa storage autoscaling. RDS amplía cuando se cumplen las tres condiciones:</p>
+<ol>
+<li>El espacio libre es menor o igual al <strong>10 %</strong>.</li>
+<li>Se mantiene así al menos <strong>5 minutos</strong>.</li>
+<li>Terminó la optimización de almacenamiento anterior y no se superó el límite de modificaciones en 24 horas (hasta 4, según la documentación).</li>
+</ol>
+<p>Crece por el mayor de: 10 GiB, 10 % del asignado o el crecimiento previsto para 7 horas. <strong>Nunca reduce</strong>. No aplica a almacenamiento magnético, y Aurora no lo necesita porque su volumen crece solo. No queda registrado en CloudTrail; usa los eventos de RDS para notificar.</p>
+<p>Esto escala <strong>almacenamiento</strong>, no cómputo ni IOPS por carga. Para cómputo variable, Aurora Serverless v2; para lecturas, réplicas de Aurora con Application Auto Scaling.</p>
+<h3 id="4-5-ecs-servicio-e-infraestructura">4.5 ECS: servicio e infraestructura</h3>
+<p>Son dos niveles independientes:</p>
+<pre><code class="hljs">Service Auto Scaling: cuántas tareas        (Application Auto Scaling)
+Cluster Auto Scaling: cuántas instancias    (capacity provider + ASG)</code></pre>
+<p>Un <strong>capacity provider</strong> con managed scaling usa la métrica:</p>
+<pre><code class="hljs">CapacityProviderReservation = (instancias necesarias / instancias en ejecución) x 100</code></pre>
+<ul>
+<li><code>targetCapacity: 100</code> ajusta sin reserva. Un valor de 80 deja un 20 % libre para arrancar tareas más rápido.</li>
+<li>ECS crea y administra la política: <strong>no agregues otras</strong> al Auto Scaling group.</li>
+<li><strong>Managed termination protection</strong> evita terminar instancias con tareas. Requiere <em>instance scale-in protection</em> en el ASG.</li>
+<li>Sin capacity provider, las tareas quedan sin colocar por falta de recursos y nadie agrega instancias.</li>
+<li>En <strong>Fargate</strong> no hay instancias: solo se escala el servicio. <code>FARGATE_SPOT</code> se combina con <code>FARGATE</code> mediante pesos.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">Ec2CapacityProvider:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ECS::CapacityProvider</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AutoScalingGroupProvider:</span>
+        <span class="hljs-attr">AutoScalingGroupArn:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">EcsAsg</span>
+        <span class="hljs-attr">ManagedScaling:</span>
+          <span class="hljs-attr">Status:</span> <span class="hljs-string">ENABLED</span>
+          <span class="hljs-attr">TargetCapacity:</span> <span class="hljs-number">80</span>
+        <span class="hljs-attr">ManagedTerminationProtection:</span> <span class="hljs-string">ENABLED</span>   <span class="hljs-comment"># El ASG necesita scale-in protection</span></code></pre>
+<h3 id="4-6-eks">4.6 EKS</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Qué escala</th>
+<th>Cómo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Horizontal Pod Autoscaler</strong></td>
+<td>Réplicas de pods</td>
+<td>Métricas de metrics-server o personalizadas</td>
+</tr>
+<tr>
+<td><strong>Vertical Pod Autoscaler</strong></td>
+<td>Requests de CPU y memoria</td>
+<td>Ajusta las reservas; requiere metrics-server</td>
+</tr>
+<tr>
+<td><strong>KEDA</strong></td>
+<td>Pods según eventos, incluso desde cero</td>
+<td>Fuentes como SQS o CloudWatch</td>
+</tr>
+<tr>
+<td><strong>Cluster Autoscaler</strong></td>
+<td>Nodos, vía Auto Scaling groups</td>
+<td>Reacciona a pods pendientes</td>
+</tr>
+<tr>
+<td><strong>Karpenter</strong></td>
+<td>Nodos, lanzando EC2 directamente</td>
+<td>Elige tipo y tamaño según los pods; más rápido, consolida</td>
+</tr>
+<tr>
+<td><strong>EKS Auto Mode</strong></td>
+<td>Nodos y componentes básicos</td>
+<td>Administrado, basado en Karpenter</td>
+</tr>
+</tbody></table></div>
+<p>HPA no funciona sin <strong>metrics-server</strong> ni sin <code>resources.requests</code> en los pods. Si los pods quedan en <code>Pending</code>, falta capacidad de nodos: es trabajo de Cluster Autoscaler o Karpenter, no de HPA.</p>
+<h2 id="5-health-checks">5. Health checks</h2>
+<h3 id="5-1-alb-target-groups">5.1 ALB target groups</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Parámetro</th>
+<th>Rango</th>
+<th>Por defecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Interval</td>
+<td>5 a 300 s</td>
+<td>30 s</td>
+</tr>
+<tr>
+<td>Timeout</td>
+<td>2 a 120 s</td>
+<td>5 s</td>
+</tr>
+<tr>
+<td>Healthy threshold</td>
+<td>2 a 10</td>
+<td>5</td>
+</tr>
+<tr>
+<td>Unhealthy threshold</td>
+<td>2 a 10</td>
+<td>2</td>
+</tr>
+<tr>
+<td>Matcher</td>
+<td>200 a 499</td>
+<td>200</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Detección con los valores por defecto: 2 fallos cada 30 s, alrededor de un minuto.</li>
+<li>Un target recién registrado necesita <strong>un solo</strong> éxito para empezar a recibir tráfico.</li>
+<li><strong>Fail-open</strong>: si todos los targets están unhealthy, el ALB envía tráfico a todos.</li>
+<li>Códigos útiles: <code>Target.ResponseCodeMismatch</code>, <code>Target.Timeout</code>, <code>Target.FailedHealthChecks</code>, <code>Elb.RegistrationInProgress</code>, <code>Target.NotInUse</code>.</li>
+</ul>
+<p>Diseño del endpoint: un <em>shallow check</em> verifica el proceso; un <em>deep check</em> verifica también dependencias. Si <code>/health</code> consulta la base de datos y esta falla, <strong>todos</strong> los targets quedan unhealthy y el Auto Scaling group reemplaza instancias sanas. Para el balanceador, prefiere checks superficiales.</p>
+<h3 id="5-2-health-checks-en-auto-scaling">5.2 Health checks en Auto Scaling</h3>
+<ul>
+<li>Por defecto, el grupo solo usa los <strong>EC2 status checks</strong>. Una instancia con la aplicación caída sigue siendo <code>Healthy</code>.</li>
+<li>Activa el tipo <strong>ELB</strong> para reemplazar también según el target group.</li>
+<li>También admite checks de EBS, VPC Lattice y personalizados con <code>set-instance-health</code>.</li>
+<li><strong>Health check grace period</strong>: tiempo de gracia tras el arranque. Si es menor que el tiempo de inicio, el grupo entra en un ciclo de lanzar y terminar.</li>
+</ul>
+<pre><code class="hljs">aws autoscaling update-auto-scaling-group \
+  <span class="hljs-attr">--auto-scaling-group-name</span> web-asg \
+  <span class="hljs-attr">--health-check-type</span> ELB \
+  <span class="hljs-attr">--health-check-grace-period</span> 300</code></pre>
+<p>El ALB <strong>deja de enviar tráfico</strong> a un target unhealthy; no lo reemplaza. Quien reemplaza es Auto Scaling, y solo con el tipo ELB.</p>
+<h3 id="5-3-ecs">5.3 ECS</h3>
+<p>Tres fuentes: el health check del contenedor (<code>healthCheck</code> en la task definition), el del target group y el de Cloud Map. Si falla cualquiera, el servicio reemplaza la tarea. <code>healthCheckGracePeriodSeconds</code> da margen a aplicaciones lentas.</p>
+<h3 id="5-4-route-53">5.4 Route 53</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Qué evalúa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Endpoint</strong></td>
+<td>HTTP, HTTPS o TCP, con búsqueda de texto opcional</td>
+</tr>
+<tr>
+<td><strong>Calculated</strong></td>
+<td>Combina hasta 255 health checks hijos con AND, OR o quórum</td>
+</tr>
+<tr>
+<td><strong>CloudWatch alarm</strong></td>
+<td>El flujo de datos de la alarma</td>
+</tr>
+<tr>
+<td><strong>ARC routing control</strong></td>
+<td>Interruptor manual para failover</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Intervalo de <strong>30 s</strong> (estándar) o <strong>10 s</strong> (rápido, con costo adicional).</li>
+<li>Sano si <strong>más del 18 %</strong> de los checkers lo consideran sano.</li>
+<li>HTTP(S): conexión TCP en 4 s y respuesta 2xx o 3xx en los 2 s siguientes. La búsqueda de texto cubre los primeros 5,120 bytes.</li>
+<li>No valida el certificado en HTTPS.</li>
+<li>El firewall o security group debe permitir los rangos de IP de los health checkers.</li>
+</ul>
+<p><strong>Recursos privados</strong>: el patrón clásico es una métrica, una alarma y un health check basado en esa alarma, porque los checkers públicos no llegan a IP privadas.</p>
+<blockquote>
+<p><strong>Estado actual.</strong> Route 53 ofrece ahora health checks de <strong>endpoints privados</strong> que se originan desde tu VPC. El examen puede seguir esperando el patrón con alarma de CloudWatch.</p>
+</blockquote>
+<p>Límites del tipo CloudWatch: solo métricas de resolución estándar, sin M out of N, sin metric math, sin percentiles y en la misma cuenta. Evalúa los <strong>datos</strong>, no el estado de la alarma: <code>set-alarm-state</code> no cambia el health check. <code>InsufficientDataHealthStatus</code> define qué hacer sin datos.</p>
+<p>Para registros <strong>alias</strong> hacia un ALB, <code>EvaluateTargetHealth: true</code> usa la salud del balanceador sin crear un health check.</p>
+<p>Las métricas de health checks (<code>HealthCheckStatus</code> en <code>AWS/Route53</code>) están en <strong>us-east-1</strong>: la alarma debe crearse allí.</p>
+<h2 id="6-remediacion-con-aws-config">6. Remediación con AWS Config</h2>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Cambio en un recurso&quot;] --&gt; B[&quot;Config evalúa&quot;] --&gt; C[&quot;NON_COMPLIANT&quot;]:::bad
+  C --&gt; D[&quot;SSM Automation document&quot;] --&gt; E[&quot;Recurso corregido&quot;]:::ok
+  C --&gt; F[&quot;EventBridge&quot;] --&gt; G[&quot;SNS (notificar)&quot;]
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<ul>
+<li>La acción es un <strong>documento de SSM Automation</strong>, administrado (<code>AWS-DisablePublicAccessForSecurityGroup</code>, <code>AWSConfigRemediation-*</code>) o propio. Lee su alcance: <code>AWS-DisablePublicAccessForSecurityGroup</code> solo cierra los puertos SSH y RDP abiertos a todas las IP.</li>
+<li><strong>Manual o automática</strong>. Si es automática, se puede fijar el número de intentos (5 por defecto) y el intervalo. Al agotarlos, Config crea una <em>remediation exception</em> para ese recurso.</li>
+<li>Requiere un rol (<code>AutomationAssumeRole</code>) que confíe en <code>ssm.amazonaws.com</code> y tenga permisos sobre el recurso.</li>
+<li><code>RESOURCE_ID</code> pasa el recurso incumplidor al documento.</li>
+<li>No está disponible para service-linked rules.</li>
+<li>Puede ejecutarse sobre recursos ya corregidos si la evaluación era antigua: el documento debe ser idempotente.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">RestrictedSsh:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::ConfigRule</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">restricted-ssh</span>
+      <span class="hljs-attr">Source:</span>
+        <span class="hljs-attr">Owner:</span> <span class="hljs-string">AWS</span>
+        <span class="hljs-attr">SourceIdentifier:</span> <span class="hljs-string">INCOMING_SSH_DISABLED</span>
+      <span class="hljs-attr">Scope:</span>
+        <span class="hljs-attr">ComplianceResourceTypes:</span> [<span class="hljs-string">&quot;AWS::EC2::SecurityGroup&quot;</span>]
+
+  <span class="hljs-attr">RestrictedSshRemediation:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::RemediationConfiguration</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">RestrictedSsh</span>
+      <span class="hljs-attr">TargetType:</span> <span class="hljs-string">SSM_DOCUMENT</span>
+      <span class="hljs-attr">TargetId:</span> <span class="hljs-string">AWS-DisablePublicAccessForSecurityGroup</span>
+      <span class="hljs-attr">Automatic:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">MaximumAutomaticAttempts:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">RetryAttemptSeconds:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">GroupId:</span>
+          <span class="hljs-attr">ResourceValue:</span>
+            <span class="hljs-attr">Value:</span> <span class="hljs-string">RESOURCE_ID</span>
+        <span class="hljs-attr">AutomationAssumeRole:</span>
+          <span class="hljs-attr">StaticValue:</span>
+            <span class="hljs-attr">Values:</span> [<span class="hljs-type">!GetAtt</span> <span class="hljs-string">RemediationRole.Arn</span>]</code></pre>
+<p>¿Config o EventBridge?</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Elige</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mantener un estado y cubrir recursos <strong>ya existentes</strong></td>
+<td>Config con remediación</td>
+</tr>
+<tr>
+<td>Reaccionar a una <strong>llamada concreta</strong> en segundos</td>
+<td>EventBridge sobre CloudTrail</td>
+</tr>
+<tr>
+<td><strong>Impedir</strong> la acción</td>
+<td>SCP o política de IAM</td>
+</tr>
+<tr>
+<td>Aplicar a toda la organización</td>
+<td>Conformance pack con remediación</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-agentes-en-ec2">7. Agentes en EC2</h2>
+<h3 id="7-1-ssm-agent">7.1 SSM Agent</h3>
+<p>Ejecuta Run Command, Session Manager, Patch Manager, Inventory y State Manager. <strong>No</strong> publica métricas del sistema. Requisitos para que una instancia sea nodo administrado:</p>
+<ol>
+<li>Agente instalado y en ejecución. Viene en muchas AMI de Amazon Linux, Ubuntu y Windows.</li>
+<li>Permisos: <code>AmazonSSMManagedInstanceCore</code> en el instance profile, o <strong>Default Host Management Configuration</strong> a nivel de cuenta y Region.</li>
+<li>Conectividad saliente por 443 a <code>ssm</code> y <code>ssmmessages</code> (y <code>ec2messages</code> en versiones antiguas), por NAT o interface endpoints.</li>
+</ol>
+<p>No necesita puertos de entrada ni SSH.</p>
+<h3 id="7-2-desplegar-el-cloudwatch-agent-en-una-flota">7.2 Desplegar el CloudWatch agent en una flota</h3>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">InstallCwAgent:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::Association</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AssociationName:</span> <span class="hljs-string">install-cloudwatch-agent</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">AWS-ConfigureAWSPackage</span>
+      <span class="hljs-attr">Targets:</span> [{ <span class="hljs-attr">Key:</span> <span class="hljs-string">&quot;tag:Monitoring&quot;</span>, <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;enabled&quot;</span>] }]
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">action:</span> [<span class="hljs-string">Install</span>]
+        <span class="hljs-attr">name:</span> [<span class="hljs-string">AmazonCloudWatchAgent</span>]
+      <span class="hljs-attr">ScheduleExpression:</span> <span class="hljs-string">rate(1</span> <span class="hljs-string">day)</span>
+
+  <span class="hljs-attr">ConfigureCwAgent:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::Association</span>
+    <span class="hljs-attr">DependsOn:</span> <span class="hljs-string">InstallCwAgent</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AssociationName:</span> <span class="hljs-string">configure-cloudwatch-agent</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">AmazonCloudWatch-ManageAgent</span>
+      <span class="hljs-attr">Targets:</span> [{ <span class="hljs-attr">Key:</span> <span class="hljs-string">&quot;tag:Monitoring&quot;</span>, <span class="hljs-attr">Values:</span> [<span class="hljs-string">&quot;enabled&quot;</span>] }]
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">action:</span> [<span class="hljs-string">configure</span>]
+        <span class="hljs-attr">mode:</span> [<span class="hljs-string">ec2</span>]
+        <span class="hljs-attr">optionalConfigurationSource:</span> [<span class="hljs-string">ssm</span>]
+        <span class="hljs-attr">optionalConfigurationLocation:</span> [<span class="hljs-string">AmazonCloudWatch-linux</span>]
+        <span class="hljs-attr">optionalRestart:</span> [<span class="hljs-string">&quot;yes&quot;</span>]
+      <span class="hljs-attr">ScheduleExpression:</span> <span class="hljs-string">rate(1</span> <span class="hljs-string">day)</span></code></pre>
+<p><code>DependsOn</code> ordena la creación de las asociaciones, no su ejecución en cada instancia. En una instancia nueva la configuración puede fallar la primera vez y corregirse en la siguiente ejecución. Si el orden es crítico, usa un documento compuesto con ambos pasos o instala el agente en la AMI.</p>
+<h2 id="8-arquitecturas-de-referencia">8. Arquitecturas de referencia</h2>
+<p><strong>Autorreparación de un servicio web</strong></p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;ALB health check&quot;] --&gt; B[&quot;Target unhealthy&quot;]:::bad
+  B --&gt; C[&quot;El ALB deja de&lt;br/&gt;enviar tráfico&quot;]
+  B --&gt; D[&quot;El ASG (tipo ELB)&lt;br/&gt;reemplaza la instancia&quot;] --&gt; E[&quot;Un lifecycle hook sube los&lt;br/&gt;logs a S3 antes de terminar&quot;]
+  B --&gt; F[&quot;Alarma&lt;br/&gt;UnHealthyHostCount &gt; 0&quot;] --&gt; G[&quot;SNS&quot;]
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p><strong>Respuesta a un cambio de seguridad</strong></p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;AuthorizeSecurityGroupIngress&quot;] --&gt; B[&quot;CloudTrail&quot;] --&gt; C[&quot;EventBridge&quot;]:::key
+  C --&gt; D[&quot;SSM Automation&lt;br/&gt;revoca la regla&quot;]
+  C --&gt; E[&quot;SNS con&lt;br/&gt;input transformer&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p><strong>Alertas desde logs</strong></p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Aplicación&quot;] --&gt; B[&quot;CloudWatch Logs&quot;]:::key
+  B --&gt; C[&quot;metric filter&quot;] --&gt; D[&quot;Alarma&quot;] --&gt; E[&quot;SNS&quot;] --&gt; F[&quot;Equipo&quot;]
+  B --&gt; G[&quot;subscription filter&quot;] --&gt; H[&quot;Firehose&quot;]
+  H --&gt; I[&quot;OpenSearch&quot;]
+  H --&gt; J[(&quot;S3&quot;)]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p><strong>Failover entre Regions</strong></p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  R[&quot;Route 53&lt;br/&gt;failover&quot;]:::key
+  R --&gt;|&quot;primario&lt;br/&gt;(health check)&quot;| A[&quot;ALB us-east-1&quot;]
+  R -.-&gt;|&quot;secundario&quot;| B[&quot;ALB us-west-2&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<h2 id="9-decisiones-de-examen">9. Decisiones de examen</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Por qué no otra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Escalar workers según una cola</td>
+<td>Target tracking sobre backlog per instance</td>
+<td>CPU puede ser baja con la cola llena</td>
+</tr>
+<tr>
+<td>Pico diario a la misma hora y arranque lento</td>
+<td>Predictive o scheduled scaling</td>
+<td>Target tracking reacciona tarde</td>
+</tr>
+<tr>
+<td>Tareas de ECS en EC2 sin espacio</td>
+<td>Capacity provider con managed scaling</td>
+<td>Service Auto Scaling solo pide más tareas</td>
+</tr>
+<tr>
+<td>Pods en <code>Pending</code> y tipos de instancia variados</td>
+<td>Karpenter</td>
+<td>HPA crea más pods pendientes</td>
+</tr>
+<tr>
+<td>RDS se queda sin disco</td>
+<td>Storage autoscaling</td>
+<td>Una alarma con Lambda agrega código</td>
+</tr>
+<tr>
+<td>Tráfico de DynamoDB impredecible</td>
+<td>On-demand</td>
+<td>Auto scaling reacciona en minutos</td>
+</tr>
+<tr>
+<td>Instancia con la app caída no se reemplaza</td>
+<td>Health check type ELB en el ASG</td>
+<td>El status check de EC2 solo ve la máquina</td>
+</tr>
+<tr>
+<td>Failover DNS de un recurso privado</td>
+<td>Health check basado en alarma</td>
+<td>El checker público no llega</td>
+</tr>
+<tr>
+<td>Corregir buckets públicos existentes y futuros</td>
+<td>Config con remediación automática</td>
+<td>EventBridge solo ve cambios nuevos</td>
+</tr>
+<tr>
+<td>Mensaje legible a SNS desde un evento</td>
+<td>Input transformer</td>
+<td>Lambda añade código</td>
+</tr>
+<tr>
+<td>Varios consumidores de un objeto creado</td>
+<td>S3 a EventBridge, o SNS fan-out</td>
+<td>Dos notificaciones solapadas se rechazan</td>
+</tr>
+<tr>
+<td>No perder eventos si el target falla</td>
+<td>DLQ en el target</td>
+<td>Los reintentos terminan a las 24 horas</td>
+</tr>
+<tr>
+<td>Reprocesar eventos de ayer</td>
+<td>Archive y replay</td>
+<td>La DLQ guarda solo los fallidos</td>
+</tr>
+<tr>
+<td>Fallo del host de EC2 conservando la IP</td>
+<td>Recover</td>
+<td>Auto Scaling crea otra instancia con otra IP</td>
+</tr>
+</tbody></table></div>
+<h2 id="10-trampas-tipicas">10. Trampas típicas</h2>
+<ol>
+<li>El ALB retira targets; el <strong>ASG</strong> los reemplaza, y solo con health check type ELB.</li>
+<li><code>RequestCount</code> no sirve para target tracking; <code>ALBRequestCountPerTarget</code>, sí.</li>
+<li>RDS storage autoscaling nunca reduce y no escala cómputo.</li>
+<li>Los GSI de DynamoDB necesitan su propio auto scaling.</li>
+<li>S3 Event Notifications no entrega a SQS FIFO.</li>
+<li>Las llamadas de API llegan a EventBridge solo si hay un trail que las registre.</li>
+<li>Un target de EventBridge sin permisos falla en silencio si no hay DLQ ni alarma sobre <code>FailedInvocations</code>.</li>
+<li>Las alarmas con anomaly detection y las composite no accionan Auto Scaling.</li>
+<li>Un health check que revisa la base de datos puede tumbar toda la flota.</li>
+<li>El health check de Route 53 basado en alarma no sigue <code>set-alarm-state</code>.</li>
+<li>SSM Agent no recolecta memoria.</li>
+<li>En ECS, dos políticas sobre el ASG de un capacity provider chocan entre sí.</li>
+</ol>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>La regla coincide y Lambda no corre</td>
+<td>Falta <code>AWS::Lambda::Permission</code></td>
+<td>Agregar permiso para <code>events.amazonaws.com</code></td>
+</tr>
+<tr>
+<td>La regla nunca coincide</td>
+<td>Mayúsculas, valor fuera de un array, o falta un trail</td>
+<td><code>test-event-pattern</code>; revisar <code>TriggeredRules</code></td>
+</tr>
+<tr>
+<td>S3 no permite guardar la notificación</td>
+<td>Política del destino o solapamiento de prefijos</td>
+<td>Corregir política o filtros</td>
+</tr>
+<tr>
+<td>La cola cifrada no recibe eventos de S3</td>
+<td>La CMK no autoriza a <code>s3.amazonaws.com</code></td>
+<td>Ampliar la key policy</td>
+</tr>
+<tr>
+<td>El ASG lanza y termina en bucle</td>
+<td>Grace period corto o health check mal configurado</td>
+<td>Ampliar el período; revisar ruta, puerto y security group</td>
+</tr>
+<tr>
+<td>El ASG no reduce</td>
+<td>Otra política lo impide, scale-in protection o mínimo alcanzado</td>
+<td>Revisar políticas y protecciones</td>
+</tr>
+<tr>
+<td>Target tracking tarda en reaccionar</td>
+<td>Basic monitoring</td>
+<td>Activar detailed monitoring</td>
+</tr>
+<tr>
+<td>Targets unhealthy con <code>Target.Timeout</code></td>
+<td>Security group o puerto</td>
+<td>Permitir el security group del ALB</td>
+</tr>
+<tr>
+<td>Tareas de ECS sin colocar</td>
+<td>Sin capacidad ni capacity provider</td>
+<td>Asociarlo y revisar CPU y memoria</td>
+</tr>
+<tr>
+<td>HPA muestra <code>&lt;unknown&gt;</code></td>
+<td>Sin metrics-server o sin requests</td>
+<td>Instalarlo y definir requests</td>
+</tr>
+<tr>
+<td>La remediación de Config falla</td>
+<td>Rol sin permisos o parámetro incorrecto</td>
+<td><code>describe-remediation-execution-status</code> y el historial de Automation</td>
+</tr>
+<tr>
+<td>La instancia no aparece en Systems Manager</td>
+<td>Rol, red o agente</td>
+<td>Revisar los tres requisitos</td>
+</tr>
+<tr>
+<td>Health check de Route 53 fallando con la app sana</td>
+<td>Firewall bloquea los checkers</td>
+<td>Permitir sus rangos</td>
+</tr>
+</tbody></table></div>
+<h2 id="12-laboratorio-opcional">12. Laboratorio opcional</h2>
+<p>Notificación de cambios de estado de EC2 con mensaje personalizado. Costo mínimo (una instancia pequeña y SNS); elimínalo todo al final.</p>
+<ol>
+<li><p>Crea un topic SNS y confirma tu correo.</p>
+</li>
+<li><p>Despliega la plantilla de la sección 2.3, agregando <code>OpsTopic</code> y <code>EventsDlq</code>.</p>
+</li>
+<li><p>Lanza y termina una instancia <code>t3.micro</code>. Debe llegar un mensaje legible.</p>
+</li>
+<li><p>Quita <code>sns:Publish</code> de la política del topic y repite. Comprueba <code>FailedInvocations</code> y el mensaje en la DLQ.</p>
+</li>
+<li><p>Limpieza:</p>
+<pre><code class="hljs">aws cloudformation delete-stack <span class="hljs-attr">--stack-name</span> lab-events
+aws ec2 describe-instances <span class="hljs-attr">--filters</span> Name=instance-state-name,Values=running \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;Reservations[].Instances[].InstanceId&#x27;</span></code></pre>
+</li>
+</ol>
+<h2 id="13-lista-de-repaso-rapido">13. Lista de repaso rápido</h2>
+<ul>
+<li>EventBridge: campos AND, arrays OR; 24 h y 185 reintentos; DLQ por target; input transformer.</li>
+<li>Resource policy para Lambda, SNS, SQS y Logs; rol para el resto.</li>
+<li>S3: notificación directa a SNS, SQS estándar y Lambda; EventBridge para lo demás.</li>
+<li>Target tracking necesita una métrica proporcional a la capacidad.</li>
+<li>Backlog per instance = mensajes / instancias en servicio.</li>
+<li>DynamoDB: 2 minutos para subir; GSI aparte.</li>
+<li>RDS storage: 10 % libre, 5 minutos, solo crece.</li>
+<li>ECS: <code>CapacityProviderReservation</code>; Fargate no usa instancias.</li>
+<li>EKS: HPA para pods, Karpenter o Cluster Autoscaler para nodos.</li>
+<li>ALB: 30 s, 5 s, 5 y 2; fail-open.</li>
+<li>Route 53: 30 o 10 s, 18 %, hasta 255 hijos en calculated.</li>
+<li>Config detecta y remedia con SSM Automation; SCP previene.</li>
+<li>SSM Agent administra; CloudWatch agent mide.</li>
+</ul>
+<h2 id="14-fuentes">14. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/improved-failure-recovery-for-amazon-eventbridge/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/improved-failure-recovery-for-amazon-eventbridge/</a></li>
+<li><a href="https://repost.aws/knowledge-center/eventbridge-resolve-failedinvocation-errors" target="_blank" rel="noopener">https://repost.aws/knowledge-center/eventbridge-resolve-failedinvocation-errors</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-health-checks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-health-checks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.Autoscaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.Autoscaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cluster-auto-scaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cluster-auto-scaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/autoscaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/autoscaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/application/target-group-health-checks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/dns-failover-determining-health-of-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/APIReference/API_AlarmIdentifier.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/APIReference/API_AlarmIdentifier.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/remediation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/remediation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-actions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-actions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/unified-cloudwatch-agent" target="_blank" rel="noopener">https://repost.aws/knowledge-center/unified-cloudwatch-agent</a></li>
+<li><a href="https://repost.aws/knowledge-center/lambda-retrying-valid-sqs-messages" target="_blank" rel="noopener">https://repost.aws/knowledge-center/lambda-retrying-valid-sqs-messages</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/monitoring-health-checks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/monitoring-health-checks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-lifecycle.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-lifecycle.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-warm-pools.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/horizontal-pod-autoscaler.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/horizontal-pod-autoscaler.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/vertical-pod-autoscaler.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/vertical-pod-autoscaler.html</a></li>
+<li><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/patterns/event-driven-auto-scaling-with-eks-pod-identity-and-keda.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/prescriptive-guidance/latest/patterns/event-driven-auto-scaling-with-eks-pod-identity-and-keda.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disablepublicaccessforsecuritygroup.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disablepublicaccessforsecuritygroup.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-block-public-s3.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-block-public-s3.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/restricted-ssh.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/restricted-ssh.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/getting-started-with-cloudwatch-agent-and-collectd/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/getting-started-with-cloudwatch-agent-and-collectd/</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="13b-monitoreo-automatizacion-eventos"> Capítulo estudiado</label><div class="pn"><a href="13a-monitoreo-analisis-alertas.html">Anterior: Monitoreo II: auditoría, análisis y alertas</a><a href="14-eventos-y-arquitecturas.html">Siguiente: Fuentes de eventos y arquitecturas event-driven (task 5.1)</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-de-la-guia-del-examen-y-por-que-importa">1. Qué cubre de la guía del examen y por qué importa</a><a class="d2" href="#2-eventbridge">2. EventBridge</a><a class="d3" href="#2-1-componentes">2.1 Componentes</a><a class="d3" href="#2-2-patrones-de-evento">2.2 Patrones de evento</a><a class="d3" href="#2-3-input-transformer">2.3 Input transformer</a><a class="d3" href="#2-4-permisos-y-fallos">2.4 Permisos y fallos</a><a class="d3" href="#2-5-entre-cuentas-y-regions">2.5 Entre cuentas y Regions</a><a class="d2" href="#3-eventos-de-s3">3. Eventos de S3</a><a class="d3" href="#3-1-notificaciones-directas-o-eventbridge">3.1 Notificaciones directas o EventBridge</a><a class="d3" href="#3-2-procesar-logs-de-s3-hacia-opensearch-o-cloudwatch-logs">3.2 Procesar logs de S3 hacia OpenSearch o CloudWatch Logs</a><a class="d2" href="#4-auto-scaling">4. Auto scaling</a><a class="d3" href="#4-1-ec2-auto-scaling">4.1 EC2 Auto Scaling</a><a class="d3" href="#4-2-application-auto-scaling">4.2 Application Auto Scaling</a><a class="d3" href="#4-3-dynamodb">4.3 DynamoDB</a><a class="d3" href="#4-4-almacenamiento-de-rds">4.4 Almacenamiento de RDS</a><a class="d3" href="#4-5-ecs-servicio-e-infraestructura">4.5 ECS: servicio e infraestructura</a><a class="d3" href="#4-6-eks">4.6 EKS</a><a class="d2" href="#5-health-checks">5. Health checks</a><a class="d3" href="#5-1-alb-target-groups">5.1 ALB target groups</a><a class="d3" href="#5-2-health-checks-en-auto-scaling">5.2 Health checks en Auto Scaling</a><a class="d3" href="#5-3-ecs">5.3 ECS</a><a class="d3" href="#5-4-route-53">5.4 Route 53</a><a class="d2" href="#6-remediacion-con-aws-config">6. Remediación con AWS Config</a><a class="d2" href="#7-agentes-en-ec2">7. Agentes en EC2</a><a class="d3" href="#7-1-ssm-agent">7.1 SSM Agent</a><a class="d3" href="#7-2-desplegar-el-cloudwatch-agent-en-una-flota">7.2 Desplegar el CloudWatch agent en una flota</a><a class="d2" href="#8-arquitecturas-de-referencia">8. Arquitecturas de referencia</a><a class="d2" href="#9-decisiones-de-examen">9. Decisiones de examen</a><a class="d2" href="#10-trampas-tipicas">10. Trampas típicas</a><a class="d2" href="#11-troubleshooting">11. Troubleshooting</a><a class="d2" href="#12-laboratorio-opcional">12. Laboratorio opcional</a><a class="d2" href="#13-lista-de-repaso-rapido">13. Lista de repaso rápido</a><a class="d2" href="#14-fuentes">14. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

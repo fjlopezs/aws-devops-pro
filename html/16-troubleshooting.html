@@ -1,0 +1,1890 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Troubleshooting de fallos de sistemas y aplicaciones (task 5.3) | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html" class="on" aria-current="page">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="troubleshooting-de-fallos-de-sistemas-y-aplicaciones-task-5-3">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p><strong>Domain 5: Incident and Event Response (14%)</strong>. Task statement 5.3: diagnosticar fallos de sistemas y aplicaciones.</p>
+<ul>
+<li>Conocimientos: métricas y logging (CloudWatch, X-Ray), servicios de salud (AWS Health, CloudWatch, Systems Manager OpsCenter) y análisis de causa raíz.</li>
+<li>Skills: analizar despliegues fallidos (CodePipeline, CodeBuild, CodeDeploy, CloudFormation, CloudWatch synthetic monitoring) e incidentes de procesos fallidos (Auto Scaling, Amazon ECS, Amazon EKS).</li>
+</ul>
+<p>Las preguntas dan un síntoma y dos o tres datos sueltos. Uno de ellos decide la respuesta: &quot;no hay logs de los scripts&quot;, &quot;todos los eventos aparecen como Skipped&quot;, &quot;exit code 137&quot;, &quot;solo falla en las subnets privadas&quot;. Este capítulo es un catálogo de esas parejas síntoma y causa.</p>
+<h2 id="2-metodo-de-analisis-de-causa-raiz">2. Método de análisis de causa raíz</h2>
+<pre><code class="hljs">1. Delimitar     Qué falla, desde cuándo, a quién afecta, qué sigue funcionando
+2. Mitigar       Rollback, desvío de tráfico, escalar. Antes que entender del todo
+3. Correlacionar Qué cambió: despliegues, CloudTrail, Config timeline, AWS Health
+4. Hipótesis     Una cada vez, con una prueba que pueda descartarla
+5. Confirmar     Reproducir o encontrar la evidencia (log, traza, evento)
+6. Corregir      La causa, no el síntoma, y en el código de IaC
+7. Prevenir      Alarma, test, canary, runbook, regla de Config. Post-mortem sin culpables</code></pre>
+<h3 id="2-1-que-herramienta-responde-a-que-pregunta">2.1 Qué herramienta responde a qué pregunta</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pregunta</th>
+<th>Herramienta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>¿Quién cambió esto y cuándo?</td>
+<td>CloudTrail</td>
+</tr>
+<tr>
+<td>¿Cómo estaba configurado antes?</td>
+<td>AWS Config timeline</td>
+</tr>
+<tr>
+<td>¿Es un problema de AWS?</td>
+<td>AWS Health</td>
+</tr>
+<tr>
+<td>¿Qué dicen los logs de todos los servicios a la vez?</td>
+<td>CloudWatch Logs Insights</td>
+</tr>
+<tr>
+<td>¿Qué salto de la petición es lento o falla?</td>
+<td>X-Ray, Application Signals</td>
+</tr>
+<tr>
+<td>¿Lo nota el usuario?</td>
+<td>Synthetics (sintético), RUM (usuarios reales)</td>
+</tr>
+<tr>
+<td>¿Llega el paquete?</td>
+<td>VPC Flow Logs</td>
+</tr>
+<tr>
+<td>¿Debería llegar según la configuración?</td>
+<td>Reachability Analyzer</td>
+</tr>
+<tr>
+<td>¿Qué policy deniega?</td>
+<td>Mensaje de error, IAM policy simulator, <code>decode-authorization-message</code></td>
+</tr>
+<tr>
+<td>¿Qué hay dentro de la instancia o el contenedor?</td>
+<td>Session Manager, ECS Exec, <code>kubectl</code></td>
+</tr>
+<tr>
+<td>¿Dónde sigo el problema?</td>
+<td>OpsCenter</td>
+</tr>
+</tbody></table></div>
+<h3 id="2-2-consultas-de-logs-insights-para-un-incidente">2.2 Consultas de Logs Insights para un incidente</h3>
+<pre><code class="hljs">fields @timestamp, @logStream, @message
+| filter @message like /(?i)(error|exception|timed out)/
+| stats count(*) as n by bin(5m), @logStream
+| sort n desc</code></pre>
+<pre><code class="hljs"># Lambda: duración, memoria usada y arranques en frío
+filter @type = &quot;REPORT&quot;
+| stats max(@duration) as maxDur, pct(@duration, 99) as p99,
+        max(@maxMemoryUsed) / 1000 / 1000 as usedMB,
+        max(@memorySize) / 1000 / 1000 as sizeMB,
+        count(@initDuration) as coldStarts by bin(5m)</code></pre>
+<pre><code class="hljs"># CloudTrail en CloudWatch Logs: denegaciones por principal y acción
+fields @timestamp, userIdentity.arn, eventSource, eventName, errorCode
+| filter errorCode in [&quot;AccessDenied&quot;, &quot;Client.UnauthorizedOperation&quot;]
+| stats count(*) as n by userIdentity.arn, eventSource, eventName
+| sort n desc</code></pre>
+<h2 id="3-herramientas-de-observabilidad-y-su-estado-actual">3. Herramientas de observabilidad y su estado actual</h2>
+<h3 id="3-1-aws-x-ray">3.1 AWS X-Ray</h3>
+<ul>
+<li><strong>Trace</strong>: el recorrido completo de una petición. <strong>Segment</strong>: el trabajo de un servicio. <strong>Subsegment</strong>: una llamada interna o a otro servicio.</li>
+<li><strong>Annotations</strong>: indexadas, se pueden filtrar (<code>annotation.customer = &quot;vip&quot;</code>). <strong>Metadata</strong>: no indexada.</li>
+<li><strong>Sampling</strong>: por defecto, la primera petición de cada segundo y el 5% del resto. Las reglas se cambian de forma centralizada, sin redesplegar.</li>
+<li><strong>Trace map</strong>: verde correcto, amarillo errores 4xx, rojo fallos 5xx, morado throttling 429.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>No hay trazas</td>
+<td>Role sin <code>xray:PutTraceSegments</code> y <code>xray:PutTelemetryRecords</code></td>
+<td><code>AWSXRayDaemonWriteAccess</code></td>
+</tr>
+<tr>
+<td>No hay trazas en ECS o EC2</td>
+<td>Falta el daemon, el CloudWatch agent o el collector</td>
+<td>Sidecar o agente</td>
+</tr>
+<tr>
+<td>Lambda sin trazas</td>
+<td>Active tracing desactivado</td>
+<td><code>TracingConfig: Active</code></td>
+</tr>
+<tr>
+<td>Traza cortada entre servicios</td>
+<td>No se propaga <code>X-Amzn-Trace-Id</code></td>
+<td>Instrumentar el cliente HTTP</td>
+</tr>
+<tr>
+<td>Falta la petición concreta</td>
+<td>Muestreo</td>
+<td>Regla de muestreo más alta para esa ruta</td>
+</tr>
+<tr>
+<td>Subred privada sin trazas</td>
+<td>Sin salida</td>
+<td>NAT o interface endpoint de X-Ray</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Estado actual.</strong> Los <strong>SDK y el daemon de X-Ray</strong> están en modo mantenimiento desde el 25 de febrero de 2026: solo reciben correcciones de seguridad. El <strong>servicio</strong> X-Ray continúa. AWS recomienda instrumentar con <strong>OpenTelemetry</strong> (ADOT o CloudWatch agent). El examen sigue preguntando por segments, annotations y daemon.</p>
+</blockquote>
+<h3 id="3-2-cloudwatch-synthetics">3.2 CloudWatch Synthetics</h3>
+<p>Un <strong>canary</strong> es un script programado (Node.js con Puppeteer o Playwright, Python con Selenium, o Java) que se ejecuta sobre Lambda y prueba endpoints como lo haría un usuario. Detecta fallos aunque no haya tráfico real.</p>
+<ul>
+<li>Resultados en S3 (capturas, archivos HAR, logs), métricas <code>SuccessPercent</code>, <code>Duration</code> y <code>Failed</code> en el namespace <code>CloudWatchSynthetics</code>, y logs en <code>/aws/lambda/cwsyn-&lt;nombre&gt;-&lt;id&gt;</code>.</li>
+<li>Blueprints: heartbeat, API, broken link checker, visual monitoring, canary recorder y GUI workflow.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>El canary falla tras un despliegue</td>
+<td>El despliegue rompió la página</td>
+<td>Rollback y revisar captura y HAR</td>
+</tr>
+<tr>
+<td>Falla solo el canary, los usuarios bien</td>
+<td>WAF o bot control lo bloquea</td>
+<td>Regla que permita el canary</td>
+</tr>
+<tr>
+<td><code>Waiting for selector ... failed</code></td>
+<td>Cambió la interfaz</td>
+<td>Actualizar el script; revisar la captura</td>
+</tr>
+<tr>
+<td>Timeout en un canary dentro de una VPC</td>
+<td>Sin NAT ni endpoints para S3 y CloudWatch</td>
+<td>NAT o VPC endpoints</td>
+</tr>
+<tr>
+<td>No alcanza un endpoint interno</td>
+<td>El canary no está en la VPC</td>
+<td>Configurar subnets y SG</td>
+</tr>
+<tr>
+<td>Sin artefactos</td>
+<td>Role sin permisos en el bucket</td>
+<td><code>s3:PutObject</code>, <code>s3:GetBucketLocation</code></td>
+</tr>
+</tbody></table></div>
+<p>Uso en despliegues: una alarma sobre <code>SuccessPercent</code> conectada al rollback de CodeDeploy o CloudFormation.</p>
+<h3 id="3-3-devops-guru-e-investigaciones">3.3 DevOps Guru e investigaciones</h3>
+<p><strong>DevOps Guru</strong> aplica ML a métricas y eventos para detectar anomalías operativas y crea <em>insights</em> (reactivos y proactivos) con recomendaciones. Puede generar OpsItems.</p>
+<blockquote>
+<p><strong>Estado actual.</strong> DevOps Guru no admite clientes nuevos desde el 29 de octubre de 2026, y su soporte termina el <strong>30 de septiembre de 2027</strong>. Alternativas: anomaly detection de CloudWatch y Amazon DevOps Agent. En el examen, &quot;ML-powered service that detects abnormal operating patterns with minimal configuration&quot; describe a DevOps Guru.</p>
+</blockquote>
+<p>Relacionados: <strong>CloudWatch investigations</strong> (análisis asistido por IA con informe de incidente), <strong>Application Signals</strong> (SLO y métricas de aplicación), <strong>Container Insights</strong>, <strong>Lambda Insights</strong>, <strong>Contributor Insights</strong> (top-N, por ejemplo qué IP o qué clave genera la carga).</p>
+<h3 id="3-4-aws-health-y-opscenter">3.4 AWS Health y OpsCenter</h3>
+<p>Consulta AWS Health <strong>pronto</strong>: evita una hora buscando en tu código un problema de AWS. OpsCenter agrupa el problema con sus recursos, alarmas y runbooks.</p>
+<h2 id="4-codepipeline">4. CodePipeline</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Dónde mirar</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>El push no inicia el pipeline</td>
+<td>Falta la regla de EventBridge (CodeCommit, S3, ECR) o los trigger filters no coinciden</td>
+<td>Regla de EventBridge, triggers V2</td>
+<td>Crear la regla; revisar branch, tag o file path</td>
+</tr>
+<tr>
+<td>La fuente S3 no se detecta</td>
+<td>El bucket no emite eventos o no tiene versionado</td>
+<td>Propiedades del bucket</td>
+<td>Activar EventBridge y versioning</td>
+</tr>
+<tr>
+<td>Conexión de GitHub en <code>PENDING</code></td>
+<td>Creada por API o IaC y sin autorizar</td>
+<td>Consola de Developer Tools</td>
+<td>Completar el handshake a mano</td>
+</tr>
+<tr>
+<td>Source: permiso denegado</td>
+<td>El service role no tiene <code>codeconnections:UseConnection</code></td>
+<td>Detalle de la acción</td>
+<td>Añadir el permiso</td>
+</tr>
+<tr>
+<td>Una acción cross-account falla con AccessDenied</td>
+<td>Artefactos cifrados con <code>aws/s3</code></td>
+<td>Bucket y key policy</td>
+<td>Customer managed key, bucket policy y role en la cuenta destino</td>
+</tr>
+<tr>
+<td>Acción en otra Region: <code>InternalError</code> o artefacto no encontrado</td>
+<td>Falta el artifact store en esa Region</td>
+<td><code>artifactStores</code></td>
+<td>Un bucket por Region</td>
+</tr>
+<tr>
+<td>CodeBuild no puede leer el repo en full clone</td>
+<td>El role de <strong>CodeBuild</strong> no tiene acceso a la conexión</td>
+<td>Log del build</td>
+<td><code>codeconnections:UseConnection</code> en ese role</td>
+</tr>
+<tr>
+<td><code>CodeDeployToECS</code>: <code>Exception while trying to read the task definition artifact file</code></td>
+<td>Nombre de fichero incorrecto, artefacto equivocado o demasiado grande</td>
+<td>Artefacto de entrada</td>
+<td>Corregir <code>TaskDefinitionTemplatePath</code> y contenido</td>
+</tr>
+<tr>
+<td>Deploy estándar a ECS: <code>imagedefinitions.json</code> no válido</td>
+<td>Formato o nombre de contenedor incorrecto</td>
+<td>Artefacto</td>
+<td><code>[{&quot;name&quot;:&quot;web&quot;,&quot;imageUri&quot;:&quot;...&quot;}]</code></td>
+</tr>
+<tr>
+<td>Ejecuciones sustituidas por otras</td>
+<td>Modo <code>SUPERSEDED</code></td>
+<td>Historial</td>
+<td><code>QUEUED</code> o <code>PARALLEL</code></td>
+</tr>
+<tr>
+<td>No deja reintentar una stage</td>
+<td>Cambió la estructura del pipeline</td>
+<td>Historial</td>
+<td>Nueva ejecución</td>
+</tr>
+<tr>
+<td>La stage queda esperando</td>
+<td>Manual approval sin respuesta</td>
+<td>Estado de la acción</td>
+<td>Aprobar; caduca a los 7 días por defecto</td>
+</tr>
+<tr>
+<td>Falla el rollback de stage</td>
+<td>No hay ejecución previa correcta con la misma estructura</td>
+<td>Historial</td>
+<td>Desplegar la versión anterior como ejecución nueva</td>
+</tr>
+</tbody></table></div>
+<p>Pautas: el error de CodePipeline suele ser un resumen. Ve al servicio que ejecutó la acción (log del build, despliegue de CodeDeploy, eventos del stack).</p>
+<p>Para distinguir roles: el <strong>service role del pipeline</strong> arranca acciones y mueve artefactos; el <strong>role de CodeBuild</strong> ejecuta los comandos del buildspec; el <strong>role de la acción</strong> (cross-account) es el que se asume en la cuenta destino; el <strong>role de CloudFormation</strong> crea los recursos.</p>
+<h2 id="5-codebuild">5. CodeBuild</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AccessDenied</code> en un comando del buildspec</td>
+<td>Falta permiso en el <strong>service role de CodeBuild</strong></td>
+<td>Añadirlo a ese role, no al del pipeline</td>
+</tr>
+<tr>
+<td><code>Parameter does not exist</code> o <code>AccessDeniedException</code> en <code>DOWNLOAD_SOURCE</code></td>
+<td>El role no puede leer el parámetro; el autogenerado solo cubre <code>/CodeBuild/</code></td>
+<td><code>ssm:GetParameters</code> y <code>kms:Decrypt</code></td>
+</tr>
+<tr>
+<td><code>Cannot connect to the Docker daemon</code></td>
+<td>Falta <strong>privileged mode</strong></td>
+<td>Activarlo</td>
+</tr>
+<tr>
+<td><code>BUILD_CONTAINER_UNABLE_TO_PULL_IMAGE</code></td>
+<td>Permisos de ECR, imagen inexistente o sin red</td>
+<td>Repository policy, <code>imagePullCredentialsType</code>, NAT</td>
+</tr>
+<tr>
+<td><code>toomanyrequests</code> de Docker Hub</td>
+<td>Límite de descargas anónimas</td>
+<td>Autenticarse, pull through cache de ECR o ECR Public</td>
+</tr>
+<tr>
+<td>Build colgado y timeout en VPC</td>
+<td>Subnet sin NAT; CodeBuild en VPC no recibe IP pública</td>
+<td>Subnet privada con NAT o endpoints</td>
+</tr>
+<tr>
+<td><code>INSUFFICIENT_SUBNET</code> en <code>QUEUED</code></td>
+<td>Subnet sin IP libres</td>
+<td>Más subnets o más grandes</td>
+</tr>
+<tr>
+<td>Variables perdidas entre comandos</td>
+<td><code>version: 0.1</code> ejecuta cada comando en un shell</td>
+<td><code>version: 0.2</code></td>
+</tr>
+<tr>
+<td><code>Build container found dead before completing the build</code></td>
+<td>Sin memoria, o imagen no compatible</td>
+<td>Compute type mayor</td>
+</tr>
+<tr>
+<td><code>YAML_FILE_ERROR</code></td>
+<td>Buildspec mal formado o en otra ruta</td>
+<td>Validar YAML, <code>--buildspec</code></td>
+</tr>
+<tr>
+<td>No encuentra artefactos</td>
+<td>Ruta de <code>artifacts.files</code> o <code>base-directory</code> errónea</td>
+<td><code>ls -R</code> en <code>post_build</code></td>
+</tr>
+<tr>
+<td>Se suben artefactos pese a fallar los tests</td>
+<td><code>post_build</code> corre aunque <code>build</code> falle</td>
+<td>Comprobar <code>CODEBUILD_BUILD_SUCCEEDING</code> u <code>on-failure: ABORT</code></td>
+</tr>
+<tr>
+<td>Lento en cada ejecución</td>
+<td>Sin caché</td>
+<td>Caché local (capas Docker, source) o S3</td>
+</tr>
+<tr>
+<td><code>x509: certificate signed by unknown authority</code></td>
+<td>Certificado propio</td>
+<td>Instalar la CA o configurar el certificado del source</td>
+</tr>
+<tr>
+<td>Builds en cola mucho tiempo</td>
+<td>Límite de concurrencia</td>
+<td>Pedir cuota; reserved capacity</td>
+</tr>
+</tbody></table></div>
+<p><strong>Depuración interactiva</strong>: con <code>codebuild-breakpoint</code> en el buildspec y la opción de session debugging, entras en el contenedor con Session Manager. El role necesita permisos de <code>ssmmessages</code>.</p>
+<h2 id="6-codedeploy-en-ec2">6. CodeDeploy en EC2</h2>
+<h3 id="6-1-donde-mirar">6.1 Dónde mirar</h3>
+<pre><code class="hljs">aws deploy get-deployment <span class="hljs-attr">--deployment-id</span> d-EXAMPLE \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;deploymentInfo.[status,errorInformation]&#x27;</span>
+aws deploy get-deployment-target <span class="hljs-attr">--deployment-id</span> d-EXAMPLE <span class="hljs-attr">--target-id</span> i-0123456789abcdef0
+<span class="hljs-comment"># En la instancia</span>
+<span class="hljs-built_in">sudo</span> systemctl status codedeploy-agent
+<span class="hljs-built_in">sudo</span> <span class="hljs-built_in">tail</span> <span class="hljs-attr">-100</span> /var/log/aws/codedeploy-agent/codedeploy-agent.log
+<span class="hljs-built_in">sudo</span> less /opt/codedeploy-agent/deployment-root/deployment-logs/codedeploy-agent-deployments.log</code></pre>
+<h3 id="6-2-orden-de-los-eventos-en-un-despliegue-in-place-con-balanceador">6.2 Orden de los eventos en un despliegue in-place con balanceador</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph P1[&quot;Antes de instalar (con ELB)&quot;]
+    direction TB
+    A1[&quot;BeforeBlockTraffic&quot;] --&gt; A2[&quot;BlockTraffic&quot;] --&gt; A3[&quot;AfterBlockTraffic&quot;]
+  end
+  subgraph P2[&quot;Siempre&quot;]
+    direction TB
+    B1[&quot;ApplicationStop&quot;] --&gt; B2[&quot;DownloadBundle&quot;] --&gt; B3[&quot;BeforeInstall&quot;] --&gt; B4[&quot;Install&quot;] --&gt; B5[&quot;AfterInstall&quot;] --&gt; B6[&quot;ApplicationStart&quot;] --&gt; B7[&quot;ValidateService&quot;]
+  end
+  subgraph P3[&quot;Después de validar (con ELB)&quot;]
+    direction TB
+    C1[&quot;BeforeAllowTraffic&quot;] --&gt; C2[&quot;AllowTraffic&quot;] --&gt; C3[&quot;AfterAllowTraffic&quot;]
+  end
+  P1 --&gt; P2 --&gt; P3</pre></div>
+<p><code>DownloadBundle</code>, <code>Install</code>, <code>BlockTraffic</code> y <code>AllowTraffic</code> son internos: no admiten scripts.</p>
+<p><strong>Dato clave:</strong> <code>ApplicationStop</code>, <code>BeforeBlockTraffic</code> y <code>AfterBlockTraffic</code> ejecutan los scripts de la <strong>última revisión instalada con éxito</strong>, no de la nueva. Un script roto en esa revisión hace fallar <strong>todos</strong> los despliegues siguientes, aunque la nueva lo corrija.</p>
+<h3 id="6-3-catalogo">6.3 Catálogo</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Todos</strong> los eventos <code>Skipped</code> y <code>HEALTH_CONSTRAINTS</code></td>
+<td>Agente parado, sin instalar, sin red (443) o sin instance profile</td>
+<td>Instalar o arrancar el agente, corregir red y role, reiniciar el agente</td>
+</tr>
+<tr>
+<td><code>Missing credentials</code></td>
+<td>Instancia lanzada sin instance profile</td>
+<td>Asociarlo y reiniciar el agente</td>
+</tr>
+<tr>
+<td><code>ApplicationStop</code> falla siempre</td>
+<td>Script malo en la revisión anterior</td>
+<td><code>--ignore-application-stop-failures</code></td>
+</tr>
+<tr>
+<td><code>DownloadBundle</code> falla: <code>UnknownError: not opened for reading</code></td>
+<td>El <strong>instance profile</strong> no puede leer S3, o el bucket está en otra Region</td>
+<td><code>s3:GetObject</code> y <code>kms:Decrypt</code> en el instance profile</td>
+</tr>
+<tr>
+<td><code>The specified file already exists at this location</code></td>
+<td>El fichero no lo creó CodeDeploy o cambió el deployment group</td>
+<td><code>fileExistsBehavior: OVERWRITE</code> o <code>RETAIN</code>, o borrar en <code>BeforeInstall</code></td>
+</tr>
+<tr>
+<td><code>AllowTraffic</code> falla <strong>sin logs</strong></td>
+<td>Health check del target group mal configurado</td>
+<td>Revisar path, puerto y códigos en el ELB</td>
+</tr>
+<tr>
+<td>Se agota el tiempo en <code>ApplicationStart</code></td>
+<td>Un proceso en segundo plano mantiene abiertos stdout y stderr</td>
+<td><code>&gt; /dev/null 2&gt; /dev/null &lt; /dev/null &amp;</code> o systemd</td>
+</tr>
+<tr>
+<td><code>Script at specified location ... failed to complete in N seconds</code></td>
+<td><code>timeout</code> del hook corto</td>
+<td>Subirlo o acelerar el script</td>
+</tr>
+<tr>
+<td><code>The overall deployment failed because too many individual instances failed</code></td>
+<td>Se rompió minimum healthy hosts</td>
+<td>Ver los eventos de la primera instancia fallida</td>
+</tr>
+<tr>
+<td><code>AppSpec file not found</code></td>
+<td><code>appspec.yml</code> no está en la raíz del bundle</td>
+<td>Empaquetar el contenido, no la carpeta</td>
+</tr>
+<tr>
+<td><code>Permission denied</code> en un script</td>
+<td>Sin bit de ejecución o <code>runas</code> incorrecto</td>
+<td><code>chmod +x</code>, <code>runas: root</code></td>
+</tr>
+<tr>
+<td>No se encuentran instancias</td>
+<td>Los tags no coinciden</td>
+<td>Revisar grupos de tags (AND entre grupos, OR dentro)</td>
+</tr>
+<tr>
+<td>El agente falla con <code>InvalidSignatureException</code></td>
+<td>Reloj desincronizado</td>
+<td>Chrony / Amazon Time Sync</td>
+</tr>
+<tr>
+<td>El rollback automático no conserva datos</td>
+<td>El rollback es un <strong>despliegue nuevo</strong> de la última revisión buena</td>
+<td>Diseñar scripts reversibles; migraciones compatibles</td>
+</tr>
+</tbody></table></div>
+<h3 id="6-4-minimum-healthy-hosts">6.4 Minimum healthy hosts</h3>
+<ul>
+<li><code>HOST_COUNT</code> o <code>FLEET_PERCENT</code>. En porcentaje se redondea hacia arriba.</li>
+<li>El despliegue sigue mientras las instancias sanas no bajen del mínimo.</li>
+<li>Con 10 instancias y 85%, el mínimo es 9. Se despliega de una en una y un segundo fallo no cabe; en la práctica basta un fallo para que no pueda continuar, porque actualizar otra dejaría 8 sanas.</li>
+<li>Con <code>AllAtOnce</code>, el despliegue se da por bueno si <strong>al menos una</strong> instancia tuvo éxito.</li>
+<li><code>OneAtATime</code> tolera que falle la <strong>última</strong>.</li>
+</ul>
+<h3 id="6-5-codedeploy-con-auto-scaling">6.5 CodeDeploy con Auto Scaling</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Instancias que se lanzan y terminan en bucle</td>
+<td>El despliegue falla en las nuevas; el lifecycle hook devuelve <code>ABANDON</code></td>
+<td>Corregir la revisión; ver logs antes de que terminen (suspender <code>Terminate</code>)</td>
+</tr>
+<tr>
+<td>Instancias nuevas con versión vieja</td>
+<td>Se lanzaron en mitad de un despliegue</td>
+<td>CodeDeploy lanza un despliegue de seguimiento; comprobarlo o redesplegar</td>
+</tr>
+<tr>
+<td><code>Heartbeat Timeout</code></td>
+<td>Agente no instalado a tiempo, o user data muy largo</td>
+<td>Agente en la AMI; user data más corto</td>
+</tr>
+<tr>
+<td>Hook huérfano tras borrar el deployment group</td>
+<td>El hook de CodeDeploy sigue en el ASG</td>
+<td>Borrarlo</td>
+</tr>
+<tr>
+<td>Blue/green falla al crear el ASG</td>
+<td>El service role no tiene <code>ec2:RunInstances</code>, <code>ec2:CreateTags</code> e <code>iam:PassRole</code> con launch template</td>
+<td>Añadirlos</td>
+</tr>
+<tr>
+<td>Un scale-in rompe el despliegue</td>
+<td>El ASG termina instancias en curso</td>
+<td>Suspender procesos durante el despliegue</td>
+</tr>
+</tbody></table></div>
+<h3 id="6-6-codedeploy-en-ecs-y-lambda">6.6 CodeDeploy en ECS y Lambda</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Blue/green de ECS se queda en <code>Install</code></td>
+<td>Las tasks nuevas no llegan a estar sanas</td>
+<td>Eventos del service y <code>stoppedReason</code></td>
+</tr>
+<tr>
+<td>Rollback por el hook <code>AfterAllowTestTraffic</code></td>
+<td>La Lambda de validación devolvió <code>Failed</code> o no llamó a <code>PutLifecycleEventHookExecutionStatus</code></td>
+<td>Permiso <code>codedeploy:PutLifecycleEventHookExecutionStatus</code> y revisar la función</td>
+</tr>
+<tr>
+<td>El hook espera una hora</td>
+<td>La función nunca informa del estado</td>
+<td>Llamar siempre a la API, también en el error</td>
+</tr>
+<tr>
+<td>Canary de Lambda revierte</td>
+<td>Alarma en <code>ALARM</code></td>
+<td>Revisar la métrica por alias y versión</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-cloudformation">7. CloudFormation</h2>
+<h3 id="7-1-primero-el-evento-correcto">7.1 Primero, el evento correcto</h3>
+<p>En la lista de eventos busca <strong>el primer</strong> <code>CREATE_FAILED</code> o <code>UPDATE_FAILED</code> en orden cronológico. Los siguientes suelen decir <code>Resource creation cancelled</code>: son consecuencia. En stacks anidados, baja al stack hijo.</p>
+<pre><code class="hljs">aws cloudformation describe-stack-events <span class="hljs-attr">--stack-name</span> app \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;reverse(StackEvents[?contains(ResourceStatus, `FAILED`)].[Timestamp,LogicalResourceId,ResourceStatusReason])&#x27;</span> \
+  <span class="hljs-attr">--output</span> table</code></pre>
+<p>Para que los recursos fallidos no desaparezcan mientras investigas: <code>--disable-rollback</code> u <code>--on-failure DO_NOTHING</code>.</p>
+<h3 id="7-2-catalogo">7.2 Catálogo</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma o estado</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ROLLBACK_COMPLETE</code> y no deja actualizar</td>
+<td>Falló la <strong>primera</strong> creación</td>
+<td>Borrar el stack y crearlo de nuevo</td>
+</tr>
+<tr>
+<td><code>UPDATE_ROLLBACK_FAILED</code></td>
+<td>El rollback no pudo restaurar un recurso (cambiado o borrado fuera, permisos, cuota)</td>
+<td>Arreglar la causa y <code>continue-update-rollback</code>; si no hay más remedio, <code>--resources-to-skip</code></td>
+</tr>
+<tr>
+<td><code>DELETE_FAILED</code></td>
+<td>Bucket no vacío, SG en uso, recurso con protección</td>
+<td>Vaciar o liberar; <code>--retain-resources</code>; <code>FORCE_DELETE_STACK</code></td>
+</tr>
+<tr>
+<td><code>WaitCondition timed out</code> o <code>Failed to receive N resource signal(s)</code></td>
+<td><code>cfn-signal</code> no se ejecutó, user data falló o sin salida a internet</td>
+<td><code>/var/log/cloud-init-output.log</code>, <code>cfn-init.log</code>; NAT o endpoint de CloudFormation</td>
+</tr>
+<tr>
+<td>Custom resource bloqueado en <code>CREATE_IN_PROGRESS</code></td>
+<td>La Lambda no respondió a la <code>ResponseURL</code></td>
+<td><code>try/except</code> que siempre responda; <code>ServiceTimeout</code>; salida a S3 si está en VPC</td>
+</tr>
+<tr>
+<td><code>Requires capabilities: [CAPABILITY_NAMED_IAM]</code></td>
+<td>La plantilla crea IAM</td>
+<td>Aceptar la capability</td>
+</tr>
+<tr>
+<td><code>No updates are to be performed</code></td>
+<td>Plantilla y parámetros iguales</td>
+<td>Normal; en CI usar <code>deploy --no-fail-on-empty-changeset</code></td>
+</tr>
+<tr>
+<td><code>Export ... cannot be deleted as it is in use by</code></td>
+<td>Otro stack importa el output</td>
+<td>Quitar el <code>ImportValue</code> antes</td>
+</tr>
+<tr>
+<td><code>already exists</code></td>
+<td>Nombre fijo ya ocupado, o recurso retenido</td>
+<td>Nombre generado o resource import</td>
+</tr>
+<tr>
+<td><code>Circular dependency between resources</code></td>
+<td>Referencias mutuas (dos SG, por ejemplo)</td>
+<td>Reglas de SG en recursos separados</td>
+</tr>
+<tr>
+<td><code>API: ec2:... You are not authorized</code></td>
+<td>Role del stack o SCP</td>
+<td><code>decode-authorization-message</code>; ajustar el role</td>
+</tr>
+<tr>
+<td><code>Template validation error</code> o <code>Unresolved resource dependencies</code></td>
+<td>Referencia inexistente</td>
+<td><code>cfn-lint</code>, <code>validate-template</code></td>
+</tr>
+<tr>
+<td>La actualización reemplazó la base de datos</td>
+<td>Propiedad con <em>Replacement</em></td>
+<td>Change set antes; <code>DeletionPolicy</code> y <code>UpdateReplacePolicy</code>; stack policy</td>
+</tr>
+<tr>
+<td>ASG: <code>Received 0 SUCCESS signal(s)</code> en una actualización</td>
+<td><code>UpdatePolicy</code> con <code>WaitOnResourceSignals</code> sin señal</td>
+<td>Corregir <code>cfn-signal</code> y <code>PauseTime</code></td>
+</tr>
+<tr>
+<td>El stack se queda horas en un ECS service</td>
+<td>Tasks que no se estabilizan</td>
+<td>Eventos de ECS; circuit breaker</td>
+</tr>
+</tbody></table></div>
+<p><strong>Sobre <code>--resources-to-skip</code>.</strong> Solo admite recursos en <code>UPDATE_FAILED</code> por el propio rollback. CloudFormation los marca como completos aunque no lo estén: el stack queda incoherente con la realidad. Después hay que corregir la plantilla o el recurso.</p>
+<pre><code class="hljs">aws cloudformation continue-update-rollback <span class="hljs-attr">--stack-name</span> app \
+  <span class="hljs-attr">--resources-to-skip</span> MyDbInstance</code></pre>
+<h3 id="7-3-stacksets">7.3 StackSets</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Instancia <code>OUTDATED</code></td>
+<td>La operación falló o no llegó a esa cuenta</td>
+<td>Ver <code>StatusReason</code>; repetir la operación</td>
+</tr>
+<tr>
+<td>Instancia <code>INOPERABLE</code></td>
+<td>Un borrado falló y quedó inconsistente</td>
+<td><code>delete-stack-instances --retain-stacks</code> y limpiar a mano</td>
+</tr>
+<tr>
+<td><code>Account ... should have &#39;AWSCloudFormationStackSetExecutionRole&#39; role with trust relationship</code></td>
+<td>Falta el role en self-managed</td>
+<td>Crear el role en la cuenta destino</td>
+</tr>
+<tr>
+<td>Cuentas nuevas sin desplegar</td>
+<td>Auto-deployment desactivado o permisos self-managed</td>
+<td>Service-managed con auto-deployment</td>
+</tr>
+<tr>
+<td>Operación <code>FAILED</code> con parte sin ejecutar</td>
+<td>Se superó failure tolerance</td>
+<td>Corregir y subir la tolerancia si procede</td>
+</tr>
+<tr>
+<td>La management account no recibe el stack</td>
+<td>Service-managed no despliega en ella</td>
+<td>Stack normal o self-managed</td>
+</tr>
+<tr>
+<td><code>SKIPPED_SUSPENDED_ACCOUNT</code></td>
+<td>Cuenta suspendida</td>
+<td>Sacarla del target</td>
+</tr>
+<tr>
+<td>Falla solo en una Region</td>
+<td>Region opt-in no activada, AMI o servicio no disponible</td>
+<td>Activar Region; mapear por Region</td>
+</tr>
+<tr>
+<td><code>AlreadyExists</code> en un role de IAM en la segunda Region</td>
+<td>IAM es global y el StackSet crea el mismo nombre dos veces</td>
+<td>Separar los recursos globales en una sola Region</td>
+</tr>
+<tr>
+<td>Operación lenta</td>
+<td>Despliegue secuencial</td>
+<td><code>RegionConcurrencyType: PARALLEL</code>, <code>MaxConcurrent</code> mayor</td>
+</tr>
+<tr>
+<td>Cuentas bloqueadas por SCP</td>
+<td>La SCP deniega la acción o Region</td>
+<td>Excepción para el execution role</td>
+</tr>
+</tbody></table></div>
+<h2 id="8-auto-scaling-groups">8. Auto Scaling groups</h2>
+<pre><code class="hljs">aws autoscaling describe-scaling-activities <span class="hljs-attr">--auto-scaling-group-name</span> web-asg \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;Activities[].[StartTime,StatusCode,StatusMessage,Cause]&#x27;</span> <span class="hljs-attr">--output</span> table</code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma o mensaje</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Instancias que se lanzan y mueren en bucle, &quot;unhealthy&quot;</td>
+<td>Grace period menor que el arranque, o el health check del ELB falla</td>
+<td>Subir <code>HealthCheckGracePeriod</code>; corregir el endpoint</td>
+</tr>
+<tr>
+<td>La app no responde pero no se sustituye</td>
+<td>Health check de tipo <code>EC2</code>, no <code>ELB</code></td>
+<td>Activar <code>ELB</code></td>
+</tr>
+<tr>
+<td><code>InsufficientInstanceCapacity</code></td>
+<td>Sin capacidad de ese tipo en la AZ</td>
+<td>Más AZ, mixed instances, otro tipo</td>
+</tr>
+<tr>
+<td><code>Client.InternalError: Client error on launch</code></td>
+<td>La service-linked role no puede usar la <strong>KMS key</strong> del EBS</td>
+<td>Key policy o grant para <code>AWSServiceRoleForAutoScaling</code></td>
+</tr>
+<tr>
+<td><code>The image id ... does not exist</code></td>
+<td>AMI borrada, de otra Region o sin compartir</td>
+<td>Actualizar el launch template</td>
+</tr>
+<tr>
+<td><code>The security group ... does not exist</code></td>
+<td>SG borrado</td>
+<td>Actualizar el launch template</td>
+</tr>
+<tr>
+<td><code>Your quota allows for 0 more running instance(s)</code></td>
+<td>Cuota de vCPU</td>
+<td>Service Quotas</td>
+</tr>
+<tr>
+<td><code>Your requested instance type is not supported in your requested Availability Zone</code></td>
+<td>Tipo no disponible en la AZ</td>
+<td>Cambiar subnets o tipo</td>
+</tr>
+<tr>
+<td>No escala aunque la alarma salta</td>
+<td>Proceso suspendido, <code>MaxSize</code> alcanzado o cooldown</td>
+<td><code>describe-auto-scaling-groups</code>: <code>SuspendedProcesses</code></td>
+</tr>
+<tr>
+<td>Instancias en servicio que no están en el target group</td>
+<td><code>AddToLoadBalancer</code> suspendido al lanzarse</td>
+<td>Reanudar y <strong>registrarlas a mano</strong></td>
+</tr>
+<tr>
+<td>Queda en <code>Pending:Wait</code></td>
+<td>Lifecycle hook sin completar</td>
+<td><code>complete-lifecycle-action</code></td>
+</tr>
+<tr>
+<td>No lanza y el proceso <code>Launch</code> aparece suspendido solo</td>
+<td>Suspensión administrativa tras fallos prolongados</td>
+<td>Corregir y <code>resume-processes</code></td>
+</tr>
+<tr>
+<td>Escala de más o hace flapping</td>
+<td>Métrica no proporcional o warmup corto</td>
+<td>Target tracking adecuado, <code>DefaultInstanceWarmup</code></td>
+</tr>
+<tr>
+<td>Un cambio de launch template no se nota</td>
+<td>No afecta a lo existente</td>
+<td>Instance refresh</td>
+</tr>
+<tr>
+<td>El reparto entre AZ queda desigual</td>
+<td><code>AZRebalance</code> suspendido</td>
+<td>Reanudarlo</td>
+</tr>
+</tbody></table></div>
+<p>Efectos de suspender procesos: <code>Launch</code> detiene el escalado hacia fuera y los reemplazos; <code>Terminate</code> detiene el escalado hacia dentro; <code>ReplaceUnhealthy</code> deja las instancias malas en su sitio, útil para investigar; <code>HealthCheck</code> deja de marcar unhealthy.</p>
+<h2 id="9-amazon-ecs">9. Amazon ECS</h2>
+<h3 id="9-1-donde-mirar">9.1 Dónde mirar</h3>
+<pre><code class="hljs">aws ecs describe-services <span class="hljs-attr">--cluster</span> prod <span class="hljs-attr">--services</span> web <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;services[0].events[:10]&#x27;</span>
+aws ecs describe-tasks <span class="hljs-attr">--cluster</span> prod <span class="hljs-attr">--tasks</span> EXAMPLE-task-id \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;tasks[].[stopCode,stoppedReason,containers[].[name,exitCode,reason]]&#x27;</span></code></pre>
+<p>Las tasks detenidas solo se pueden consultar durante <strong>aproximadamente una hora</strong>. Para conservarlas, regla de EventBridge sobre <code>ECS Task State Change</code> con <code>lastStatus: STOPPED</code> hacia CloudWatch Logs.</p>
+<h3 id="9-2-exit-codes">9.2 Exit codes</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Código</th>
+<th>Significado</th>
+<th>Siguiente paso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>Terminó bien. En un service es un problema: el proceso principal no debe acabar</td>
+<td>Comando en primer plano</td>
+</tr>
+<tr>
+<td>1</td>
+<td>Error de la aplicación</td>
+<td>Logs</td>
+</tr>
+<tr>
+<td>126 / 127</td>
+<td>Comando no ejecutable / no encontrado</td>
+<td><code>ENTRYPOINT</code>, permisos</td>
+</tr>
+<tr>
+<td><strong>137</strong></td>
+<td>SIGKILL: <strong>falta de memoria</strong> o no atendió a SIGTERM dentro de <code>stopTimeout</code> (30 s)</td>
+<td>Si <code>reason</code> dice <code>OutOfMemoryError</code>, subir memoria; si no, gestionar SIGTERM</td>
+</tr>
+<tr>
+<td><strong>139</strong></td>
+<td>Segmentation fault</td>
+<td>Binario, librería nativa, arquitectura</td>
+</tr>
+<tr>
+<td><strong>143</strong></td>
+<td>SIGTERM: parada ordenada (despliegue, scale-in, health check)</td>
+<td>Mirar quién la pidió en <code>stoppedReason</code></td>
+</tr>
+<tr>
+<td>255</td>
+<td>Error sin código definido o contenedor que no arrancó bien</td>
+<td>Logs</td>
+</tr>
+</tbody></table></div>
+<h3 id="9-3-catalogo">9.3 Catálogo</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th><code>stoppedReason</code> o síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CannotPullContainerError: ... i/o timeout</code></td>
+<td>Subnet sin salida a ECR</td>
+<td>NAT, o endpoints <code>ecr.api</code>, <code>ecr.dkr</code> y <strong>gateway de S3</strong></td>
+</tr>
+<tr>
+<td><code>CannotPullContainerError: ... not found</code></td>
+<td>Tag o digest inexistente</td>
+<td>Corregir; revisar lifecycle policy de ECR</td>
+</tr>
+<tr>
+<td><code>CannotPullContainerError</code> con 403</td>
+<td><strong>Execution role</strong> sin permisos o repository policy cross-account</td>
+<td><code>AmazonECSTaskExecutionRolePolicy</code> y policy del repo</td>
+</tr>
+<tr>
+<td><code>ResourceInitializationError: unable to pull secrets or registry auth</code></td>
+<td>Execution role o red hacia Secrets Manager, SSM o KMS</td>
+<td>Permisos en el <strong>execution</strong> role; endpoints o NAT</td>
+</tr>
+<tr>
+<td><code>ResourceInitializationError: failed to validate logger args</code></td>
+<td>El log group no existe o no hay red a CloudWatch Logs</td>
+<td>Crear el log group; endpoint <code>logs</code></td>
+</tr>
+<tr>
+<td>La app recibe <code>AccessDenied</code> al llamar a S3 o DynamoDB</td>
+<td>Permisos en el role equivocado</td>
+<td>Van en el <strong>task role</strong></td>
+</tr>
+<tr>
+<td><code>Task failed ELB health checks</code></td>
+<td>Path, puerto, SG o arranque lento</td>
+<td><code>healthCheckGracePeriodSeconds</code>; SG del ALB a las tasks</td>
+</tr>
+<tr>
+<td><code>Task failed container health checks</code></td>
+<td>El comando no existe en la imagen o falla</td>
+<td>Instalar <code>curl</code> o cambiar el comando; <code>startPeriod</code></td>
+</tr>
+<tr>
+<td><code>Essential container in task exited</code></td>
+<td>Un contenedor essential terminó</td>
+<td>Exit code y logs</td>
+</tr>
+<tr>
+<td><code>OutOfMemoryError: Container killed due to memory usage</code></td>
+<td>Superó el límite duro</td>
+<td>Subir memoria o corregir la fuga</td>
+</tr>
+<tr>
+<td><code>unable to place a task because no container instance met all of its requirements</code></td>
+<td>Sin CPU, memoria, puertos o atributos (EC2)</td>
+<td>Capacity provider con managed scaling, <code>awsvpc</code></td>
+</tr>
+<tr>
+<td>Despliegue que nunca acaba</td>
+<td>Tasks nuevas que fallan sin circuit breaker</td>
+<td><code>deploymentCircuitBreaker</code> con <code>rollback: true</code></td>
+</tr>
+<tr>
+<td>El despliegue no avanza con <code>minimumHealthyPercent</code> 100 y <code>maximumPercent</code> 100</td>
+<td>No puede ni parar ni lanzar</td>
+<td>Dar margen en uno de los dos</td>
+</tr>
+<tr>
+<td>502 o 504 al desplegar</td>
+<td>La app muere antes de terminar conexiones</td>
+<td>Gestionar SIGTERM, <code>stopTimeout</code> acorde al deregistration delay</td>
+</tr>
+<tr>
+<td><code>exec format error</code></td>
+<td>Imagen de otra arquitectura (ARM y x86)</td>
+<td><code>runtimePlatform</code> e imagen multi-arch</td>
+</tr>
+<tr>
+<td>ECS Exec no conecta</td>
+<td><code>enableExecuteCommand</code> desactivado, o task role sin <code>ssmmessages</code></td>
+<td>Activar y redesplegar</td>
+</tr>
+</tbody></table></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Role</th>
+<th>Quién lo usa</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Execution role</strong></td>
+<td>El agente de ECS o Fargate</td>
+<td>Bajar imagen, enviar logs, leer secretos inyectados</td>
+</tr>
+<tr>
+<td><strong>Task role</strong></td>
+<td>Tu código</td>
+<td>Llamar a las API de AWS</td>
+</tr>
+</tbody></table></div>
+<h2 id="10-amazon-eks">10. Amazon EKS</h2>
+<h3 id="10-1-primeros-comandos">10.1 Primeros comandos</h3>
+<pre><code class="hljs">kubectl get events <span class="hljs-attr">-A</span> <span class="hljs-attr">--sort-by</span>=.lastTimestamp | <span class="hljs-built_in">tail</span> <span class="hljs-attr">-30</span>
+kubectl describe pod web-0 <span class="hljs-attr">-n</span> app
+kubectl logs web-0 <span class="hljs-attr">-n</span> app <span class="hljs-attr">--previous</span>
+kubectl get nodes <span class="hljs-attr">-o</span> wide
+kubectl describe node ip-10-0-1-23.ec2.internal</code></pre>
+<h3 id="10-2-pods">10.2 Pods</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estado</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Pending</code>, <code>Insufficient cpu/memory</code></td>
+<td>Sin capacidad</td>
+<td>Karpenter o Cluster Autoscaler; ajustar requests</td>
+</tr>
+<tr>
+<td><code>Pending</code>, <code>had untolerated taint</code> o affinity</td>
+<td>Reglas de scheduling</td>
+<td>Tolerations, labels</td>
+</tr>
+<tr>
+<td><code>Pending</code>, <code>volume node affinity conflict</code></td>
+<td>El EBS está en otra AZ</td>
+<td><code>WaitForFirstConsumer</code>; nodos en esa AZ</td>
+</tr>
+<tr>
+<td><code>ContainerCreating</code>, <code>failed to assign an IP address to container</code></td>
+<td>Subnet o ENI sin IP</td>
+<td>Prefix delegation, subnets mayores, custom networking</td>
+</tr>
+<tr>
+<td><code>ImagePullBackOff</code></td>
+<td>Imagen, permisos del <strong>node role</strong> o red a ECR</td>
+<td><code>AmazonEC2ContainerRegistryPullOnly</code> o <code>ReadOnly</code>; NAT o endpoints</td>
+</tr>
+<tr>
+<td><code>CrashLoopBackOff</code></td>
+<td>La app sale o la liveness probe la mata</td>
+<td><code>logs --previous</code>, exit code, <code>startupProbe</code></td>
+</tr>
+<tr>
+<td><code>OOMKilled</code> (137)</td>
+<td>Superó el memory limit</td>
+<td>Subir el límite o corregir la fuga</td>
+</tr>
+<tr>
+<td><code>CreateContainerConfigError</code></td>
+<td>ConfigMap o Secret inexistente</td>
+<td>Crearlo</td>
+</tr>
+<tr>
+<td><code>Running</code> pero sin tráfico</td>
+<td>Readiness probe falla o el selector no coincide</td>
+<td><code>kubectl get endpointslices</code></td>
+</tr>
+<tr>
+<td><code>Evicted</code></td>
+<td>Presión de disco o memoria en el nodo</td>
+<td>Requests, limpieza, disco mayor</td>
+</tr>
+<tr>
+<td><code>AccessDenied</code> al llamar a AWS</td>
+<td>IRSA o Pod Identity mal configurado</td>
+<td>Trust policy con el <code>sub</code> correcto; association; reiniciar el pod</td>
+</tr>
+<tr>
+<td>El Ingress no crea el ALB</td>
+<td>AWS Load Balancer Controller sin permisos o subnets sin tags</td>
+<td>Logs del controller; <code>kubernetes.io/role/elb</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="10-3-nodos">10.3 Nodos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>NodeCreationFailure: Instances failed to join the kubernetes cluster</code></td>
+<td>Sin ruta al API server, role sin acceso o sin políticas</td>
+<td>NAT o endpoints, access entry, <code>AmazonEKSWorkerNodePolicy</code></td>
+</tr>
+<tr>
+<td>El nodo arranca y no aparece</td>
+<td><code>aws-auth</code> con el ARN del <strong>instance profile</strong>, o con path</td>
+<td>Usar el ARN del <strong>role</strong>, sin path</td>
+</tr>
+<tr>
+<td><code>NotReady</code></td>
+<td>kubelet caído, disco lleno, CNI</td>
+<td><code>describe node</code>, logs de kubelet; <code>AWSSupport-TroubleshootEKSWorkerNode</code></td>
+</tr>
+<tr>
+<td><code>cni plugin not initialized</code></td>
+<td><code>aws-node</code> no corre o sin <code>AmazonEKS_CNI_Policy</code></td>
+<td>Revisar el DaemonSet y permisos</td>
+</tr>
+<tr>
+<td><code>Ec2LaunchTemplateVersionMismatch</code></td>
+<td>Se cambió el launch template fuera de EKS</td>
+<td>Volver a la versión gestionada</td>
+</tr>
+<tr>
+<td><code>AsgInstanceLaunchFailures</code></td>
+<td>Capacidad, cuota, AMI</td>
+<td>Actividad del ASG</td>
+</tr>
+<tr>
+<td>La actualización del node group falla con <code>PodEvictionFailure</code></td>
+<td>Un PodDisruptionBudget impide el drain</td>
+<td>Ajustar el PDB o forzar</td>
+</tr>
+</tbody></table></div>
+<h3 id="10-4-acceso-de-iam-al-cluster">10.4 Acceso de IAM al clúster</h3>
+<p><code>error: You must be logged in to the server (Unauthorized)</code> es <strong>autenticación</strong>: la identidad de IAM no está mapeada. <code>Forbidden: User cannot list resource</code> es <strong>autorización</strong>: está mapeada, pero le falta RBAC o una access policy.</p>
+<ul>
+<li>Modos: <code>CONFIG_MAP</code>, <code>API_AND_CONFIG_MAP</code> y <code>API</code>. El cambio es de una sola dirección: hacia access entries.</li>
+<li>Con ambos, <strong>la access entry tiene precedencia</strong> sobre <code>aws-auth</code>.</li>
+<li>Si alguien rompe <code>aws-auth</code>, se recupera el acceso con access entries, sin abrir un caso.</li>
+</ul>
+<pre><code class="hljs">aws eks update-cluster-config <span class="hljs-attr">--name</span> prod \
+  <span class="hljs-attr">--access-config</span> authenticationMode=API_AND_CONFIG_MAP
+aws eks create-access-entry <span class="hljs-attr">--cluster-name</span> prod \
+  <span class="hljs-attr">--principal-arn</span> arn:aws:iam::111122223333:role/platform-admin
+aws eks associate-access-policy <span class="hljs-attr">--cluster-name</span> prod \
+  <span class="hljs-attr">--principal-arn</span> arn:aws:iam::111122223333:role/platform-admin \
+  <span class="hljs-attr">--policy-arn</span> arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy \
+  <span class="hljs-attr">--access-scope</span> <span class="hljs-built_in">type</span>=cluster</code></pre>
+<p>El control plane solo emite logs a CloudWatch si los activas (<code>api</code>, <code>audit</code>, <code>authenticator</code>, <code>controllerManager</code>, <code>scheduler</code>). Para fallos de acceso, mira <code>authenticator</code>.</p>
+<h2 id="11-aws-lambda">11. AWS Lambda</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Dónde mirar</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Task timed out after N seconds</code></td>
+<td>Dependencia lenta, sin red o poca CPU</td>
+<td><code>Duration</code>, X-Ray</td>
+<td>Timeouts en el cliente, memoria, corregir red</td>
+</tr>
+<tr>
+<td>Timeout <strong>desde que se puso en una VPC</strong></td>
+<td>Subnet sin NAT: una función en VPC nunca tiene IP pública</td>
+<td>Rutas de la subnet</td>
+<td>Subnets privadas con NAT, o VPC endpoints</td>
+</tr>
+<tr>
+<td><code>TooManyRequestsException</code> (429)</td>
+<td>Límite de concurrencia de la cuenta o reserved concurrency</td>
+<td><code>Throttles</code>, <code>ConcurrentExecutions</code></td>
+<td>Subir cuota o reserva; SQS delante</td>
+</tr>
+<tr>
+<td><code>Runtime.ExitError</code> o <code>signal: killed</code></td>
+<td>Sin memoria</td>
+<td><code>Max Memory Used</code></td>
+<td>Más memoria</td>
+</tr>
+<tr>
+<td><code>Unable to import module</code></td>
+<td>Falta la dependencia o la arquitectura no coincide</td>
+<td>Log</td>
+<td>Empaquetar para el runtime y arquitectura; layer</td>
+</tr>
+<tr>
+<td><code>AccessDeniedException</code> en la función</td>
+<td>Falta permiso en el <strong>execution role</strong></td>
+<td>Log, CloudTrail</td>
+<td>Añadirlo</td>
+</tr>
+<tr>
+<td>El servicio no puede invocarla</td>
+<td>Falta <strong>resource-based policy</strong></td>
+<td><code>get-policy</code></td>
+<td><code>add-permission</code> con <code>source-arn</code></td>
+</tr>
+<tr>
+<td>No crea logs</td>
+<td>Role sin permisos de CloudWatch Logs</td>
+<td>IAM</td>
+<td><code>AWSLambdaBasicExecutionRole</code></td>
+</tr>
+<tr>
+<td>No se puede crear en la VPC</td>
+<td>Faltan permisos de ENI</td>
+<td>Error de API</td>
+<td><code>AWSLambdaVPCAccessExecutionRole</code></td>
+</tr>
+<tr>
+<td>Cold starts altos</td>
+<td>Inicialización pesada</td>
+<td><code>Init Duration</code></td>
+<td>Provisioned concurrency, SnapStart</td>
+</tr>
+<tr>
+<td>Agota conexiones de RDS</td>
+<td>Una conexión por entorno</td>
+<td><code>DatabaseConnections</code></td>
+<td><strong>RDS Proxy</strong>, limitar concurrencia</td>
+</tr>
+<tr>
+<td>Eventos duplicados</td>
+<td>At-least-once</td>
+<td>Logs</td>
+<td>Idempotencia</td>
+</tr>
+<tr>
+<td>Cambio desplegado que no se ve</td>
+<td>El alias apunta a otra versión</td>
+<td>Alias y versión</td>
+<td>Publicar y mover el alias</td>
+</tr>
+<tr>
+<td><code>KMSAccessDeniedException</code></td>
+<td>Sin acceso a la key de las variables</td>
+<td>Key policy</td>
+<td><code>kms:Decrypt</code></td>
+</tr>
+</tbody></table></div>
+<p><code>IteratorAge</code>, bisect y batch failures se tratan en el capítulo de eventos.</p>
+<h2 id="12-alb-y-api-gateway-502-503-y-504">12. ALB y API Gateway: 502, 503 y 504</h2>
+<h3 id="12-1-application-load-balancer">12.1 Application Load Balancer</h3>
+<p>Primero, distingue <strong>quién</strong> generó el error: <code>HTTPCode_ELB_5XX_Count</code> (el balanceador) o <code>HTTPCode_Target_5XX_Count</code> (la aplicación). En los access logs, <code>target_status_code</code> vacío (<code>-</code>) indica que el target no llegó a responder.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Código</th>
+<th>Causas</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>502</strong></td>
+<td>El target cerró la conexión; keep-alive de la app <strong>menor</strong> que el idle timeout del ALB; respuesta mal formada; fallo TLS con el target; Lambda con error o respuesta no válida</td>
+<td>Keep-alive de la app mayor que el idle timeout (60 s por defecto); revisar formato y logs</td>
+</tr>
+<tr>
+<td><strong>503</strong></td>
+<td>Target group sin targets registrados o todos sin usar</td>
+<td>Registrar targets; revisar service, ASG y AZ activas</td>
+</tr>
+<tr>
+<td><strong>504</strong></td>
+<td>No conecta en 10 s (SG, NACL) o el target tarda más que el idle timeout</td>
+<td>SG y puertos efímeros 1024-65535 en NACL; optimizar o subir el timeout</td>
+</tr>
+<tr>
+<td><strong>460</strong></td>
+<td>El cliente cerró antes de tiempo</td>
+<td>Timeout del cliente</td>
+</tr>
+<tr>
+<td><strong>464</strong></td>
+<td>Protocolo incompatible con la versión del target group</td>
+<td>Ajustar HTTP/1, HTTP/2 o gRPC</td>
+</tr>
+<tr>
+<td><strong>403</strong></td>
+<td>AWS WAF</td>
+<td>Logs de WAF</td>
+</tr>
+<tr>
+<td><strong>561</strong></td>
+<td>Error del IdP en la autenticación</td>
+<td>Configuración OIDC</td>
+</tr>
+</tbody></table></div>
+<p>Si <strong>todos</strong> los targets están unhealthy, el ALB envía tráfico a todos (<em>fail open</em>): ves errores de aplicación, no necesariamente 503.</p>
+<p>Health check que falla con la app viva: ruta que exige login (302 o 401), <code>Host</code> que la app no reconoce (el ALB usa la IP del target), puerto equivocado o SG del target que no admite al del ALB.</p>
+<h3 id="12-2-api-gateway">12.2 API Gateway</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Código</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>502</strong></td>
+<td>Respuesta de Lambda proxy con formato incorrecto (<code>Malformed Lambda proxy response</code>) o excepción</td>
+<td>Devolver <code>statusCode</code>, <code>headers</code> y <code>body</code> como <strong>string</strong></td>
+</tr>
+<tr>
+<td><strong>504</strong></td>
+<td>La integración superó el timeout (29 s por defecto)</td>
+<td>Proceso asíncrono (SQS, Step Functions); en REST Regional y privadas se puede pedir más</td>
+</tr>
+<tr>
+<td><strong>500</strong> <code>Invalid permissions on Lambda function</code></td>
+<td>Falta la resource policy para esa stage o método</td>
+<td><code>add-permission</code> con el <code>source-arn</code> correcto</td>
+</tr>
+<tr>
+<td><strong>500</strong> tras cambiar una stage variable de alias</td>
+<td>El permiso existe para otro alias</td>
+<td>Añadir el permiso al alias</td>
+</tr>
+<tr>
+<td><strong>429</strong></td>
+<td>Throttling de cuenta, stage, método o usage plan</td>
+<td>Subir límites, reintentos con backoff</td>
+</tr>
+<tr>
+<td><strong>403</strong> <code>Missing Authentication Token</code></td>
+<td>Ruta o método inexistente, o API sin desplegar</td>
+<td>Desplegar la stage; revisar la URL</td>
+</tr>
+<tr>
+<td><strong>403</strong> <code>Forbidden</code></td>
+<td>API key, WAF, resource policy o custom domain sin mapping</td>
+<td>Revisar cada uno</td>
+</tr>
+<tr>
+<td><strong>401</strong></td>
+<td>Authorizer o token</td>
+<td>Logs del authorizer</td>
+</tr>
+<tr>
+<td><strong>503</strong> en HTTP API o VPC link</td>
+<td>Destino no disponible</td>
+<td>Targets del NLB o ALB</td>
+</tr>
+<tr>
+<td>Los cambios no aparecen</td>
+<td>REST API sin nuevo deployment</td>
+<td>Crear el deployment</td>
+</tr>
+<tr>
+<td>Sin logs de ejecución</td>
+<td>Falta el role de CloudWatch <strong>a nivel de cuenta</strong></td>
+<td>Configurar <code>cloudwatchRoleArn</code></td>
+</tr>
+</tbody></table></div>
+<p>Métricas: <code>Latency</code> menos <code>IntegrationLatency</code> es el tiempo del propio API Gateway. <code>4XXError</code> y <code>5XXError</code> separan cliente y servidor.</p>
+<h2 id="13-systems-manager-la-instancia-no-aparece">13. Systems Manager: &quot;la instancia no aparece&quot;</h2>
+<p>Un nodo gestionado necesita <strong>tres</strong> cosas: agente activo, identidad con permisos y red hacia los endpoints.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>No aparece en Fleet Manager</td>
+<td>Sin instance profile o sin <code>AmazonSSMManagedInstanceCore</code></td>
+<td>Asociar el role, o Default Host Management Configuration</td>
+</tr>
+<tr>
+<td>Con role correcto, sigue sin aparecer</td>
+<td>Subnet privada sin salida</td>
+<td>NAT, o interface endpoints <code>ssm</code>, <code>ssmmessages</code> y <code>ec2messages</code></td>
+</tr>
+<tr>
+<td>Hay endpoints y no conecta</td>
+<td>El SG del <strong>endpoint</strong> no admite 443 desde la instancia, o private DNS desactivado</td>
+<td>Regla de entrada 443; activar private DNS</td>
+</tr>
+<tr>
+<td>AMI propia sin agente</td>
+<td>No instalado o parado</td>
+<td>Instalar en la AMI</td>
+</tr>
+<tr>
+<td><code>ConnectionLost</code></td>
+<td>Agente caído, instancia parada o sin red</td>
+<td>Estado de la instancia; reiniciar el agente</td>
+</tr>
+<tr>
+<td>El role se añadió después y no aparece</td>
+<td>El agente guarda credenciales anteriores</td>
+<td>Reiniciar el agente</td>
+</tr>
+<tr>
+<td>Session Manager cierra al iniciar</td>
+<td>Falta <code>ssmmessages</code> o permisos de KMS o S3 para el log de sesión</td>
+<td>Endpoint y permisos</td>
+</tr>
+<tr>
+<td>Run Command <code>Undeliverable</code> o <code>Delivery Timed Out</code></td>
+<td>Nodo no disponible</td>
+<td>Revisar <code>PingStatus</code></td>
+</tr>
+<tr>
+<td>Run Command <code>Access Denied</code></td>
+<td>El usuario no tiene <code>ssm:SendCommand</code> sobre documento <strong>e</strong> instancia</td>
+<td>Ampliar la policy</td>
+</tr>
+<tr>
+<td>Patch Manager falla al descargar</td>
+<td>Sin acceso a S3 o al repositorio</td>
+<td>Gateway endpoint de S3, NAT</td>
+</tr>
+<tr>
+<td>Parameter Store <code>AccessDenied</code> con SecureString</td>
+<td>Falta <code>kms:Decrypt</code></td>
+<td>Permiso en la key</td>
+</tr>
+<tr>
+<td>Dos nodos con el mismo ID híbrido</td>
+<td>Imagen clonada con el registro</td>
+<td>Registrar de nuevo</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-built_in">sudo</span> ssm-cli get-diagnostics <span class="hljs-attr">--output</span> table
+aws ssm describe-instance-information \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;InstanceInformationList[].[InstanceId,PingStatus,AgentVersion,LastPingDateTime]&#x27;</span> <span class="hljs-attr">--output</span> table</code></pre>
+<p>En Regions lanzadas desde 2024 no existe <code>ec2messages</code>: el agente usa <code>ssmmessages</code>.</p>
+<h2 id="14-amazon-rds-y-aurora">14. Amazon RDS y Aurora</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Dónde mirar</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Timeout al conectar</td>
+<td>SG, subnet, ruta o instancia privada</td>
+<td>Reachability Analyzer</td>
+<td>SG de la app como origen en el SG de la DB</td>
+</tr>
+<tr>
+<td><code>Access denied for user</code></td>
+<td>Credencial rotada o equivocada</td>
+<td>Secrets Manager</td>
+<td>Leer el secreto en cada conexión y reintentar</td>
+</tr>
+<tr>
+<td>Falla tras la rotación</td>
+<td>La app cachea el secreto</td>
+<td>Logs</td>
+<td>Caché con refresco; estrategia de usuarios alternos</td>
+</tr>
+<tr>
+<td>La rotación falla</td>
+<td>La Lambda de rotación no llega a la DB o a Secrets Manager</td>
+<td>Logs de la función</td>
+<td>SG, NAT o endpoint</td>
+</tr>
+<tr>
+<td><code>too many connections</code></td>
+<td>Sin pool</td>
+<td><code>DatabaseConnections</code></td>
+<td>RDS Proxy</td>
+</tr>
+<tr>
+<td>CPU alta</td>
+<td>Consultas sin índice</td>
+<td>Database Insights, slow query log</td>
+<td>Índices, réplica, escalar</td>
+</tr>
+<tr>
+<td><code>storage-full</code></td>
+<td>Disco lleno</td>
+<td><code>FreeStorageSpace</code></td>
+<td>Ampliar; storage autoscaling</td>
+</tr>
+<tr>
+<td>Latencia de disco</td>
+<td>IOPS o burst agotados</td>
+<td><code>BurstBalance</code>, <code>DiskQueueDepth</code></td>
+<td>gp3 o io2</td>
+</tr>
+<tr>
+<td><code>ReplicaLag</code> alto</td>
+<td>Réplica pequeña o escrituras intensas</td>
+<td><code>ReplicaLag</code></td>
+<td>Escalar la réplica, partir transacciones</td>
+</tr>
+<tr>
+<td>Errores durante un failover</td>
+<td>La app cachea DNS o apunta a la IP</td>
+<td>TTL de DNS</td>
+<td>Usar el endpoint, TTL corto, RDS Proxy</td>
+</tr>
+<tr>
+<td>Escrituras fallan tras un failover de Aurora</td>
+<td>Se conecta a un instance endpoint</td>
+<td>Cadena de conexión</td>
+<td><strong>Cluster endpoint</strong></td>
+</tr>
+<tr>
+<td>Un cambio de parámetro no se aplica</td>
+<td>Parámetro estático, <code>pending-reboot</code></td>
+<td>Estado del parameter group</td>
+<td>Reiniciar</td>
+</tr>
+<tr>
+<td>No se puede restaurar cifrado en otra cuenta</td>
+<td>Snapshot con <code>aws/rds</code></td>
+<td>Key</td>
+<td>Copiar con customer managed key y compartirla</td>
+</tr>
+<tr>
+<td>Una modificación espera</td>
+<td>Maintenance window</td>
+<td><code>PendingModifiedValues</code></td>
+<td><code>--apply-immediately</code></td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Estado actual.</strong> La consola de <strong>Performance Insights</strong> se retiró el 30 de noviembre de 2025 y su experiencia pasó a <strong>CloudWatch Database Insights</strong>. La API sigue disponible. El examen puede decir &quot;Performance Insights&quot;: carga de la base de datos por waits, SQL, host o usuario.</p>
+</blockquote>
+<h2 id="15-redes-vpc">15. Redes: VPC</h2>
+<h3 id="15-1-reachability-analyzer-y-flow-logs">15.1 Reachability Analyzer y Flow Logs</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Reachability Analyzer</th>
+<th>VPC Flow Logs</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Qué hace</td>
+<td>Análisis <strong>estático</strong> de la configuración</td>
+<td>Registro del tráfico <strong>real</strong></td>
+</tr>
+<tr>
+<td>Envía paquetes</td>
+<td>No</td>
+<td>No, observa</td>
+</tr>
+<tr>
+<td>Resultado</td>
+<td>Ruta salto a salto y componente que bloquea</td>
+<td><code>ACCEPT</code> o <code>REJECT</code> por flujo</td>
+</tr>
+<tr>
+<td>Úsalo para</td>
+<td>&quot;Which component is blocking&quot;</td>
+<td>&quot;Is traffic arriving&quot;, histórico, forense</td>
+</tr>
+<tr>
+<td>No ve</td>
+<td>Problemas del sistema operativo o la app</td>
+<td>Motivo exacto del rechazo ni contenido</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws ec2 create-network-insights-path <span class="hljs-attr">--source</span> i-0aaaaaaaaaaaaaaaa \
+  <span class="hljs-attr">--destination</span> i-0bbbbbbbbbbbbbbbb <span class="hljs-attr">--protocol</span> tcp <span class="hljs-attr">--destination-port</span> 5432
+aws ec2 start-network-insights-analysis <span class="hljs-attr">--network-insights-path-id</span> nip-EXAMPLE</code></pre>
+<h3 id="15-2-interpretar-flow-logs">15.2 Interpretar Flow Logs</h3>
+<ul>
+<li><code>ACCEPT</code> de entrada y <code>REJECT</code> de salida: <strong>NACL</strong>. Es stateless y falta la salida a puertos efímeros. Un SG es stateful y no produciría eso.</li>
+<li><code>REJECT</code> de entrada: SG o NACL.</li>
+<li>Sin registros: el paquete no llega (ruta, DNS u origen), o es tráfico que no se registra (DNS de Amazon, metadatos <code>169.254.169.254</code>, DHCP).</li>
+<li><code>ACCEPT</code> en ambos sentidos y la app falla: el problema es la aplicación.</li>
+</ul>
+<h3 id="15-3-catalogo">15.3 Catálogo</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Subnet privada sin internet</td>
+<td>Falta ruta al NAT, o el NAT está en una subnet privada</td>
+<td>Ruta <code>0.0.0.0/0</code> al NAT; NAT en subnet pública</td>
+</tr>
+<tr>
+<td>Subnet pública sin internet</td>
+<td>Sin IP pública o sin ruta al IGW</td>
+<td>Asignar IP; ruta</td>
+</tr>
+<tr>
+<td><code>ErrorPortAllocation</code> en el NAT</td>
+<td>Demasiadas conexiones a un mismo destino</td>
+<td>Más IP en el NAT, más NAT, endpoints</td>
+</tr>
+<tr>
+<td>Conexiones que se cortan inactivas</td>
+<td>Idle timeout del NAT, 350 s</td>
+<td>TCP keepalive menor</td>
+</tr>
+<tr>
+<td>Peering activo sin tráfico</td>
+<td>Rutas en un solo lado o SG</td>
+<td>Rutas en <strong>ambos</strong> lados</td>
+</tr>
+<tr>
+<td>Peering A-B y B-C, A no llega a C</td>
+<td>No es transitivo</td>
+<td>Peering directo o Transit Gateway</td>
+</tr>
+<tr>
+<td>El interface endpoint no se usa</td>
+<td>Private DNS desactivado</td>
+<td>Activarlo y habilitar DNS en la VPC</td>
+</tr>
+<tr>
+<td><code>AccessDenied</code> a S3 solo desde la VPC</td>
+<td><strong>Endpoint policy</strong></td>
+<td>Ampliar la policy</td>
+</tr>
+<tr>
+<td>Nombre interno que no resuelve</td>
+<td>Private hosted zone sin asociar</td>
+<td>Asociar la VPC</td>
+</tr>
+<tr>
+<td>Fallos solo en una AZ</td>
+<td>Ruta, NACL o NAT de esa AZ</td>
+<td>Comparar tablas de rutas</td>
+</tr>
+<tr>
+<td>Latencia entre AZ</td>
+<td>Dependencia cross-AZ</td>
+<td>Afinidad de zona</td>
+</tr>
+<tr>
+<td>Paquetes grandes se pierden</td>
+<td>MTU y Path MTU Discovery</td>
+<td>Permitir ICMP tipo 3 código 4</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-iam-kms-y-s3-accessdenied">16. IAM, KMS y S3: AccessDenied</h2>
+<h3 id="16-1-leer-el-mensaje">16.1 Leer el mensaje</h3>
+<p>Muchos mensajes nombran el tipo de policy:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Texto</th>
+<th>Significa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>because no identity-based policy allows the ... action</code></td>
+<td>Falta un Allow</td>
+</tr>
+<tr>
+<td><code>with an explicit deny in a service control policy</code></td>
+<td>SCP: no se arregla en la cuenta</td>
+</tr>
+<tr>
+<td><code>with an explicit deny in a resource-based policy</code></td>
+<td>Bucket, key, queue o endpoint</td>
+</tr>
+<tr>
+<td><code>because no permissions boundary allows</code></td>
+<td>El boundary recorta</td>
+</tr>
+<tr>
+<td><code>because no session policy allows</code></td>
+<td>Sesión asumida con policy reducida</td>
+</tr>
+</tbody></table></div>
+<h3 id="16-2-herramientas">16.2 Herramientas</h3>
+<pre><code class="hljs"><span class="hljs-comment"># Mensaje codificado de EC2 y otros servicios</span>
+aws sts decode-authorization-message <span class="hljs-attr">--encoded-message</span> EXAMPLE \
+  <span class="hljs-attr">--query</span> DecodedMessage <span class="hljs-attr">--output</span> text | jq .
+
+<span class="hljs-comment"># Simular</span>
+aws iam simulate-principal-policy \
+  <span class="hljs-attr">--policy-source-arn</span> arn:aws:iam::111122223333:role/app \
+  <span class="hljs-attr">--action-names</span> s3:GetObject \
+  <span class="hljs-attr">--resource-arns</span> arn:aws:s3:::app-data-111122223333/file.txt</code></pre>
+<ul>
+<li><code>decode-authorization-message</code> exige <code>sts:DecodeAuthorizationMessage</code>. Devuelve si fue deny explícito, principal, acción, recurso y condition keys.</li>
+<li>El <strong>policy simulator</strong> no hace llamadas reales y no reproduce todo el contexto. Su resultado puede diferir del entorno real, en especial con resource policies y condiciones.</li>
+<li><strong>CloudTrail</strong>: filtra <code>errorCode</code>. Ahí ves la identidad que hizo la llamada de verdad, a menudo distinta de la que creías.</li>
+<li><strong>Access Analyzer</strong>: valida policies y genera una policy a partir de la actividad.</li>
+</ul>
+<h3 id="16-3-s3-y-kms">16.3 S3 y KMS</h3>
+<p>Acceso cross-account a un objeto cifrado con SSE-KMS: <strong>tres</strong> permisos, y falta uno casi siempre.</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph B[&quot;Cuenta B&quot;]
+    R[&quot;&lt;b&gt;Role&lt;/b&gt;&lt;br/&gt;identity policy:&lt;br/&gt;s3:GetObject y kms:Decrypt&quot;]:::key
+  end
+  subgraph A[&quot;Cuenta A&quot;]
+    direction TB
+    S[(&quot;&lt;b&gt;Bucket con SSE-KMS&lt;/b&gt;&lt;br/&gt;bucket policy: permite a B&quot;)]
+    K[&quot;&lt;b&gt;Customer managed key&lt;/b&gt;&lt;br/&gt;key policy: permite a B&quot;]
+  end
+  R --&gt;|&quot;s3:GetObject&quot;| S
+  R --&gt;|&quot;kms:Decrypt&quot;| K
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Hacen falta los tres permisos. Con <code>aws/s3</code> es imposible, porque su key policy no se puede editar: usa una customer managed key.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>GetObject</code> denegado y <code>ListBucket</code> correcto</td>
+<td>ARN sin <code>/*</code>, o falta <code>kms:Decrypt</code></td>
+<td><code>arn:aws:s3:::bucket/*</code>; permiso de KMS</td>
+</tr>
+<tr>
+<td>403 para un objeto que no existe</td>
+<td>Sin <code>s3:ListBucket</code>, S3 responde 403 y no 404</td>
+<td>Añadir <code>ListBucket</code> o corregir la key</td>
+</tr>
+<tr>
+<td>Se puede leer pero no subir</td>
+<td>Falta <code>kms:GenerateDataKey</code></td>
+<td>Añadirlo; multipart exige también <code>kms:Decrypt</code></td>
+</tr>
+<tr>
+<td>Falla solo en objetos subidos por otra cuenta</td>
+<td>Object Ownership antiguo con ACL</td>
+<td><code>BucketOwnerEnforced</code></td>
+</tr>
+<tr>
+<td>Falla fuera de la VPC</td>
+<td>Condición <code>aws:SourceVpce</code></td>
+<td>Entrar por el endpoint</td>
+</tr>
+<tr>
+<td>Un admin no puede usar la key</td>
+<td>La key policy no delega en IAM</td>
+<td>Statement con <code>arn:aws:iam::111122223333:root</code></td>
+</tr>
+<tr>
+<td><code>ThrottlingException</code> de KMS</td>
+<td>Muchas peticiones</td>
+<td><strong>S3 Bucket Keys</strong>, caché de data keys</td>
+</tr>
+<tr>
+<td><code>KMSInvalidStateException</code></td>
+<td>Key deshabilitada o pendiente de borrado</td>
+<td>Habilitar o <code>cancel-key-deletion</code></td>
+</tr>
+<tr>
+<td>Público pese a la bucket policy</td>
+<td>No: Block Public Access lo impide</td>
+<td>Es el comportamiento esperado; CloudFront con OAC</td>
+</tr>
+<tr>
+<td>307 o <code>PermanentRedirect</code></td>
+<td>Region equivocada</td>
+<td>Endpoint regional</td>
+</tr>
+<tr>
+<td><code>AssumeRole</code> denegado</td>
+<td>La trust policy no incluye al llamante, o falta <code>sts:ExternalId</code></td>
+<td>Trust <strong>y</strong> permiso en el origen</td>
+</tr>
+</tbody></table></div>
+<h2 id="17-tabla-de-decision-el-dato-que-resuelve-la-pregunta">17. Tabla de decisión: el dato que resuelve la pregunta</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Dato del enunciado</th>
+<th>Causa más probable</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Todos los lifecycle events <code>Skipped</code></td>
+<td>Agente de CodeDeploy, red o instance profile</td>
+</tr>
+<tr>
+<td><code>AllowTraffic</code> falla y no hay logs</td>
+<td>Health check del ELB</td>
+</tr>
+<tr>
+<td><code>ApplicationStop</code> falla con la revisión corregida</td>
+<td>Script de la revisión anterior</td>
+</tr>
+<tr>
+<td>Instancias en bucle justo después de activar el health check ELB</td>
+<td>Grace period corto</td>
+</tr>
+<tr>
+<td><code>Client.InternalError</code> en el ASG</td>
+<td>KMS key del EBS</td>
+</tr>
+<tr>
+<td>Exit code 137</td>
+<td>Memoria o SIGTERM ignorado</td>
+</tr>
+<tr>
+<td><code>unable to pull secrets</code></td>
+<td>Execution role o red</td>
+</tr>
+<tr>
+<td>Falla solo en subnets privadas</td>
+<td>NAT o endpoints (y gateway de S3 para ECR)</td>
+</tr>
+<tr>
+<td>Timeout tras meter Lambda en la VPC</td>
+<td>Sin NAT</td>
+</tr>
+<tr>
+<td>502 esporádicos con poca carga</td>
+<td>Keep-alive de la app menor que el del ALB</td>
+</tr>
+<tr>
+<td>503 inmediato</td>
+<td>Target group vacío</td>
+</tr>
+<tr>
+<td>504 exactamente a los 29 s</td>
+<td>API Gateway</td>
+</tr>
+<tr>
+<td><code>UPDATE_ROLLBACK_FAILED</code></td>
+<td><code>continue-update-rollback</code></td>
+</tr>
+<tr>
+<td><code>ROLLBACK_COMPLETE</code></td>
+<td>Borrar y recrear</td>
+</tr>
+<tr>
+<td><code>Unauthorized</code> en kubectl</td>
+<td>Access entry o <code>aws-auth</code></td>
+</tr>
+<tr>
+<td>Encoded authorization message</td>
+<td><code>sts decode-authorization-message</code></td>
+</tr>
+<tr>
+<td>&quot;Which network component blocks&quot;</td>
+<td>Reachability Analyzer</td>
+</tr>
+<tr>
+<td>&quot;No real traffic yet, detect failures&quot;</td>
+<td>Synthetics</td>
+</tr>
+<tr>
+<td>Custom resource una hora en progreso</td>
+<td>La Lambda no responde</td>
+</tr>
+</tbody></table></div>
+<h2 id="18-trampas-y-distractores">18. Trampas y distractores</h2>
+<ol>
+<li><strong>Dar permisos al role equivocado.</strong> Execution role y task role, pipeline y CodeBuild, instance profile y service role de CodeDeploy.</li>
+<li><strong>&quot;Aumentar el timeout&quot;</strong> cuando el problema es de red. Un security group que bloquea agota cualquier timeout.</li>
+<li><strong>&quot;Añadir un internet gateway a la subnet de la Lambda.&quot;</strong> Una función en VPC no recibe IP pública. Hace falta NAT.</li>
+<li><strong>&quot;Borrar y recrear el stack&quot;</strong> en <code>UPDATE_ROLLBACK_FAILED</code>. Es destructivo; se continúa el rollback.</li>
+<li><strong>&quot;Reachability Analyzer para ver tráfico real.&quot;</strong> Es estático.</li>
+<li><strong>&quot;X-Ray para saber quién borró el recurso.&quot;</strong> Es CloudTrail.</li>
+<li><strong>&quot;CloudTrail para depurar errores de la aplicación.&quot;</strong> Son los logs y las trazas.</li>
+<li><strong>&quot;Security group con deny.&quot;</strong> No existe. La NACL sí.</li>
+<li><strong>&quot;Endpoints de ECR y ya está.&quot;</strong> Sin el gateway de S3 no se descargan las capas.</li>
+<li><strong>&quot;Subir <code>maximumPercent</code>&quot;</strong> cuando las tasks mueren por un secreto. No arregla la causa.</li>
+<li><strong>&quot;El rollback de CodeDeploy restaura el estado anterior.&quot;</strong> Redespliega la revisión previa.</li>
+<li><strong>&quot;<code>--resources-to-skip</code> arregla el recurso.&quot;</strong> Solo lo ignora.</li>
+</ol>
+<h2 id="19-laboratorio-opcional">19. Laboratorio opcional</h2>
+<p><strong>Objetivo:</strong> provocar y resolver tres fallos. <strong>Coste:</strong> instancias o Fargate por minutos y, si usas NAT, su tarifa por hora. Borra todo al terminar.</p>
+<ol>
+<li><strong>ECS, exit 137.</strong> Lanza en Fargate una task de 512 MB con un proceso que reserve 1 GB. Comprueba <code>stoppedReason</code> y <code>exitCode</code>. Sube la memoria y repite.</li>
+<li><strong>CloudFormation, custom resource.</strong> Crea uno cuya Lambda no responda, con <code>ServiceTimeout: 60</code>. Observa el fallo al minuto. Añade la respuesta y repite.</li>
+<li><strong>VPC.</strong> Dos instancias; quita la regla del SG del destino. Ejecuta Reachability Analyzer (tiene coste por análisis) y lee el componente que bloquea. Restaura la regla.</li>
+<li><strong>Limpieza:</strong> stacks, tasks, instancias, network insights paths, log groups y NAT.</li>
+</ol>
+<h2 id="20-repaso-rapido">20. Repaso rápido</h2>
+<ul>
+<li>Primer evento <code>FAILED</code> en orden cronológico. El resto son consecuencias.</li>
+<li>Mitigar antes de investigar: rollback primero.</li>
+<li><code>ApplicationStop</code> y los hooks de <code>BlockTraffic</code>: scripts de la revisión anterior.</li>
+<li><code>ROLLBACK_COMPLETE</code>: borrar. <code>UPDATE_ROLLBACK_FAILED</code>: continuar.</li>
+<li>Custom resource: siempre responder; 1 hora por defecto.</li>
+<li>ECS: 137 memoria o SIGKILL, 139 segfault, 143 SIGTERM; tasks detenidas visibles alrededor de 1 hora.</li>
+<li>ECR en subnet privada: <code>ecr.api</code>, <code>ecr.dkr</code>, gateway de S3 y <code>logs</code>.</li>
+<li>EKS: <code>Unauthorized</code> es autenticación, <code>Forbidden</code> es RBAC.</li>
+<li>ALB: 502 respuesta mala, 503 sin targets, 504 timeout.</li>
+<li>API Gateway: 29 s; 502 por formato; 403 <code>Missing Authentication Token</code> por ruta.</li>
+<li>Lambda en VPC: NAT o endpoints.</li>
+<li>SSM: agente, permisos y red.</li>
+<li>NACL stateless: puertos efímeros.</li>
+<li>SSE-KMS cross-account: identidad, bucket y key; nunca la AWS managed key.</li>
+<li>X-Ray: SDK y daemon en mantenimiento, el servicio sigue. DevOps Guru: cerrado a clientes nuevos, fin en septiembre de 2027.</li>
+</ul>
+<h2 id="21-fuentes">21. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/troubleshooting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-retry.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-retry.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/troubleshooting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-auto-scaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-auto-scaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-health.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-health.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-custom-resources.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-custom-resources.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/cfn-troubleshoot-custom-resource-failures" target="_blank" rel="noopener">https://repost.aws/knowledge-center/cfn-troubleshoot-custom-resource-failures</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/ts-as-instancelaunchfailure.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/ts-as-instancelaunchfailure.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-how-suspending-processes-affects-other-processes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-how-suspending-processes-affects-other-processes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/vpc-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/vpc-endpoints.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/ecs-task-stopped" target="_blank" rel="noopener">https://repost.aws/knowledge-center/ecs-task-stopped</a></li>
+<li><a href="https://repost.aws/knowledge-center/ecs-unable-to-pull-secrets" target="_blank" rel="noopener">https://repost.aws/knowledge-center/ecs-unable-to-pull-secrets</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/troubleshooting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/grant-k8s-access.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/grant-k8s-access.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/migrating-access-entries.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/migrating-access-entries.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/api-gateway-internal-server-error" target="_blank" rel="noopener">https://repost.aws/knowledge-center/api-gateway-internal-server-error</a></li>
+<li><a href="https://repost.aws/knowledge-center/api-gateway-timeout-limit" target="_blank" rel="noopener">https://repost.aws/knowledge-center/api-gateway-timeout-limit</a></li>
+<li><a href="https://repost.aws/knowledge-center/lambda-function-etimedout-error" target="_blank" rel="noopener">https://repost.aws/knowledge-center/lambda-function-etimedout-error</a></li>
+<li><a href="https://repost.aws/knowledge-center/systems-manager-vpc-connectivity" target="_blank" rel="noopener">https://repost.aws/knowledge-center/systems-manager-vpc-connectivity</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-setting-up-messageAPIs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-setting-up-messageAPIs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/reachability/how-reachability-analyzer-works.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/vpc/latest/reachability/how-reachability-analyzer-works.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/s3-cross-account-access-denied" target="_blank" rel="noopener">https://repost.aws/knowledge-center/s3-cross-account-access-denied</a></li>
+<li><a href="https://repost.aws/knowledge-center/ec2-not-auth-launch" target="_blank" rel="noopener">https://repost.aws/knowledge-center/ec2-not-auth-launch</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/latest/reference/sts/decode-authorization-message.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cli/latest/reference/sts/decode-authorization-message.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_Troubleshoot.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_Troubleshoot.html</a></li>
+<li><a href="https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/xray/latest/devguide/xray-sdk-daemon-timeline.html</a></li>
+<li><a href="https://docs.aws.amazon.com/devops-guru/latest/userguide/devops-guru-end-of-support.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/devops-guru/latest/userguide/devops-guru-end-of-support.html</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="16-troubleshooting"> Capítulo estudiado</label><div class="pn"><a href="15-respuesta-remediacion.html">Anterior: Cambios de configuración y remediación automática (task 5.2)</a><a href="17-iam-identidad-a-escala.html">Siguiente: 17. IAM e identidad a escala</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-metodo-de-analisis-de-causa-raiz">2. Método de análisis de causa raíz</a><a class="d3" href="#2-1-que-herramienta-responde-a-que-pregunta">2.1 Qué herramienta responde a qué pregunta</a><a class="d3" href="#2-2-consultas-de-logs-insights-para-un-incidente">2.2 Consultas de Logs Insights para un incidente</a><a class="d2" href="#3-herramientas-de-observabilidad-y-su-estado-actual">3. Herramientas de observabilidad y su estado actual</a><a class="d3" href="#3-1-aws-x-ray">3.1 AWS X-Ray</a><a class="d3" href="#3-2-cloudwatch-synthetics">3.2 CloudWatch Synthetics</a><a class="d3" href="#3-3-devops-guru-e-investigaciones">3.3 DevOps Guru e investigaciones</a><a class="d3" href="#3-4-aws-health-y-opscenter">3.4 AWS Health y OpsCenter</a><a class="d2" href="#4-codepipeline">4. CodePipeline</a><a class="d2" href="#5-codebuild">5. CodeBuild</a><a class="d2" href="#6-codedeploy-en-ec2">6. CodeDeploy en EC2</a><a class="d3" href="#6-1-donde-mirar">6.1 Dónde mirar</a><a class="d3" href="#6-2-orden-de-los-eventos-en-un-despliegue-in-place-con-balanceador">6.2 Orden de los eventos en un despliegue in-place con balanceador</a><a class="d3" href="#6-3-catalogo">6.3 Catálogo</a><a class="d3" href="#6-4-minimum-healthy-hosts">6.4 Minimum healthy hosts</a><a class="d3" href="#6-5-codedeploy-con-auto-scaling">6.5 CodeDeploy con Auto Scaling</a><a class="d3" href="#6-6-codedeploy-en-ecs-y-lambda">6.6 CodeDeploy en ECS y Lambda</a><a class="d2" href="#7-cloudformation">7. CloudFormation</a><a class="d3" href="#7-1-primero-el-evento-correcto">7.1 Primero, el evento correcto</a><a class="d3" href="#7-2-catalogo">7.2 Catálogo</a><a class="d3" href="#7-3-stacksets">7.3 StackSets</a><a class="d2" href="#8-auto-scaling-groups">8. Auto Scaling groups</a><a class="d2" href="#9-amazon-ecs">9. Amazon ECS</a><a class="d3" href="#9-1-donde-mirar">9.1 Dónde mirar</a><a class="d3" href="#9-2-exit-codes">9.2 Exit codes</a><a class="d3" href="#9-3-catalogo">9.3 Catálogo</a><a class="d2" href="#10-amazon-eks">10. Amazon EKS</a><a class="d3" href="#10-1-primeros-comandos">10.1 Primeros comandos</a><a class="d3" href="#10-2-pods">10.2 Pods</a><a class="d3" href="#10-3-nodos">10.3 Nodos</a><a class="d3" href="#10-4-acceso-de-iam-al-cluster">10.4 Acceso de IAM al clúster</a><a class="d2" href="#11-aws-lambda">11. AWS Lambda</a><a class="d2" href="#12-alb-y-api-gateway-502-503-y-504">12. ALB y API Gateway: 502, 503 y 504</a><a class="d3" href="#12-1-application-load-balancer">12.1 Application Load Balancer</a><a class="d3" href="#12-2-api-gateway">12.2 API Gateway</a><a class="d2" href="#13-systems-manager-la-instancia-no-aparece">13. Systems Manager: &quot;la instancia no aparece&quot;</a><a class="d2" href="#14-amazon-rds-y-aurora">14. Amazon RDS y Aurora</a><a class="d2" href="#15-redes-vpc">15. Redes: VPC</a><a class="d3" href="#15-1-reachability-analyzer-y-flow-logs">15.1 Reachability Analyzer y Flow Logs</a><a class="d3" href="#15-2-interpretar-flow-logs">15.2 Interpretar Flow Logs</a><a class="d3" href="#15-3-catalogo">15.3 Catálogo</a><a class="d2" href="#16-iam-kms-y-s3-accessdenied">16. IAM, KMS y S3: AccessDenied</a><a class="d3" href="#16-1-leer-el-mensaje">16.1 Leer el mensaje</a><a class="d3" href="#16-2-herramientas">16.2 Herramientas</a><a class="d3" href="#16-3-s3-y-kms">16.3 S3 y KMS</a><a class="d2" href="#17-tabla-de-decision-el-dato-que-resuelve-la-pregunta">17. Tabla de decisión: el dato que resuelve la pregunta</a><a class="d2" href="#18-trampas-y-distractores">18. Trampas y distractores</a><a class="d2" href="#19-laboratorio-opcional">19. Laboratorio opcional</a><a class="d2" href="#20-repaso-rapido">20. Repaso rápido</a><a class="d2" href="#21-fuentes">21. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

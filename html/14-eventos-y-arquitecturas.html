@@ -1,0 +1,1629 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fuentes de eventos y arquitecturas event-driven (task 5.1) | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html" class="on" aria-current="page">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="fuentes-de-eventos-y-arquitecturas-event-driven-task-5-1">Fuentes de eventos y arquitecturas event-driven (task 5.1)</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p><strong>Domain 5: Incident and Event Response (14%)</strong>. Task statement 5.1: gestionar fuentes de eventos para procesar, notificar y actuar en respuesta a ellos.</p>
+<ul>
+<li>Conocimientos: servicios que generan, capturan y procesan eventos (AWS Health, EventBridge, CloudTrail) y arquitecturas event-driven (fan-out, streaming, queuing).</li>
+<li>Skills: integrar fuentes de eventos y construir workflows de procesamiento con SQS, Kinesis, SNS, Lambda y Step Functions.</li>
+</ul>
+<p>El examen rara vez pregunta &quot;qué es EventBridge&quot;. Pregunta cosas como: &quot;un evento se perdió durante una caída del destino, ¿cómo se evita con el menor esfuerzo?&quot;, &quot;la regla no dispara con <code>ListBuckets</code>, ¿por qué?&quot;, &quot;hay que recibir los avisos de retiro de EC2 de 200 cuentas en una sola&quot;. Para responder bien necesitas tres modelos mentales:</p>
+<ol>
+<li><strong>Quién empuja y quién tira.</strong> SNS, EventBridge y S3 empujan (push). SQS, Kinesis, DynamoDB Streams y Kafka se leen (pull). Esto decide permisos, reintentos y dónde se pone el DLQ.</li>
+<li><strong>Dónde se guarda el evento si el consumidor falla.</strong> SQS lo retiene, Kinesis lo retiene y permite releer, SNS y EventBridge reintentan y luego lo descartan si no hay DLQ.</li>
+<li><strong>Qué garantías hay.</strong> Casi todo es at-least-once, así que el consumidor debe ser idempotente.</li>
+</ol>
+<div class="dg"><pre class="mermaid">flowchart LR
+  S[&quot;Servicios AWS&lt;br/&gt;CloudTrail (API)&lt;br/&gt;AWS Health&lt;br/&gt;SaaS (partner)&lt;br/&gt;Tu app (PutEvents)&quot;] --&gt; EB[&quot;&lt;b&gt;EventBridge&lt;/b&gt;&lt;br/&gt;default bus&lt;br/&gt;reglas, archive&quot;]:::key
+  EB --&gt; L[&quot;Lambda&quot;] --&gt; L1[&quot;Remediación&quot;]
+  EB --&gt; SF[&quot;Step Functions&quot;] --&gt; SF1[&quot;Workflow&quot;]
+  EB --&gt; SA[&quot;SSM Automation&quot;] --&gt; SA1[&quot;Runbook&quot;]
+  EB --&gt; Q[[&quot;SQS&quot;]] --&gt; Q1[&quot;Lambda: proceso&lt;br/&gt;con buffer&quot;]
+  EB --&gt; N[&quot;SNS&quot;] --&gt; N1[&quot;Email, chat, colas&quot;]
+  S3[&quot;S3 notifications&quot;] --&gt; D[&quot;SNS, SQS&lt;br/&gt;o Lambda&quot;]
+  T[&quot;Telemetría de&lt;br/&gt;alto volumen&quot;] --&gt; K[&quot;Kinesis / MSK&quot;] --&gt; K1[&quot;Varios consumidores&lt;br/&gt;con replay&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<h2 id="2-amazon-eventbridge-a-fondo">2. Amazon EventBridge a fondo</h2>
+<h3 id="2-1-tipos-de-bus">2.1 Tipos de bus</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Bus</th>
+<th>Qué recibe</th>
+<th>Detalle que preguntan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>default</strong></td>
+<td>Eventos de servicios de AWS de esa cuenta y Region, incluidos los de CloudTrail y Health</td>
+<td>Existe en cada cuenta y Region. No se borra. Los eventos de AWS llegan <strong>solo</strong> aquí</td>
+</tr>
+<tr>
+<td><strong>custom</strong></td>
+<td>Eventos de tus aplicaciones (<code>PutEvents</code>) o reenviados desde otros buses</td>
+<td>Sirve para aislar dominios y permisos</td>
+</tr>
+<tr>
+<td><strong>partner</strong></td>
+<td>Eventos de SaaS asociado a una <em>partner event source</em></td>
+<td>No recibe eventos de AWS. Lo creas al aceptar la fuente del partner</td>
+</tr>
+</tbody></table></div>
+<p>Un evento de AWS no llega a un bus propio por arte de magia: necesitas una regla en el default bus cuyo target sea el otro bus.</p>
+<blockquote>
+<p><strong>Estado actual (diciembre de 2026).</strong> AWS lanzó en septiembre de 2026 un bus nuevo llamado <strong>Custom Event Bus</strong>, y al bus propio de siempre, el de reglas y targets, lo llama ahora <strong>Custom Event Bus - Classic</strong>. Los dos están disponibles. El nuevo funciona con <em>subscribers</em> que crea cada consumidor, retiene eventos (1 a 365 días), ofrece orden FIFO por event group, deduplicación y replay desde una posición, y se comparte con AWS RAM. AWS lo recomienda para aplicaciones nuevas. El examen DOP-C02 se escribió con el modelo de reglas y targets, así que <strong>todo lo que sigue describe el default bus y el Classic</strong>, salvo que se indique otra cosa.</p>
+</blockquote>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Custom Event Bus (2026)</th>
+<th>Classic y default</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Unidad de enrutado</td>
+<td>Subscriber, con un target</td>
+<td>Regla, con hasta 5 targets</td>
+</tr>
+<tr>
+<td>Retención</td>
+<td>Integrada</td>
+<td>Ninguna; se añade un archive</td>
+</tr>
+<tr>
+<td>Orden</td>
+<td>FIFO por event group</td>
+<td>No garantizado</td>
+</tr>
+<tr>
+<td>Deduplicación</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Cross-account</td>
+<td>AWS RAM</td>
+<td>Resource policy o reenvío bus a bus</td>
+</tr>
+<tr>
+<td>Reintentos por defecto</td>
+<td>5 intentos o 300 s</td>
+<td>185 intentos o 24 h</td>
+</tr>
+</tbody></table></div>
+<h3 id="2-2-anatomia-de-un-evento">2.2 Anatomía de un evento</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;0&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;7bf73129-1428-4cd3-a780-95db273d1602&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EC2 Instance State-change Notification&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;aws.ec2&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;account&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;111122223333&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-11-11T21:29:54Z&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;resources&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:ec2:us-east-1:111122223333:instance/i-abcd1111&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;instance-id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;i-abcd1111&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pending&quot;</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li><code>source</code> empieza por <code>aws.</code> solo en eventos de AWS. Tus aplicaciones no pueden usar ese prefijo.</li>
+<li><code>detail</code> es libre y depende del <code>detail-type</code>.</li>
+<li><code>id</code> sirve de base para la idempotencia, aunque si el productor reintenta <code>PutEvents</code> se genera otro <code>id</code>. Para deduplicar de verdad usa una clave de negocio dentro de <code>detail</code>.</li>
+</ul>
+<p>Publicar desde una aplicación:</p>
+<pre><code class="hljs">aws events put-events <span class="hljs-attr">--entries</span> <span class="hljs-string">&#x27;[{
+  &quot;Source&quot;: &quot;com.example.orders&quot;,
+  &quot;DetailType&quot;: &quot;OrderPlaced&quot;,
+  &quot;Detail&quot;: &quot;{\&quot;orderId\&quot;:\&quot;o-123\&quot;,\&quot;total\&quot;:120.5,\&quot;country\&quot;:\&quot;ES\&quot;}&quot;,
+  &quot;EventBusName&quot;: &quot;orders-bus&quot;
+}]&#x27;</span></code></pre>
+<p><code>PutEvents</code> puede devolver HTTP 200 con fallos parciales: hay que revisar <code>FailedEntryCount</code> y reenviar solo las entradas fallidas. El tamaño máximo es de <strong>1 MB</strong> (antes 256 KB; muchos materiales y posiblemente el examen citan todavía 256 KB). Lo mismo ocurrió con los mensajes de SQS y la invocación asíncrona de Lambda.</p>
+<h3 id="2-3-reglas">2.3 Reglas</h3>
+<p>Una regla pertenece a un bus y se dispara por <strong>event pattern</strong> o por <strong>schedule</strong> (<code>rate()</code> o <code>cron()</code>, solo en el default bus). Datos clave:</p>
+<ul>
+<li>Hasta <strong>5 targets por regla</strong> (no ampliable).</li>
+<li>300 reglas por bus en la mayoría de Regions (ampliable).</li>
+<li>Todos los targets se invocan en paralelo, sin orden.</li>
+<li>Las reglas programadas se evalúan en UTC. Para zonas horarias, usa EventBridge Scheduler.</li>
+</ul>
+<p>Estados de una regla:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>State</th>
+<th>Qué recibe</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DISABLED</code></td>
+<td>Nada</td>
+</tr>
+<tr>
+<td><code>ENABLED</code></td>
+<td>Todo, <strong>salvo</strong> los management events de solo lectura que llegan por CloudTrail</td>
+</tr>
+<tr>
+<td><code>ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS</code></td>
+<td>Todo, incluidos <code>Describe*</code>, <code>Get*</code> y <code>List*</code></td>
+</tr>
+</tbody></table></div>
+<p>El tercer estado solo se configura por CLI, API o CloudFormation.</p>
+<h3 id="2-4-event-patterns-todos-los-operadores">2.4 Event patterns: todos los operadores</h3>
+<p>Reglas de lectura:</p>
+<ul>
+<li>Los campos del patrón se combinan con <strong>AND</strong>; los valores dentro de un array, con <strong>OR</strong>.</li>
+<li>Un campo que no aparece en el patrón se ignora.</li>
+<li>Los valores van siempre en array, aunque haya uno.</li>
+<li>La comparación es exacta y distingue mayúsculas.</li>
+<li>Si repites una clave en el mismo nivel, solo cuenta la última.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Operador</th>
+<th>Ejemplo</th>
+<th>Bus</th>
+<th>Pipes</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Igual</td>
+<td><code>&quot;state&quot;: [&quot;running&quot;]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>OR de valores</td>
+<td><code>&quot;state&quot;: [&quot;stopped&quot;, &quot;terminated&quot;]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>equals-ignore-case</code></td>
+<td><code>&quot;env&quot;: [{&quot;equals-ignore-case&quot;: &quot;prod&quot;}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>prefix</code></td>
+<td><code>&quot;region&quot;: [{&quot;prefix&quot;: &quot;us-&quot;}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>suffix</code></td>
+<td><code>&quot;key&quot;: [{&quot;suffix&quot;: &quot;.png&quot;}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>prefix</code> o <code>suffix</code> sin distinguir mayúsculas</td>
+<td><code>&quot;key&quot;: [{&quot;suffix&quot;: {&quot;equals-ignore-case&quot;: &quot;.PNG&quot;}}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>anything-but</code></td>
+<td><code>&quot;state&quot;: [{&quot;anything-but&quot;: [&quot;pending&quot;, &quot;running&quot;]}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>anything-but</code> con <code>prefix</code>, <code>suffix</code>, <code>wildcard</code> o <code>equals-ignore-case</code></td>
+<td><code>&quot;region&quot;: [{&quot;anything-but&quot;: {&quot;prefix&quot;: &quot;us-&quot;}}]</code></td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>wildcard</code></td>
+<td><code>&quot;key&quot;: [{&quot;wildcard&quot;: &quot;logs/*/error.txt&quot;}]</code></td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>numeric</code></td>
+<td><code>&quot;total&quot;: [{&quot;numeric&quot;: [&quot;&gt;&quot;, 100, &quot;&lt;=&quot;, 500]}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>cidr</code></td>
+<td><code>&quot;sourceIPAddress&quot;: [{&quot;cidr&quot;: &quot;10.0.0.0/24&quot;}]</code></td>
+<td>Sí</td>
+<td>(sin verificar)</td>
+</tr>
+<tr>
+<td><code>exists</code></td>
+<td><code>&quot;errorCode&quot;: [{&quot;exists&quot;: false}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Null y vacío</td>
+<td><code>&quot;userId&quot;: [null]</code>, <code>&quot;name&quot;: [&quot;&quot;]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td><code>$or</code></td>
+<td><code>&quot;$or&quot;: [{&quot;a&quot;: [&quot;x&quot;]}, {&quot;b&quot;: [&quot;y&quot;]}]</code></td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+</tbody></table></div>
+<p><code>exists</code> solo funciona en nodos hoja. Un bus admite 30 reglas con wildcards. <code>$or</code> no puede generar más de 1.000 combinaciones.</p>
+<p><strong>Ejemplo 1. Terminación o parada de instancias:</strong></p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.ec2&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;EC2 Instance State-change Notification&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;stopped&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;terminated&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><strong>Ejemplo 2. Cambios de security groups que tuvieron éxito, hechos fuera del pipeline:</strong></p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.ec2&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS API Call via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;eventSource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ec2.amazonaws.com&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AuthorizeSecurityGroupIngress&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ModifySecurityGroupRules&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;errorCode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;exists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;userIdentity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;arn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;anything-but&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;prefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:sts::111122223333:assumed-role/deploy-pipeline/&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Sin el filtro <code>errorCode</code>, la regla también dispara con llamadas denegadas: CloudTrail registra las que fallan.</p>
+<p><strong>Ejemplo 3. Fallos de despliegue de CodePipeline en producción:</strong></p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.codepipeline&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CodePipeline Pipeline Execution State Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;FAILED&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;pipeline&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;suffix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;-prod&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><strong>Ejemplo 4. Pedidos grandes o de clientes VIP (<code>$or</code>):</strong></p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;com.example.orders&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;$or&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;total&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;numeric&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;&gt;=&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">1000</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;customerTier&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;vip&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Valida los patrones antes de desplegar:</p>
+<pre><code class="hljs">aws events test-event-pattern \
+  <span class="hljs-attr">--event-pattern</span> file://pattern.json \
+  <span class="hljs-attr">--event</span> file://sample-event.json</code></pre>
+<h3 id="2-5-input-que-recibe-el-target">2.5 Input: qué recibe el target</h3>
+<p>Hay cuatro opciones por target: el evento completo (por defecto), una parte (<code>InputPath</code>), una constante (<code>Input</code>) o una plantilla (<code>InputTransformer</code>).</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;InputPathsMap&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;instance&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.detail.instance-id&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.detail.state&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;time&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.time&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;InputTemplate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;\&quot;La instancia &lt;instance&gt; pasó a &lt;state&gt; a las &lt;time&gt;. Regla: &lt;aws.events.rule-name&gt;\&quot;&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Variables reservadas: <code>aws.events.rule-arn</code>, <code>aws.events.rule-name</code>, <code>aws.events.event.ingestion-time</code>, <code>aws.events.event</code> y <code>aws.events.event.json</code>.</p>
+<p>Uso típico en el examen: transformar el evento en los parámetros que espera un runbook, sin escribir una Lambda intermedia. Si una variable apunta a un JSON path inexistente, no aparece en la salida y no hay error de validación.</p>
+<h3 id="2-6-targets-y-permisos">2.6 Targets y permisos</h3>
+<p>Targets frecuentes: Lambda, SQS, SNS, Kinesis Data Streams, Firehose, Step Functions, ECS task, SSM Automation, SSM Run Command, SSM OpsItem, CodeBuild, CodePipeline, Batch, CloudWatch Logs, API Gateway, otro event bus, API destinations (HTTP externo, con <em>connection</em> para credenciales).</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Targets</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Resource-based policy</strong> en el target con <code>Principal: events.amazonaws.com</code></td>
+<td>Lambda, SNS, SQS, CloudWatch Logs</td>
+</tr>
+<tr>
+<td><strong>IAM role</strong> que EventBridge asume</td>
+<td>Kinesis, Step Functions, ECS, SSM, CodeBuild, CodePipeline, Batch, buses de otra cuenta, API destinations</td>
+</tr>
+</tbody></table></div>
+<p>Causa habitual de &quot;la regla coincide pero no llega nada&quot;: con la consola se crea la policy automáticamente; con CLI, API o CloudFormation, no. En una cola SQS cifrada con KMS además hace falta que la <strong>key policy</strong> autorice a <code>events.amazonaws.com</code>.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Regla -&gt; Lambda con el permiso, retry policy y DLQ explícitos</span>
+<span class="hljs-attr">StopRule:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Events::Rule</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">EventPattern:</span>
+      <span class="hljs-attr">source:</span> [<span class="hljs-string">aws.ec2</span>]
+      <span class="hljs-attr">detail-type:</span> [<span class="hljs-string">&quot;EC2 Instance State-change Notification&quot;</span>]
+      <span class="hljs-attr">detail:</span>
+        <span class="hljs-attr">state:</span> [<span class="hljs-string">stopped</span>]
+    <span class="hljs-attr">Targets:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">handler</span>
+        <span class="hljs-attr">Arn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">HandlerFunction.Arn</span>
+        <span class="hljs-attr">RetryPolicy:</span>
+          <span class="hljs-attr">MaximumRetryAttempts:</span> <span class="hljs-number">10</span>
+          <span class="hljs-attr">MaximumEventAgeInSeconds:</span> <span class="hljs-number">3600</span>
+        <span class="hljs-attr">DeadLetterConfig:</span>
+          <span class="hljs-attr">Arn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">RuleDlq.Arn</span>
+
+<span class="hljs-attr">AllowEvents:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Permission</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">HandlerFunction</span>
+    <span class="hljs-attr">Action:</span> <span class="hljs-string">lambda:InvokeFunction</span>
+    <span class="hljs-attr">Principal:</span> <span class="hljs-string">events.amazonaws.com</span>
+    <span class="hljs-attr">SourceArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">StopRule.Arn</span>
+
+<span class="hljs-attr">RuleDlq:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SQS::Queue</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">MessageRetentionPeriod:</span> <span class="hljs-number">1209600</span>   <span class="hljs-comment"># 14 días</span>
+
+<span class="hljs-attr">RuleDlqPolicy:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SQS::QueuePolicy</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">Queues:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">RuleDlq</span>]
+    <span class="hljs-attr">PolicyDocument:</span>
+      <span class="hljs-attr">Statement:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+          <span class="hljs-attr">Principal:</span> { <span class="hljs-attr">Service:</span> <span class="hljs-string">events.amazonaws.com</span> }
+          <span class="hljs-attr">Action:</span> <span class="hljs-string">sqs:SendMessage</span>
+          <span class="hljs-attr">Resource:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">RuleDlq.Arn</span>
+          <span class="hljs-attr">Condition:</span>
+            <span class="hljs-attr">ArnEquals:</span> { <span class="hljs-attr">&quot;aws:SourceArn&quot;:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">StopRule.Arn</span> }</code></pre>
+<h3 id="2-7-reintentos-y-dlq">2.7 Reintentos y DLQ</h3>
+<ul>
+<li>Por defecto, EventBridge reintenta durante <strong>24 horas y hasta 185 veces</strong>, con backoff exponencial y jitter.</li>
+<li>Agotados los intentos, el evento <strong>se descarta</strong> si no hay DLQ.</li>
+<li>Los errores no recuperables (sin permisos, target borrado, dirección inválida) <strong>no se reintentan</strong>: van directos al DLQ, o se pierden.</li>
+<li>El DLQ es <strong>por target</strong>, debe ser una cola SQS <strong>standard</strong> (no FIFO) y estar en la <strong>misma Region</strong> que la regla. Puede estar en otra cuenta si se añade la policy.</li>
+<li>El mensaje incluye atributos como <code>RULE_ARN</code>, <code>TARGET_ARN</code>, <code>ERROR_CODE</code> y <code>RETRY_ATTEMPTS</code>.</li>
+<li>Métricas para alarmas: <code>FailedInvocations</code>, <code>InvocationsSentToDlq</code>, <code>InvocationsFailedToBeSentToDlq</code>, <code>ThrottledRules</code>. La documentación alterna las grafías <code>Dlq</code> y <code>DLQ</code>: copia el nombre exacto desde la consola al crear la alarma.</li>
+</ul>
+<p><strong>Matiz con Lambda.</strong> EventBridge invoca Lambda de forma asíncrona. Si Lambda acepta el evento, para EventBridge la entrega fue un éxito. Si luego tu código falla, el DLQ de la regla <strong>no</strong> recibe nada: debes configurar el on-failure destination o el DLQ <strong>de la función</strong>. Una arquitectura robusta tiene los dos, o pone una cola SQS entre la regla y la función.</p>
+<h3 id="2-8-archive-y-replay">2.8 Archive y replay</h3>
+<ul>
+<li>Un <strong>archive</strong> guarda eventos de un único bus, con filtro por patrón y retención configurable. Por defecto, retención indefinida.</li>
+<li>Un <strong>replay</strong> reenvía los eventos de un intervalo de tiempo <strong>al mismo bus de origen</strong>, a todas las reglas o a las que elijas.</li>
+<li>Los eventos reproducidos llevan el campo <code>replay-name</code>. El archive usa una regla gestionada que los excluye para no archivarlos dos veces.</li>
+<li>AWS recomienda esperar unos 10 minutos antes de reproducir eventos recientes, porque la llegada al archive no es inmediata.</li>
+<li>El replay no garantiza el orden original y puede volver a ejecutar efectos secundarios: los consumidores deben ser idempotentes. Puedes excluir reglas concretas con <code>&quot;replay-name&quot;: [{&quot;exists&quot;: false}]</code>.</li>
+</ul>
+<p>Diferencia que preguntan: el <strong>DLQ</strong> recupera eventos cuya <em>entrega</em> falló. El <strong>archive</strong> recupera eventos que se entregaron bien pero se procesaron mal por un bug, o alimenta un consumidor nuevo con historia.</p>
+<h3 id="2-9-schema-registry">2.9 Schema registry</h3>
+<p>Guarda esquemas de eventos de AWS (registro <code>aws.events</code>), los descubiertos en un bus (schema discovery) y los tuyos. Genera <em>code bindings</em> para Java, Python, TypeScript y Go. Resuelve &quot;los equipos no saben qué formato tienen los eventos&quot;. No valida ni bloquea eventos en <code>PutEvents</code> en el modelo Classic.</p>
+<h3 id="2-10-eventbridge-pipes">2.10 EventBridge Pipes</h3>
+<p>Un pipe es una integración <strong>punto a punto</strong>: una fuente, filtro opcional, enriquecimiento opcional, un target.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;&lt;b&gt;Fuente&lt;/b&gt; (poll)&lt;br/&gt;SQS, Kinesis, DynamoDB Streams,&lt;br/&gt;MSK / Kafka / MQ&quot;] --&gt; B[&quot;&lt;b&gt;Filtro&lt;/b&gt;&quot;] --&gt; C[&quot;&lt;b&gt;Enriquecimiento&lt;/b&gt;&lt;br/&gt;Lambda, Step Functions (Express),&lt;br/&gt;API Gateway, API destination&quot;] --&gt; D[&quot;&lt;b&gt;Transformación&lt;/b&gt;&quot;] --&gt; E[&quot;&lt;b&gt;Target&lt;/b&gt;&lt;br/&gt;Step Functions, SQS, EventBridge bus,&lt;br/&gt;Lambda, ECS, Kinesis, etc.&quot;]:::key
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li>Fuentes: SQS, Kinesis, DynamoDB Streams, Amazon MQ, Amazon MSK y Apache Kafka autogestionado. <strong>No</strong> acepta un event bus como fuente; el bus puede ser target.</li>
+<li>Mantiene el orden si la fuente lo ofrece.</li>
+<li>Solo se cobran los eventos que pasan el filtro.</li>
+<li>El tamaño de batch no puede superar lo que admite el target (por ejemplo, 10 si el target es SQS).</li>
+</ul>
+<p>Cuándo elegirlo: &quot;se usa una Lambda solo para leer de DynamoDB Streams, filtrar y mandar a Step Functions; hay que eliminar código propio&quot;. Eso es un pipe.</p>
+<h3 id="2-11-eventbridge-scheduler">2.11 EventBridge Scheduler</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>Regla programada</th>
+<th>EventBridge Scheduler</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Expresiones</td>
+<td><code>rate</code>, <code>cron</code></td>
+<td><code>rate</code>, <code>cron</code> y <strong>one-time</strong> (<code>at()</code>)</td>
+</tr>
+<tr>
+<td>Zona horaria y DST</td>
+<td>UTC</td>
+<td>Configurable</td>
+</tr>
+<tr>
+<td>Escala</td>
+<td>Cuota de reglas por bus</td>
+<td>Millones de schedules</td>
+</tr>
+<tr>
+<td>Targets</td>
+<td>Los de EventBridge, hasta 5</td>
+<td>Uno por schedule; targets con plantilla o <em>universal target</em> (miles de API)</td>
+</tr>
+<tr>
+<td>Ventana flexible</td>
+<td>No</td>
+<td>Sí, para repartir carga</td>
+</tr>
+<tr>
+<td>Reintentos y DLQ</td>
+<td>Por target</td>
+<td>Por schedule (hasta 24 h y 185 reintentos; DLQ SQS standard)</td>
+</tr>
+</tbody></table></div>
+<p>Ejemplo: recordar algo a cada usuario a una hora concreta, con autoborrado:</p>
+<pre><code class="hljs">aws scheduler create-schedule <span class="hljs-attr">--name</span> remind-o-123 \
+  <span class="hljs-attr">--schedule-expression</span> <span class="hljs-string">&quot;at(2027-01-15T09:00:00)&quot;</span> \
+  <span class="hljs-attr">--schedule-expression-timezone</span> <span class="hljs-string">&quot;Europe/Madrid&quot;</span> \
+  <span class="hljs-attr">--flexible-time-window</span> <span class="hljs-string">&#x27;{&quot;Mode&quot;:&quot;FLEXIBLE&quot;,&quot;MaximumWindowInMinutes&quot;:10}&#x27;</span> \
+  <span class="hljs-attr">--action-after-completion</span> DELETE \
+  <span class="hljs-attr">--target</span> <span class="hljs-string">&#x27;{
+    &quot;Arn&quot;:&quot;arn:aws:lambda:eu-west-1:111122223333:function:remind&quot;,
+    &quot;RoleArn&quot;:&quot;arn:aws:iam::111122223333:role/scheduler-invoke&quot;,
+    &quot;Input&quot;:&quot;{\&quot;orderId\&quot;:\&quot;o-123\&quot;}&quot;,
+    &quot;RetryPolicy&quot;:{&quot;MaximumRetryAttempts&quot;:5,&quot;MaximumEventAgeInSeconds&quot;:3600},
+    &quot;DeadLetterConfig&quot;:{&quot;Arn&quot;:&quot;arn:aws:sqs:eu-west-1:111122223333:scheduler-dlq&quot;}
+  }&#x27;</span></code></pre>
+<p>Scheduler siempre usa un IAM role con trust a <code>scheduler.amazonaws.com</code>.</p>
+<h3 id="2-12-global-endpoints">2.12 Global endpoints</h3>
+<p>Dan failover automático de la <strong>ingesta</strong> entre dos Regions:</p>
+<ul>
+<li>Endpoint gestionado que enruta al bus primario o al secundario según un <strong>Route 53 health check</strong>.</li>
+<li>El health check suele vigilar una alarma de CloudWatch sobre <code>IngestionToInvocationStartLatency</code> (umbral recomendado: más de 30 s durante 5 minutos).</li>
+<li>Requisito: un bus <strong>propio (Classic) con el mismo nombre y en la misma cuenta</strong> en ambas Regions, y reglas equivalentes en las dos.</li>
+<li><strong>Event replication</strong> (opcional, recomendada) envía los eventos a las dos Regions con reglas gestionadas. Hace falta para que el retorno a la primaria sea automático, y obliga a que los consumidores sean idempotentes.</li>
+<li>Solo cubre eventos propios publicados con <code>PutEvents</code> usando el endpoint ID. No cubre los eventos de servicios de AWS.</li>
+<li>El SDK necesita soporte de SigV4A (en boto3, el extra <code>crt</code>).</li>
+</ul>
+<h3 id="2-13-cross-account-y-cross-region">2.13 Cross-account y cross-Region</h3>
+<p>Patrón central: cada cuenta miembro reenvía a un bus de la cuenta de operaciones o de seguridad.</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  A[&quot;Cuenta A&lt;br/&gt;default bus&quot;] --&gt;|&quot;regla&quot;| X
+  B[&quot;Cuenta B&lt;br/&gt;default bus&quot;] --&gt;|&quot;regla&quot;| X
+  C[&quot;Cuenta C&lt;br/&gt;default bus&quot;] --&gt;|&quot;regla&quot;| X
+  X[&quot;Cuenta central&lt;br/&gt;security-bus&quot;]:::key --&gt;|&quot;reglas&quot;| Y[&quot;SNS, Lambda,&lt;br/&gt;SIEM&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p><strong>1. Policy del bus receptor</strong>, abierta a toda la organización:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowOrgPutEvents&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;events:PutEvents&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:events:us-east-1:111122223333:event-bus/security-bus&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><strong>2. Regla en cada cuenta emisora</strong>, desplegada con StackSets y auto-deployment, con un role que permita <code>events:PutEvents</code> sobre el bus destino.</p>
+<p><strong>3. Regla en la cuenta receptora</strong>. El campo <code>account</code> del evento conserva la cuenta de origen, así que puedes filtrar por él.</p>
+<p>Puntos finos:</p>
+<ul>
+<li>No hay reenvío a una tercera cuenta: el evento recibido de otra cuenta no se puede volver a mandar a otra más (en el DLQ aparece <code>THIRD_ACCOUNT_HOP_DETECTED</code>, y para Regions <code>THIRD_REGION_HOP_DETECTED</code>).</li>
+<li>Cross-Region: el target es un <strong>event bus</strong> de la otra Region. No puedes poner una Lambda de otra Region como target directo.</li>
+<li>Cross-account directo, sin bus intermedio: desde finales de 2024 una regla puede apuntar a SQS, SNS, Lambda, Kinesis o API Gateway de <strong>otra cuenta en la misma Region</strong>, con execution role en origen y resource policy en destino. Antes era obligatorio el bus a bus, y muchos materiales aún lo dicen.</li>
+<li>Se cobra a la cuenta emisora.</li>
+<li>Los eventos de solo lectura necesitan el estado <code>ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS</code> en <strong>las dos</strong> reglas, la que reenvía y la que recibe.</li>
+</ul>
+<h2 id="3-cloudtrail-como-fuente-de-eventos">3. CloudTrail como fuente de eventos</h2>
+<h3 id="3-1-evento-de-servicio-frente-a-aws-api-call-via-cloudtrail">3.1 Evento de servicio frente a &quot;AWS API Call via CloudTrail&quot;</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Evento directo del servicio</th>
+<th>AWS API Call via CloudTrail</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ejemplo</td>
+<td><code>EC2 Instance State-change Notification</code></td>
+<td><code>RunInstances</code>, <code>CreateBucket</code>, <code>PutBucketPolicy</code></td>
+</tr>
+<tr>
+<td>Qué describe</td>
+<td>Un <strong>cambio de estado</strong> ocurrido</td>
+<td>Una <strong>llamada a la API</strong>, con éxito o no</td>
+</tr>
+<tr>
+<td>Requiere trail</td>
+<td>No</td>
+<td><strong>Sí</strong>, un trail con logging activo</td>
+</tr>
+<tr>
+<td>Incluye quién lo hizo</td>
+<td>Normalmente no</td>
+<td>Sí: <code>userIdentity</code>, <code>sourceIPAddress</code>, <code>userAgent</code></td>
+</tr>
+<tr>
+<td>Cobertura</td>
+<td>Lo que el servicio decida emitir</td>
+<td>Casi cualquier API</td>
+</tr>
+</tbody></table></div>
+<p>Usa el evento directo cuando exista. Usa CloudTrail cuando el servicio no emita el evento o cuando necesites saber <strong>quién</strong>.</p>
+<h3 id="3-2-requisitos-y-limites">3.2 Requisitos y límites</h3>
+<ul>
+<li>Sin un trail activo, las reglas con estos <code>detail-type</code> no reciben nada. El Event history de 90 días no basta.</li>
+<li><strong>Management events de escritura</strong>: funcionan con la regla en <code>ENABLED</code>.</li>
+<li><strong>Management events de lectura</strong>: el trail debe registrar <code>ReadOnly</code> o <code>All</code>, y la regla debe estar en <code>ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS</code>.</li>
+<li><strong>Data events</strong> (<code>GetObject</code>, <code>PutObject</code>, <code>Invoke</code> de Lambda, operaciones de item de DynamoDB): el trail debe tener event selectors para ellos. Tienen coste por evento. La regla en <code>ENABLED</code> es suficiente.</li>
+<li><strong>Network activity events</strong> (llamadas a través de VPC endpoints): también exigen selectores específicos.</li>
+<li>Todos llegan <strong>solo al default bus</strong>.</li>
+<li>Servicios globales como IAM, STS global y CloudFront emiten sus eventos en <strong>us-east-1</strong>. Una regla para <code>CreateAccessKey</code> creada en <code>eu-west-1</code> no dispara nunca.</li>
+<li>Otros <code>detail-type</code>: <code>AWS Console Signin via CloudTrail</code> (así lo escribe la guía actual; mucho material usa <code>Sign In</code>, y por eso el ejemplo de abajo incluye las dos formas), <code>AWS Service Event via CloudTrail</code>, <code>AWS Insight via CloudTrail</code>.</li>
+<li>La latencia es cercana al tiempo real pero no instantánea.</li>
+</ul>
+<p>Alerta por uso del usuario root:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS API Call via CloudTrail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;AWS Console Signin via CloudTrail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;AWS Console Sign In via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;userIdentity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Root&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Alternativa clásica: CloudTrail a CloudWatch Logs, metric filter, alarma y SNS. Elige esa ruta cuando el requisito es <strong>contar</strong> (&quot;más de 5 inicios de sesión fallidos en 5 minutos&quot;), porque EventBridge evalúa evento a evento y no agrega.</p>
+<blockquote>
+<p><strong>Estado actual.</strong> CloudTrail Lake está en modo mantenimiento y no admite clientes nuevos desde 2026. Para analizar trails con SQL, la opción por defecto es S3 con Athena.</p>
+</blockquote>
+<h2 id="4-aws-health">4. AWS Health</h2>
+<h3 id="4-1-que-es">4.1 Qué es</h3>
+<p>AWS Health informa de eventos del lado de AWS que te afectan. Tiene dos vistas en el <strong>AWS Health Dashboard</strong>:</p>
+<ul>
+<li><strong>Service health</strong>: estado público de todos los servicios. No requiere iniciar sesión.</li>
+<li><strong>Your account health</strong>: eventos específicos de tu cuenta y recursos, notificaciones y cambios programados (antes &quot;Personal Health Dashboard&quot;).</li>
+</ul>
+<p>Categorías (<code>eventTypeCategory</code>): <code>issue</code>, <code>scheduledChange</code>, <code>accountNotification</code> e <code>investigation</code>. Alcance (<code>eventScopeCode</code>): <code>PUBLIC</code> o <code>ACCOUNT_SPECIFIC</code>.</p>
+<h3 id="4-2-que-exige-plan-de-soporte-y-que-no">4.2 Qué exige plan de soporte y qué no</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Función</th>
+<th>Plan de pago</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Dashboard</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Eventos de Health en EventBridge</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Activar organizational view desde la consola</td>
+<td>No</td>
+</tr>
+<tr>
+<td><strong>AWS Health API</strong> (<code>DescribeEvents</code>, <code>DescribeAffectedEntities</code>, etc.)</td>
+<td><strong>Sí</strong>. Sin él: <code>SubscriptionRequiredException</code></td>
+</tr>
+</tbody></table></div>
+<p>La documentación antigua y el examen hablan de Business, Enterprise On-Ramp y Enterprise. La documentación actual de la API nombra <strong>Business Support+, Enterprise Support y Unified Operations</strong>. Ante la pregunta &quot;la empresa tiene plan Basic o Developer y quiere automatizar avisos de Health&quot;, la respuesta es EventBridge, no la API.</p>
+<h3 id="4-3-organizational-view">4.3 Organizational view</h3>
+<ul>
+<li>Agrega los eventos de todas las cuentas de la organización. Requiere <strong>all features</strong> en AWS Organizations y se activa desde la <strong>management account</strong>.</li>
+<li>Admite hasta <strong>5 delegated administrators</strong> (<code>health.amazonaws.com</code>), que es la práctica recomendada para no trabajar en la management account.</li>
+<li>Con la vista activada, la management account o la cuenta delegada recibe en <strong>EventBridge</strong> un feed con los eventos de Health de todas las cuentas. No hace falta desplegar reglas en cada miembro.</li>
+<li>Retención de 90 días. Para más tiempo, exporta por EventBridge a S3.</li>
+</ul>
+<pre><code class="hljs">aws health enable-health-service-access-for-organization
+aws organizations register-delegated-administrator \
+  <span class="hljs-attr">--account-id</span> 111122223333 <span class="hljs-attr">--service-principal</span> health.amazonaws.com</code></pre>
+<h3 id="4-4-eventos-de-health-en-eventbridge-y-regions">4.4 Eventos de Health en EventBridge y Regions</h3>
+<ul>
+<li>El <code>source</code> debe ser exactamente <code>&quot;aws.health&quot;</code>. Un patrón con comodín en <code>source</code> no funciona.</li>
+<li>Los eventos llegan a la <strong>Region afectada</strong>, y por eso clásicamente se crea una regla por Region.</li>
+<li>Hay una Region de respaldo: <strong>us-west-2</strong> para todas las demás, y <strong>us-east-1</strong> para us-west-2. Cada evento de cuenta se envía a la Region afectada y a la de respaldo.</li>
+<li>Atajo: una única regla en <strong>us-west-2</strong> recibe los eventos <strong>específicos de cuenta</strong> de todas las Regions estándar. No recibe así los públicos.</li>
+<li>Los eventos <strong>públicos</strong> solo llegan a la Region de respaldo si existe también una regla válida en la Region afectada.</li>
+<li>Los eventos <strong>globales</strong> (IAM, por ejemplo) requieren una regla en <strong>us-east-1</strong>.</li>
+<li>Si usas dos Regions por alta disponibilidad, deduplica con <code>communicationId</code> y <code>eventArn</code>. Si no quieres duplicados, filtra <code>detail.backupEvent</code>.</li>
+</ul>
+<h3 id="4-5-casos-tipicos">4.5 Casos típicos</h3>
+<p><strong>Retiro de una instancia EC2.</strong> AWS detecta un fallo irreparable del hardware y programa el retiro. En instancias con raíz en EBS basta <strong>stop y start</strong> (no reboot): la instancia arranca en otro host.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.health&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS Health Event&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;EC2&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventTypeCategory&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;scheduledChange&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventTypeCode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS_EC2_PERSISTENT_INSTANCE_RETIREMENT_SCHEDULED&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Target: SSM Automation con <code>AWS-RestartEC2Instance</code> y un input transformer que pasa el ID de la instancia. Para instancias con raíz en instance store el código es <code>AWS_EC2_INSTANCE_RETIREMENT_SCHEDULED</code> y no vale stop/start: hay que lanzar un reemplazo. Si la instancia está en un ASG, lo más limpio es terminarla y dejar que el grupo la sustituya.</p>
+<p><strong>Clave de acceso expuesta.</strong> Si AWS encuentra una clave tuya en un repositorio público, emite <code>AWS_RISK_CREDENTIALS_EXPOSED</code> con <code>service: RISK</code>, puede adjuntar una policy de cuarentena al usuario (<code>AWSCompromisedKeyQuarantineV2</code> o <code>V3</code>) y abre un caso de soporte. El patrón clásico es EventBridge a Step Functions: desactivar o borrar la clave, resumir la actividad con CloudTrail y avisar a seguridad.</p>
+<p><strong>AWS Health Aware (AHA).</strong> Solución de código abierto de AWS que distribuye alertas de Health a Slack, Teams, email o EventBridge, también a nivel de organización. Usa la Health API, por lo que exige plan de soporte adecuado. Con las opciones nativas actuales (EventBridge organizativo y chat) suele sobrar, y el examen premia lo nativo con menor esfuerzo.</p>
+<h2 id="5-amazon-s3-event-notifications">5. Amazon S3 Event Notifications</h2>
+<ul>
+<li>Destinos: <strong>SNS, SQS, Lambda y EventBridge</strong>.</li>
+<li>SQS debe ser <strong>standard</strong>. Para una cola FIFO, pasa por EventBridge.</li>
+<li>Entrega at-least-once y sin orden garantizado. El campo <code>sequencer</code> permite ordenar eventos <strong>de la misma clave</strong>.</li>
+<li>Filtros solo por prefijo y sufijo literales. Dos configuraciones con el mismo tipo de evento no pueden tener prefijos o sufijos solapados (<code>Configuration is ambiguously defined</code>). Para enviar el mismo evento a varios destinos: SNS con fan-out o EventBridge.</li>
+<li>Riesgo de bucle: si la Lambda escribe en el mismo bucket y prefijo que la dispara. Usa otro bucket o filtra por prefijo.</li>
+<li>El bucket y el destino deben estar en la misma Region (sin verificar para casos especiales).</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>S3 Event Notifications directas</th>
+<th>S3 a EventBridge</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Un destino sencillo, mínima latencia y coste</td>
+<td>Sí</td>
+<td>Posible</td>
+</tr>
+<tr>
+<td>Filtrar por tamaño, metadatos, wildcards</td>
+<td>No</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Varios destinos por evento</td>
+<td>Con SNS</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Archive y replay</td>
+<td>No</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Step Functions, SQS FIFO y otros targets</td>
+<td>No</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Otra cuenta o Region</td>
+<td>Limitado</td>
+<td>Sí, bus a bus</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-attr">UploadsBucket:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::S3::Bucket</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">NotificationConfiguration:</span>
+      <span class="hljs-attr">EventBridgeConfiguration:</span>
+        <span class="hljs-attr">EventBridgeEnabled:</span> <span class="hljs-literal">true</span>     <span class="hljs-comment"># envía todos los eventos del bucket al default bus</span></code></pre>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.s3&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Object Created&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;bucket&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;uploads-111122223333&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;object&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;wildcard&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;incoming/*/report-*.csv&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;numeric&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;&gt;&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">0</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>A diferencia de <code>PutObject</code> vía CloudTrail, esto <strong>no necesita</strong> un trail con data events.</p>
+<p>Policy para que S3 publique en una cola:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sqs:SendMessage&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:sqs:us-east-1:111122223333:uploads-queue&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;ArnLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::uploads-111122223333&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SourceAccount&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;111122223333&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Error típico al guardar la configuración: <code>Unable to validate the following destination configurations</code>. Causas: falta esta policy, o la cola o el topic están cifrados con una key cuya policy no autoriza a <code>s3.amazonaws.com</code>. La AWS managed key <code>aws/sqs</code> no sirve porque su policy no se puede editar.</p>
+<h2 id="6-amazon-sns">6. Amazon SNS</h2>
+<h3 id="6-1-modelo">6.1 Modelo</h3>
+<p>Pub/sub con push: un mensaje, muchos suscriptores. Protocolos: SQS, Lambda, HTTP/S, email, SMS, push móvil y Amazon Data Firehose. No persiste mensajes: si no hay suscriptor, el mensaje se pierde.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Standard</th>
+<th>FIFO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Orden</td>
+<td>Best effort</td>
+<td>Estricto por <code>MessageGroupId</code></td>
+</tr>
+<tr>
+<td>Duplicados</td>
+<td>Posibles</td>
+<td>Deduplicación de 5 minutos por <code>MessageDeduplicationId</code> o por contenido</td>
+</tr>
+<tr>
+<td>Suscriptores</td>
+<td>Todos</td>
+<td>Colas SQS (FIFO y standard)</td>
+</tr>
+<tr>
+<td>Archive y replay</td>
+<td>No nativo; se usa Firehose a S3</td>
+<td>Sí, hasta 365 días</td>
+</tr>
+<tr>
+<td>Suscripciones por topic</td>
+<td>12,5 millones</td>
+<td>100</td>
+</tr>
+</tbody></table></div>
+<p>El tamaño por defecto es de 256 KiB y se puede subir hasta 1 MiB con el atributo <code>MaximumMessageSize</code> del topic.</p>
+<h3 id="6-2-filtering">6.2 Filtering</h3>
+<p>Una <strong>subscription filter policy</strong> hace que cada suscriptor reciba solo lo que le interesa, sin código. <code>FilterPolicyScope</code> decide dónde mira:</p>
+<ul>
+<li><code>MessageAttributes</code> (por defecto).</li>
+<li><code>MessageBody</code>: el cuerpo JSON. Es el que necesitas cuando el productor es S3, EventBridge u otro servicio de AWS, porque no ponen atributos.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">RefundsSubscription:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SNS::Subscription</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">TopicArn:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">OrdersTopic</span>
+    <span class="hljs-attr">Protocol:</span> <span class="hljs-string">sqs</span>
+    <span class="hljs-attr">Endpoint:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">RefundsQueue.Arn</span>
+    <span class="hljs-attr">RawMessageDelivery:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">FilterPolicyScope:</span> <span class="hljs-string">MessageBody</span>
+    <span class="hljs-attr">FilterPolicy:</span>
+      <span class="hljs-attr">type:</span> [<span class="hljs-string">refund</span>]
+      <span class="hljs-attr">amount:</span> [{ <span class="hljs-attr">numeric:</span> [<span class="hljs-string">&quot;&gt;&quot;</span>, <span class="hljs-number">100</span>] }]
+    <span class="hljs-attr">RedrivePolicy:</span>
+      <span class="hljs-attr">deadLetterTargetArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">RefundsSnsDlq.Arn</span></code></pre>
+<p>Los cambios en una filter policy pueden tardar hasta 15 minutos en aplicarse. Un cambio que &quot;no funciona&quot; justo después de desplegar suele ser esto.</p>
+<h3 id="6-3-raw-message-delivery">6.3 Raw message delivery</h3>
+<p>Sin raw, SNS envuelve el mensaje en un JSON con <code>Type</code>, <code>MessageId</code>, <code>Message</code>, etc., y el consumidor tiene que extraer <code>Message</code>. Con raw, SQS, HTTP/S y Firehose reciben el cuerpo tal cual. Con raw hacia SQS, un mensaje con más de 100 atributos se descarta como error de cliente (el límite clásico era 10).</p>
+<h3 id="6-4-reintentos-y-dlq">6.4 Reintentos y DLQ</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Destino</th>
+<th>Reintentos ante error del servidor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SQS, Lambda, Firehose (gestionados por AWS)</td>
+<td>100.015 intentos en 23 días</td>
+</tr>
+<tr>
+<td>Email, SMS, push móvil</td>
+<td>50 intentos en unas 6 horas</td>
+</tr>
+<tr>
+<td>HTTP/S</td>
+<td>Policy configurable (por topic o suscripción)</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Los errores del <strong>lado del cliente</strong> (endpoint borrado, permisos retirados) <strong>no se reintentan</strong>.</li>
+<li>El DLQ se configura en la <strong>suscripción</strong>, no en el topic. Es una cola SQS de la misma cuenta y Region que la suscripción. Las suscripciones de un topic FIFO usan un DLQ FIFO, y las de un topic standard, un DLQ standard.</li>
+<li>La cola necesita una policy que permita <code>sqs:SendMessage</code> a <code>sns.amazonaws.com</code>.</li>
+</ul>
+<h3 id="6-5-cross-account-y-cifrado">6.5 Cross-account y cifrado</h3>
+<p>Para que una cola de la cuenta B se suscriba a un topic de la cuenta A:</p>
+<ol>
+<li>El topic de A permite <code>sns:Subscribe</code> a la cuenta B.</li>
+<li>La cola de B permite <code>sqs:SendMessage</code> al service principal <code>sns.amazonaws.com</code> con <code>aws:SourceArn</code> igual al topic.</li>
+<li>La suscripción la crea preferiblemente la cuenta dueña de la cola, y así no hay que confirmarla.</li>
+</ol>
+<p><strong>Cifrado.</strong> Dos piezas que se confunden:</p>
+<ul>
+<li>Topic cifrado: quien publica necesita <code>kms:GenerateDataKey*</code> y <code>kms:Decrypt</code> sobre la key del topic. Si publica un <strong>servicio</strong> (CloudWatch alarms, EventBridge, S3), la key debe ser <strong>customer managed</strong> y su policy debe autorizar al service principal.</li>
+<li>Cola cifrada suscrita: la key policy de la cola debe autorizar a <code>sns.amazonaws.com</code>.</li>
+</ul>
+<p>Escenario clásico: &quot;la alarma pasa a ALARM pero no llega ninguna notificación desde que se cifró el topic con <code>alias/aws/sns</code>&quot;. Solución: customer managed key con permisos para <code>cloudwatch.amazonaws.com</code>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowServicesToUseKey&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;cloudwatch.amazonaws.com&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;events.amazonaws.com&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;kms:GenerateDataKey*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:Decrypt&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h2 id="7-amazon-sqs">7. Amazon SQS</h2>
+<h3 id="7-1-standard-y-fifo">7.1 Standard y FIFO</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Standard</th>
+<th>FIFO</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entrega</td>
+<td>At-least-once</td>
+<td>Sin duplicados dentro de la ventana de deduplicación (5 min)</td>
+</tr>
+<tr>
+<td>Orden</td>
+<td>Best effort</td>
+<td>Estricto por <code>MessageGroupId</code></td>
+</tr>
+<tr>
+<td>Throughput</td>
+<td>Prácticamente ilimitado</td>
+<td>300 operaciones/s por API, 3.000 mensajes/s con batch; mucho más con high throughput</td>
+</tr>
+<tr>
+<td>Nombre</td>
+<td>Libre</td>
+<td>Termina en <code>.fifo</code></td>
+</tr>
+<tr>
+<td>Conversión</td>
+<td>No se puede convertir una en otra: se crea una nueva</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<p>En FIFO, el paralelismo lo da el número de message groups. Un solo <code>MessageGroupId</code> equivale a procesar en serie, y un mensaje fallido bloquea a su grupo.</p>
+<h3 id="7-2-parametros">7.2 Parámetros</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Parámetro</th>
+<th>Valor por defecto</th>
+<th>Rango</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>VisibilityTimeout</code></td>
+<td>30 s</td>
+<td>0 s a 12 h</td>
+<td>Tiempo que el mensaje queda oculto tras leerlo</td>
+</tr>
+<tr>
+<td><code>MessageRetentionPeriod</code></td>
+<td>4 días</td>
+<td>60 s a 14 días</td>
+<td>Vida del mensaje</td>
+</tr>
+<tr>
+<td><code>ReceiveMessageWaitTimeSeconds</code></td>
+<td>0</td>
+<td>0 a 20 s</td>
+<td>Mayor que 0 activa <strong>long polling</strong></td>
+</tr>
+<tr>
+<td><code>DelaySeconds</code></td>
+<td>0</td>
+<td>0 a 15 min</td>
+<td>Retraso inicial</td>
+</tr>
+<tr>
+<td>Tamaño</td>
+<td>1 MiB</td>
+<td></td>
+<td>Antes 256 KB. Para más, claim check con S3</td>
+</tr>
+</tbody></table></div>
+<p><strong>Visibility timeout.</strong> Si el consumidor tarda más, otro consumidor recibe el mismo mensaje: aparecen duplicados. Soluciones: subir el timeout o ampliarlo durante el proceso con <code>ChangeMessageVisibility</code> (heartbeat). Un valor excesivo retrasa el reintento tras un fallo.</p>
+<p><strong>Long polling.</strong> Reduce respuestas vacías y coste. Es la respuesta a &quot;muchas llamadas <code>ReceiveMessage</code> vacías&quot;.</p>
+<h3 id="7-3-dlq-y-redrive">7.3 DLQ y redrive</h3>
+<ul>
+<li>Se define con <code>RedrivePolicy</code> en la cola de origen: <code>deadLetterTargetArn</code> y <code>maxReceiveCount</code>.</li>
+<li>El DLQ debe ser del mismo tipo que la cola (FIFO con FIFO), y en la misma cuenta y Region.</li>
+<li>En colas standard, al mover un mensaje al DLQ <strong>se conserva la fecha de encolado original</strong>. Por eso la retención del DLQ debe ser <strong>mayor</strong> que la de origen; usa 14 días.</li>
+<li><code>RedriveAllowPolicy</code> en el DLQ limita qué colas pueden usarlo.</li>
+<li><strong>DLQ redrive</strong> (<code>StartMessageMoveTask</code>) devuelve mensajes al origen o a otra cola, con velocidad configurable. No vale para DLQ de SNS o de Lambda, solo de colas SQS.</li>
+<li><code>maxReceiveCount: 1</code> es una trampa: cualquier fallo transitorio manda el mensaje al DLQ. Con Lambda se recomienda 5 o más.</li>
+</ul>
+<p>Alarmas: <code>ApproximateNumberOfMessagesVisible</code> mayor que 0 en el DLQ y <code>ApproximateAgeOfOldestMessage</code> en la cola principal.</p>
+<h3 id="7-4-escalar-consumidores-en-asg-o-ecs">7.4 Escalar consumidores en ASG o ECS</h3>
+<p><code>ApproximateNumberOfMessagesVisible</code> a secas no es buena métrica para target tracking, porque no guarda relación con el tamaño de la flota. Se usa <strong>backlog por instancia</strong>: mensajes visibles dividido entre instancias en servicio, publicada como métrica propia o calculada con metric math, con un objetivo derivado de la latencia aceptable.</p>
+<h3 id="7-5-cifrado-y-permisos">7.5 Cifrado y permisos</h3>
+<ul>
+<li>SSE-SQS: gestionado por SQS, sin configurar permisos.</li>
+<li>SSE-KMS: el productor necesita <code>kms:GenerateDataKey</code> y <code>kms:Decrypt</code>; el consumidor, <code>kms:Decrypt</code>.</li>
+<li>Si el productor es un servicio (S3, SNS, EventBridge), hace falta customer managed key con el service principal en la key policy.</li>
+</ul>
+<div class="dg"><pre class="mermaid">flowchart LR
+  S[&quot;S3, SNS o&lt;br/&gt;EventBridge&quot;] --&gt; Q[[&quot;Cola SQS&lt;br/&gt;con SSE-KMS&quot;]]:::key
+  P1[&quot;&lt;b&gt;Queue policy&lt;/b&gt;&lt;br/&gt;permite sqs:SendMessage&lt;br/&gt;al servicio&quot;] -.-&gt;|&quot;requisito 1&quot;| Q
+  P2[&quot;&lt;b&gt;Key policy&lt;/b&gt;&lt;br/&gt;permite kms:GenerateDataKey&lt;br/&gt;y kms:Decrypt al servicio&quot;] -.-&gt;|&quot;requisito 2&quot;| Q
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Si falta cualquiera de las dos, el mensaje no llega y la cola queda vacía, sin error visible en ella.</p>
+<h2 id="8-kinesis-data-streams-y-la-comparacion-con-el-resto">8. Kinesis Data Streams y la comparación con el resto</h2>
+<h3 id="8-1-lo-esencial-de-kinesis">8.1 Lo esencial de Kinesis</h3>
+<ul>
+<li>El stream se divide en <strong>shards</strong>. Cada shard admite 1 MB/s o 1.000 registros/s de escritura y 2 MB/s de lectura <strong>compartida</strong> entre consumidores clásicos.</li>
+<li><strong>Enhanced fan-out</strong>: 2 MB/s por shard <strong>para cada</strong> consumidor registrado, por push. Se usa cuando varios consumidores compiten o piden latencia baja.</li>
+<li>La <strong>partition key</strong> decide el shard. Una clave poco variada crea un <em>hot shard</em> y aparece <code>ProvisionedThroughputExceededException</code> aunque el total del stream esté por debajo del límite.</li>
+<li>Retención: 24 horas por defecto, hasta 365 días. Leer no borra: cada consumidor lleva su posición y puede releer.</li>
+<li>Modos: <strong>provisioned</strong> (gestionas shards con split y merge) y <strong>on-demand</strong> (escala solo).</li>
+<li>El tamaño máximo de registro ha pasado de 1 MB a 10 MiB.</li>
+</ul>
+<p>Métricas: <code>GetRecords.IteratorAgeMilliseconds</code> (el consumidor se retrasa), <code>WriteProvisionedThroughputExceeded</code>, <code>ReadProvisionedThroughputExceeded</code>.</p>
+<p><strong>Amazon Data Firehose</strong> no es lo mismo: es entrega gestionada a S3, Redshift, OpenSearch, Splunk u HTTP, con buffer, transformación opcional con Lambda y sin replay. &quot;Cargar en S3 casi en tiempo real sin administrar consumidores&quot; es Firehose.</p>
+<h3 id="8-2-tabla-de-decision">8.2 Tabla de decisión</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>SQS</th>
+<th>SNS</th>
+<th>EventBridge</th>
+<th>Kinesis Data Streams</th>
+<th>Amazon MSK</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Modelo</td>
+<td>Cola, pull</td>
+<td>Pub/sub, push</td>
+<td>Bus con reglas, push</td>
+<td>Stream, pull (push con EFO)</td>
+<td>Kafka, pull</td>
+</tr>
+<tr>
+<td>Consumidores por mensaje</td>
+<td>Uno</td>
+<td>Muchos</td>
+<td>Muchos (por reglas)</td>
+<td>Muchos, independientes</td>
+<td>Muchos (consumer groups)</td>
+</tr>
+<tr>
+<td>Persistencia</td>
+<td>Hasta 14 días, se borra al consumir</td>
+<td>No (FIFO: archive)</td>
+<td>No (archive opcional)</td>
+<td>24 h a 365 días</td>
+<td>Configurable</td>
+</tr>
+<tr>
+<td>Replay</td>
+<td>No (solo redrive de DLQ)</td>
+<td>Solo FIFO</td>
+<td>Con archive</td>
+<td><strong>Sí</strong></td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Orden</td>
+<td>FIFO por grupo</td>
+<td>FIFO por grupo</td>
+<td>No (default y Classic)</td>
+<td>Por shard</td>
+<td>Por partición</td>
+</tr>
+<tr>
+<td>Filtrado</td>
+<td>No en la cola (sí en el ESM de Lambda)</td>
+<td>Por suscripción</td>
+<td><strong>El más rico</strong></td>
+<td>En el ESM de Lambda</td>
+<td>En el consumidor</td>
+</tr>
+<tr>
+<td>Fuentes AWS y SaaS nativas</td>
+<td>Pocas</td>
+<td>Algunas</td>
+<td><strong>Más de 200 y SaaS</strong></td>
+<td>Pocas</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Latencia</td>
+<td>Baja</td>
+<td>Muy baja</td>
+<td>Baja, mayor que SNS</td>
+<td>Baja</td>
+<td>Muy baja</td>
+</tr>
+<tr>
+<td>Úsalo para</td>
+<td>Desacoplar y absorber picos</td>
+<td>Fan-out simple y masivo, avisos a personas</td>
+<td>Eventos de AWS, enrutado por contenido, cross-account</td>
+<td>Telemetría, logs, clickstream, orden y varios lectores</td>
+<td>Aplicaciones ya hechas en Kafka</td>
+</tr>
+</tbody></table></div>
+<p>Palabras del enunciado que inclinan la balanza:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>El escenario dice</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Each message processed by one worker, absorb spikes&quot;</td>
+<td>SQS</td>
+<td>SNS no guarda; Kinesis exige gestionar posiciones</td>
+</tr>
+<tr>
+<td>&quot;Several applications must read the same data independently and replay it&quot;</td>
+<td>Kinesis</td>
+<td>SQS borra el mensaje al consumirlo</td>
+</tr>
+<tr>
+<td>&quot;React to AWS service state changes&quot;</td>
+<td>EventBridge</td>
+<td>SNS no recibe la mayoría de eventos</td>
+</tr>
+<tr>
+<td>&quot;Millions of subscribers&quot; o &quot;SMS and email&quot;</td>
+<td>SNS</td>
+<td>EventBridge no notifica a personas directamente</td>
+</tr>
+<tr>
+<td>&quot;Existing Kafka clients, minimal code change&quot;</td>
+<td>MSK</td>
+<td>Kinesis tiene otra API</td>
+</tr>
+<tr>
+<td>&quot;Strict ordering per customer, exactly-once processing&quot;</td>
+<td>SQS FIFO con <code>MessageGroupId</code> = customer</td>
+<td>Standard no ordena</td>
+</tr>
+<tr>
+<td>&quot;Third-party SaaS events, no polling&quot;</td>
+<td>EventBridge partner bus</td>
+<td>Un webhook propio es más trabajo</td>
+</tr>
+<tr>
+<td>&quot;Load into S3 with no code&quot;</td>
+<td>Firehose</td>
+<td>Kinesis necesita consumidor</td>
+</tr>
+</tbody></table></div>
+<h2 id="9-lambda-como-consumidor">9. Lambda como consumidor</h2>
+<h3 id="9-1-los-tres-modelos">9.1 Los tres modelos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Modelo</th>
+<th>Quién invoca</th>
+<th>Fuentes</th>
+<th>Reintentos</th>
+<th>Dónde va lo que falla</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Síncrono</strong></td>
+<td>El cliente espera la respuesta</td>
+<td>API Gateway, ALB, Function URL, Step Functions, Cognito</td>
+<td>Los hace el cliente</td>
+<td>Error al cliente</td>
+</tr>
+<tr>
+<td><strong>Asíncrono</strong></td>
+<td>Lambda encola internamente</td>
+<td>S3, SNS, EventBridge</td>
+<td>2 reintentos por defecto; edad máxima del evento 6 h</td>
+<td>DLQ o on-failure destination <strong>de la función</strong></td>
+</tr>
+<tr>
+<td><strong>Polling (event source mapping, ESM)</strong></td>
+<td>Lambda lee por ti e invoca en síncrono</td>
+<td>SQS, Kinesis, DynamoDB Streams, MSK, Kafka, MQ, DocumentDB</td>
+<td>Según la fuente</td>
+<td>SQS: DLQ <strong>de la cola</strong>. Streams: on-failure destination <strong>del ESM</strong></td>
+</tr>
+</tbody></table></div>
+<p>Permisos: en push (síncrono y asíncrono) la función necesita una <strong>resource-based policy</strong> para el invocador. En polling es el <strong>execution role</strong> quien necesita permisos de lectura sobre la fuente (por ejemplo <code>sqs:ReceiveMessage</code>, <code>sqs:DeleteMessage</code>, <code>sqs:GetQueueAttributes</code>).</p>
+<h3 id="9-2-invocacion-asincrona">9.2 Invocación asíncrona</h3>
+<ul>
+<li><code>MaximumRetryAttempts</code>: 0 a 2. <code>MaximumEventAgeInSeconds</code>: 60 a 21.600.</li>
+<li>Con throttling (429) o errores del sistema, Lambda devuelve el evento a su cola interna y reintenta hasta que caduca.</li>
+<li><strong>Destinations</strong>: <code>OnSuccess</code> y <code>OnFailure</code> a SQS, SNS, Lambda o EventBridge (y S3 solo para fallos). Incluyen contexto de petición y respuesta, y por eso AWS los recomienda frente al DLQ clásico, que solo guarda el evento.</li>
+</ul>
+<h3 id="9-3-sqs-a-lambda">9.3 SQS a Lambda</h3>
+<ul>
+<li>Visibility timeout de la cola: <strong>al menos 6 veces</strong> el timeout de la función, más la batch window.</li>
+<li>Por defecto, si la función falla, <strong>todo el batch</strong> vuelve a la cola, incluidos los mensajes ya procesados. Con <code>ReportBatchItemFailures</code> devuelves solo los fallidos:</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    failures = []
+    <span class="hljs-keyword">for</span> record <span class="hljs-keyword">in</span> event[<span class="hljs-string">&quot;Records&quot;</span>]:
+        <span class="hljs-keyword">try</span>:
+            process(record[<span class="hljs-string">&quot;body&quot;</span>])          <span class="hljs-comment"># debe ser idempotente</span>
+        <span class="hljs-keyword">except</span> Exception:
+            failures.<span class="hljs-title function_ invoke__">append</span>({<span class="hljs-string">&quot;itemIdentifier&quot;</span>: record[<span class="hljs-string">&quot;messageId&quot;</span>]})
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;batchItemFailures&quot;</span>: failures}</code></pre>
+<pre><code class="hljs"><span class="hljs-attr">Mapping:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::EventSourceMapping</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">EventSourceArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">OrdersQueue.Arn</span>
+    <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">WorkerFunction</span>
+    <span class="hljs-attr">BatchSize:</span> <span class="hljs-number">10</span>
+    <span class="hljs-attr">FunctionResponseTypes:</span> [<span class="hljs-string">ReportBatchItemFailures</span>]
+    <span class="hljs-attr">ScalingConfig:</span>
+      <span class="hljs-attr">MaximumConcurrency:</span> <span class="hljs-number">20</span>      <span class="hljs-comment"># protege la base de datos de destino</span></code></pre>
+<ul>
+<li>En <strong>FIFO</strong>, para no romper el orden, deja de procesar tras el primer fallo y devuelve ese mensaje y todos los siguientes.</li>
+<li>Una lista vacía significa éxito total. Si la función lanza una excepción, falla el batch entero.</li>
+<li><strong><code>MaximumConcurrency</code> en el ESM frente a reserved concurrency.</strong> Con reserved concurrency baja, el poller sigue leyendo, recibe throttles, los mensajes acumulan recepciones y acaban en el DLQ sin haberse procesado nunca. <code>MaximumConcurrency</code> limita sin leer de más. Es la respuesta correcta para &quot;limitar las conexiones a la base de datos sin mandar mensajes al DLQ&quot;.</li>
+</ul>
+<h3 id="9-4-kinesis-y-dynamodb-streams-a-lambda">9.4 Kinesis y DynamoDB Streams a Lambda</h3>
+<p>Por defecto, un registro que falla (&quot;poison pill&quot;) <strong>bloquea su shard</strong>: Lambda reintenta el batch hasta que el registro caduca. Mientras tanto crece <code>IteratorAge</code>. Controles del ESM:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Parámetro</th>
+<th>Efecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>BisectBatchOnFunctionError</code></td>
+<td>Divide el batch en dos para aislar el registro malo</td>
+</tr>
+<tr>
+<td><code>MaximumRetryAttempts</code></td>
+<td>Por defecto -1 (sin límite)</td>
+</tr>
+<tr>
+<td><code>MaximumRecordAgeInSeconds</code></td>
+<td>Por defecto -1 (sin límite); descarta registros viejos</td>
+</tr>
+<tr>
+<td><code>DestinationConfig.OnFailure</code></td>
+<td>SQS o SNS reciben <strong>metadatos</strong> (shard y sequence numbers), no el registro. S3 guarda también el registro</td>
+</tr>
+<tr>
+<td><code>ParallelizationFactor</code></td>
+<td>1 a 10 batches simultáneos por shard; mantiene el orden por partition key</td>
+</tr>
+<tr>
+<td><code>FunctionResponseTypes: ReportBatchItemFailures</code></td>
+<td>Reintenta desde el primer registro fallido</td>
+</tr>
+<tr>
+<td><code>StartingPosition</code></td>
+<td><code>TRIM_HORIZON</code>, <code>LATEST</code> o <code>AT_TIMESTAMP</code> (este último en Kinesis)</td>
+</tr>
+</tbody></table></div>
+<p>Si el mensaje de error solo trae los números de secuencia, tienes hasta que caduque la retención del stream para recuperar los datos.</p>
+<pre><code class="hljs">aws lambda update-event-source-mapping <span class="hljs-attr">--uuid</span> EXAMPLE-uuid \
+  <span class="hljs-attr">--bisect-batch-on-function-error</span> \
+  <span class="hljs-attr">--maximum-retry-attempts</span> 3 \
+  <span class="hljs-attr">--maximum-record-age-in-seconds</span> 3600 \
+  <span class="hljs-attr">--parallelization-factor</span> 5 \
+  <span class="hljs-attr">--destination-config</span> <span class="hljs-string">&#x27;{&quot;OnFailure&quot;:{&quot;Destination&quot;:&quot;arn:aws:sqs:us-east-1:111122223333:stream-failures&quot;}}&#x27;</span></code></pre>
+<p>Si <code>IteratorAge</code> crece <strong>sin errores</strong>, el problema es capacidad: sube memoria de la función, batch size, <code>ParallelizationFactor</code> o el número de shards.</p>
+<h2 id="10-step-functions-en-workflows-de-eventos">10. Step Functions en workflows de eventos</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Standard</th>
+<th>Express</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Duración máxima</td>
+<td>1 año</td>
+<td>5 minutos</td>
+</tr>
+<tr>
+<td>Semántica</td>
+<td>Exactly-once</td>
+<td>At-least-once (asíncrono), at-most-once (síncrono)</td>
+</tr>
+<tr>
+<td>Historial</td>
+<td>En el servicio, 90 días</td>
+<td>CloudWatch Logs, si lo activas</td>
+</tr>
+<tr>
+<td><code>.sync</code> y <code>.waitForTaskToken</code></td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Cobro</td>
+<td>Por transición</td>
+<td>Por ejecuciones, duración y memoria</td>
+</tr>
+<tr>
+<td>Uso</td>
+<td>Remediación, aprobaciones, procesos largos</td>
+<td>Alto volumen y corta duración</td>
+</tr>
+</tbody></table></div>
+<p>El tipo no se puede cambiar después de crear la máquina.</p>
+<ul>
+<li><strong><code>Retry</code> y <code>Catch</code></strong> por estado, con <code>IntervalSeconds</code>, <code>BackoffRate</code>, <code>MaxAttempts</code> y <code>JitterStrategy</code>. Sustituyen el código de reintentos dentro de la Lambda.</li>
+<li><strong><code>.waitForTaskToken</code></strong>: pausa hasta que alguien llama a <code>SendTaskSuccess</code> o <code>SendTaskFailure</code>. Es el patrón de aprobación humana.</li>
+<li><strong>Redrive</strong>: reanuda una ejecución Standard fallida desde el paso que falló, dentro de los 14 días siguientes, con la definición original.</li>
+<li><strong>Integraciones SDK</strong>: llaman a casi cualquier API sin Lambda.</li>
+</ul>
+<p>Workflow de respuesta a una clave expuesta:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Comment&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Respuesta a AWS_RISK_CREDENTIALS_EXPOSED&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;StartAt&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DeactivateKey&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;States&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;DeactivateKey&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::lambda:invoke&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;FunctionName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;deactivate-access-key&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Payload&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;accessKeyId.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.detail.affectedEntities[0].entityValue&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Retry&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;ErrorEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Lambda.TooManyRequestsException&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;Lambda.ServiceException&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;IntervalSeconds&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;MaxAttempts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">4</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;BackoffRate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;JitterStrategy&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;FULL&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Catch&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ErrorEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;States.ALL&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ResultPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.error&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;NotifyFailure&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;ResultPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.deactivation&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SummarizeActivity&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;SummarizeActivity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::lambda:invoke&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;FunctionName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudtrail-summary&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Payload.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;ResultSelector&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;summary.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.Payload&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;ResultPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.activity&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Catch&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ErrorEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;States.ALL&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;ResultPath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.error&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;NotifyFailure&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;NotifySecurity&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;NotifySecurity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::sns:publish&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;TopicArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:sns:us-east-1:111122223333:security-alerts&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Message.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;States.JsonToString($.activity)&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;End&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;NotifyFailure&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Task&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:::sns:publish&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Parameters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;TopicArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:sns:us-east-1:111122223333:security-alerts&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Message.$&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;States.Format(&#x27;Fallo en la respuesta automática: {}&#x27;, States.JsonToString($.error))&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Next&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Failed&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Failed&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Fail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Error&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AutomatedResponseFailed&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><strong>Coreografía frente a orquestación.</strong> EventBridge y SNS coreografían: cada servicio reacciona por su cuenta, con bajo acoplamiento pero sin una vista única del proceso. Step Functions orquesta: hay estado central, compensaciones y visibilidad. Si el enunciado pide &quot;track the status of each step&quot;, &quot;roll back previous steps&quot; o &quot;human approval&quot;, es Step Functions.</p>
+<h2 id="11-patrones">11. Patrones</h2>
+<h3 id="11-1-fan-out">11.1 Fan-out</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  T[&quot;SNS orders&quot;]:::key
+  T --&gt; A[[&quot;SQS inventario&quot;]] --&gt; A1[&quot;Lambda&quot;]
+  T --&gt; B[[&quot;SQS facturación&quot;]] --&gt; B1[&quot;ECS&quot;]
+  T --&gt; C[[&quot;SQS analítica&quot;]] --&gt; C1[&quot;Lambda&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Cada cola tiene su propia DLQ.</p>
+<p>SNS con una SQS por consumidor aísla fallos y ritmos. Suscribir las Lambdas directamente al topic funciona, pero pierdes el buffer: ante un pico, hay throttling. Variante con EventBridge si necesitas filtrar por contenido, archive o cross-account.</p>
+<h3 id="11-2-claim-check">11.2 Claim check</h3>
+<p>El payload grande se guarda en S3 y por el canal solo viaja la referencia (bucket, key y version ID). Las Extended Client Libraries de SQS y SNS lo automatizan. Cuida que la expiración del objeto en S3 sea posterior a la retención de la cola y del DLQ.</p>
+<h3 id="11-3-saga">11.3 Saga</h3>
+<p>Transacción distribuida como una serie de pasos locales, cada uno con su <strong>compensación</strong>. Con Step Functions: <code>Catch</code> en cada estado que salta a la cadena de compensaciones en orden inverso (reembolsar, liberar stock, cancelar pedido). Las compensaciones también tienen que ser idempotentes y reintentables.</p>
+<h3 id="11-4-idempotencia">11.4 Idempotencia</h3>
+<p>Casi todas las entregas son at-least-once. Patrón con DynamoDB:</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> time, boto3
+<span class="hljs-keyword">from</span> botocore.exceptions <span class="hljs-keyword">import</span> ClientError
+
+table = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;dynamodb&quot;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">already_processed</span>(<span class="hljs-params">event_key: <span class="hljs-built_in">str</span></span>) -&gt; <span class="hljs-built_in">bool</span>:
+    <span class="hljs-keyword">try</span>:
+        table.<span class="hljs-title function_ invoke__">put_item</span>(
+            TableName=<span class="hljs-string">&quot;idempotency&quot;</span>,
+            Item={<span class="hljs-string">&quot;pk&quot;</span>: {<span class="hljs-string">&quot;S&quot;</span>: event_key},
+                  <span class="hljs-string">&quot;ttl&quot;</span>: {<span class="hljs-string">&quot;N&quot;</span>: <span class="hljs-built_in">str</span>(<span class="hljs-built_in">int</span>(time.<span class="hljs-title function_ invoke__">time</span>()) + <span class="hljs-number">86400</span>)}},
+            ConditionExpression=<span class="hljs-string">&quot;attribute_not_exists(pk)&quot;</span>,
+        )
+        <span class="hljs-keyword">return</span> <span class="hljs-literal">False</span>
+    <span class="hljs-keyword">except</span> ClientError <span class="hljs-keyword">as</span> e:
+        <span class="hljs-keyword">if</span> e.<span class="hljs-property">respons</span>e[<span class="hljs-string">&quot;Error&quot;</span>][<span class="hljs-string">&quot;Code&quot;</span>] == <span class="hljs-string">&quot;ConditionalCheckFailedException&quot;</span>:
+            <span class="hljs-keyword">return</span> <span class="hljs-literal">True</span>
+        <span class="hljs-keyword">raise</span></code></pre>
+<p>Limitación: si el proceso falla <strong>después</strong> de escribir la clave, el reintento la verá como procesada. Por eso las implementaciones serias guardan un estado <code>IN_PROGRESS</code> con caducidad y pasan a <code>COMPLETED</code> al terminar, como hace Powertools for AWS Lambda.</p>
+<h3 id="11-5-donde-va-cada-dlq">11.5 Dónde va cada DLQ</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tramo</th>
+<th>Dónde se configura</th>
+<th>Tipo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Regla de EventBridge a target</td>
+<td>En el target de la regla</td>
+<td>SQS standard</td>
+</tr>
+<tr>
+<td>Scheduler a target</td>
+<td>En el schedule</td>
+<td>SQS standard</td>
+</tr>
+<tr>
+<td>SNS a suscriptor</td>
+<td>En la suscripción</td>
+<td>SQS</td>
+</tr>
+<tr>
+<td>SQS a consumidor</td>
+<td>En la cola (<code>RedrivePolicy</code>)</td>
+<td>SQS del mismo tipo</td>
+</tr>
+<tr>
+<td>Lambda asíncrona</td>
+<td>En la función (DLQ o destination)</td>
+<td>SQS o SNS; más opciones con destinations</td>
+</tr>
+<tr>
+<td>Lambda con stream</td>
+<td>En el ESM (<code>OnFailure</code>)</td>
+<td>SQS, SNS o S3</td>
+</tr>
+</tbody></table></div>
+<h3 id="11-6-buffer-delante-de-lambda">11.6 Buffer delante de Lambda</h3>
+<p>&quot;EventBridge invoca una Lambda que llama a una API externa con límite de peticiones; en picos se pierden eventos.&quot; Solución: EventBridge a SQS, y Lambda con <code>MaximumConcurrency</code> y DLQ en la cola.</p>
+<h2 id="12-notificaciones-en-chat-amazon-q-developer-in-chat-applications">12. Notificaciones en chat: Amazon Q Developer in chat applications</h2>
+<blockquote>
+<p><strong>Estado actual.</strong> AWS Chatbot se llama <strong>Amazon Q Developer in chat applications</strong> desde febrero de 2025. No cambian ni las API ni los permisos (<code>chatbot</code>). El examen puede usar cualquiera de los dos nombres.</p>
+</blockquote>
+<ul>
+<li>Integra Slack, Microsoft Teams y Amazon Chime. Recibe por <strong>SNS</strong>.</li>
+<li>Entiende CloudWatch alarms, eventos de servicios de AWS por EventBridge, AWS Health, Security Hub, GuardDuty, Budgets, CloudFormation y notificaciones de los servicios Code*.</li>
+<li>Un mensaje arbitrario publicado en SNS <strong>no se muestra</strong> (en los logs aparece &quot;Event received is not supported&quot;). Para mensajes propios se usa el esquema de <em>custom notifications</em>.</li>
+<li>Permite ejecutar comandos y runbooks desde el canal, dentro de los límites del <strong>channel IAM role</strong> y de las <strong>guardrail policies</strong>.</li>
+<li>Es la respuesta de menor esfuerzo frente a &quot;escribir una Lambda que llame al webhook de Slack&quot;.</li>
+</ul>
+<p>Con un topic cifrado, la key policy debe permitir al servicio que publica (<code>cloudwatch.amazonaws.com</code>, <code>events.amazonaws.com</code>), como en cualquier otro caso.</p>
+<h2 id="13-tabla-de-decision-general">13. Tabla de decisión general</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Y por qué no</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Avisos de Health de toda la organización, mínimo esfuerzo</td>
+<td>Organizational view con cuenta delegada y una regla de EventBridge</td>
+<td>Health API con sondeo: plan de soporte y código. Reglas por cuenta: innecesarias</td>
+</tr>
+<tr>
+<td>Reaccionar a una API que no emite evento propio</td>
+<td>Regla sobre <code>AWS API Call via CloudTrail</code>, con trail</td>
+<td>Config avisa del cambio de configuración, no de la llamada ni de quién</td>
+</tr>
+<tr>
+<td>Contar errores en una ventana</td>
+<td>Metric filter y alarma</td>
+<td>EventBridge no agrega</td>
+</tr>
+<tr>
+<td>Reprocesar eventos tras corregir un bug</td>
+<td>Archive y replay</td>
+<td>DLQ solo guarda entregas fallidas</td>
+</tr>
+<tr>
+<td>No perder eventos cuando el target no está disponible</td>
+<td>DLQ en el target de la regla, o SQS como target</td>
+<td>Archive exige saber qué falló y reproducir manualmente</td>
+</tr>
+<tr>
+<td>Mandar streams de DynamoDB a otro servicio sin código</td>
+<td>EventBridge Pipes</td>
+<td>Lambda es código que mantener</td>
+</tr>
+<tr>
+<td>Millones de tareas a una hora concreta</td>
+<td>EventBridge Scheduler</td>
+<td>Reglas: cuota por bus</td>
+</tr>
+<tr>
+<td>Failover de ingesta de eventos entre Regions</td>
+<td>Global endpoint con event replication</td>
+<td>Dos <code>PutEvents</code> en la app: más código</td>
+</tr>
+<tr>
+<td>Centralizar eventos de seguridad</td>
+<td>Bus central con policy por <code>aws:PrincipalOrgID</code> y reglas por StackSets</td>
+<td>SNS cross-account por evento: más piezas</td>
+</tr>
+<tr>
+<td>Procesar en orden por entidad y a gran volumen con varios lectores</td>
+<td>Kinesis con partition key por entidad</td>
+<td>SQS FIFO tiene un único consumidor lógico</td>
+</tr>
+</tbody></table></div>
+<h2 id="14-trampas-y-distractores">14. Trampas y distractores</h2>
+<ol>
+<li><strong>&quot;Crear la regla para <code>CreateUser</code> en la Region principal.&quot;</strong> IAM emite en us-east-1.</li>
+<li><strong>&quot;EventBridge capta todas las API sin configurar nada.&quot;</strong> Hace falta un trail para los eventos <code>via CloudTrail</code>.</li>
+<li><strong>&quot;El DLQ de la regla recoge los errores de la Lambda.&quot;</strong> Solo los de entrega. Los errores de código son de la función.</li>
+<li><strong>&quot;Usar una cola FIFO como DLQ de EventBridge.&quot;</strong> Solo standard.</li>
+<li><strong>&quot;S3 Event Notifications a una cola FIFO.&quot;</strong> No se admite de forma directa.</li>
+<li><strong>&quot;Cifrar con <code>aws/sqs</code> o <code>aws/sns</code> y recibir de S3, EventBridge o CloudWatch.&quot;</strong> Necesitas customer managed key.</li>
+<li><strong>&quot;SQS para que tres aplicaciones lean el mismo mensaje.&quot;</strong> Cada mensaje lo consume una. Fan-out o Kinesis.</li>
+<li><strong>&quot;Reserved concurrency para frenar el consumo de SQS.&quot;</strong> Provoca throttles y DLQ. <code>MaximumConcurrency</code>.</li>
+<li><strong>&quot;Reboot para una instancia con retirement programado.&quot;</strong> El reboot no cambia de host. Stop y start.</li>
+<li><strong>&quot;La Health API con plan Basic.&quot;</strong> No está disponible. EventBridge sí.</li>
+<li><strong>&quot;Kinesis Data Streams a S3 sin código.&quot;</strong> Es Firehose.</li>
+<li><strong>&quot;Cinco targets no bastan, pido aumento de cuota.&quot;</strong> No es ampliable. Otra regla con el mismo patrón o SNS como target.</li>
+<li><strong>&quot;Un evento de otra cuenta puede reenviarse a una tercera.&quot;</strong> No.</li>
+<li><strong>&quot;Express Workflow para esperar una aprobación.&quot;</strong> Dura 5 minutos y no admite task tokens.</li>
+</ol>
+<h2 id="15-troubleshooting-de-eventos">15. Troubleshooting de eventos</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Dónde mirar</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>La regla no dispara (<code>TriggeredRules</code> en 0)</td>
+<td>Patrón incorrecto, bus o Region equivocados</td>
+<td><code>test-event-pattern</code>; regla temporal que envía todo <code>source</code> a CloudWatch Logs</td>
+<td>Corregir mayúsculas, <code>detail-type</code>, arrays y Region</td>
+</tr>
+<tr>
+<td>La regla <code>via CloudTrail</code> no dispara</td>
+<td>No hay trail, o es evento de solo lectura, o data event sin selector</td>
+<td>Configuración del trail y <code>State</code> de la regla</td>
+<td>Trail activo, selector, estado <code>ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS</code></td>
+</tr>
+<tr>
+<td>La regla coincide pero el target no recibe</td>
+<td>Falta resource policy, role o key policy</td>
+<td><code>FailedInvocations</code>; mensaje del DLQ con <code>ERROR_CODE</code></td>
+<td>Añadir permiso</td>
+</tr>
+<tr>
+<td>Lambda se invoca dos veces</td>
+<td>At-least-once o dos reglas solapadas</td>
+<td>Logs con el <code>id</code> del evento</td>
+<td>Idempotencia</td>
+</tr>
+<tr>
+<td>Bucle infinito de eventos</td>
+<td>La acción de la regla genera el mismo evento</td>
+<td>Métrica <code>Invocations</code> creciente</td>
+<td>Excluir en el patrón el role de la automatización</td>
+</tr>
+<tr>
+<td>Alarma en ALARM, sin email</td>
+<td>Topic con <code>aws/sns</code> o suscripción sin confirmar</td>
+<td>Historial de la alarma (<code>Failed to execute action</code>)</td>
+<td>Customer managed key; confirmar suscripción</td>
+</tr>
+<tr>
+<td>Mensajes procesados varias veces en SQS</td>
+<td>Visibility timeout menor que el proceso</td>
+<td><code>ApproximateReceiveCount</code></td>
+<td>Subir timeout, heartbeat, idempotencia</td>
+</tr>
+<tr>
+<td>Mensajes en el DLQ sin logs de la función</td>
+<td>Throttling por reserved concurrency</td>
+<td>Métrica <code>Throttles</code></td>
+<td><code>MaximumConcurrency</code>, subir <code>maxReceiveCount</code></td>
+</tr>
+<tr>
+<td>Mensajes que desaparecen del DLQ</td>
+<td>Retención igual a la de origen</td>
+<td>Atributos de ambas colas</td>
+<td>DLQ a 14 días</td>
+</tr>
+<tr>
+<td><code>IteratorAge</code> crece con errores</td>
+<td>Registro envenenado</td>
+<td>Logs de la función</td>
+<td>Bisect, reintentos limitados, on-failure destination</td>
+</tr>
+<tr>
+<td><code>IteratorAge</code> crece sin errores</td>
+<td>Falta de paralelismo</td>
+<td><code>Duration</code>, <code>ConcurrentExecutions</code></td>
+<td><code>ParallelizationFactor</code>, shards, memoria</td>
+</tr>
+<tr>
+<td>Escrituras con throttling y stream poco usado</td>
+<td>Hot shard</td>
+<td>Enhanced (shard-level) metrics</td>
+<td>Partition key con más cardinalidad</td>
+</tr>
+<tr>
+<td>Suscriptor SNS no recibe</td>
+<td>Filter policy demasiado estricta o scope incorrecto</td>
+<td>Métricas <code>NumberOfNotificationsFilteredOut*</code></td>
+<td><code>FilterPolicyScope: MessageBody</code>; esperar hasta 15 min</td>
+</tr>
+<tr>
+<td>El canal de Slack no muestra el mensaje</td>
+<td>Formato no soportado</td>
+<td>Logs de Amazon Q Developer in chat applications</td>
+<td>Esquema de custom notifications</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-laboratorio-opcional">16. Laboratorio opcional</h2>
+<p><strong>Objetivo:</strong> ver un DLQ y un replay en acción. Coste muy bajo, dentro de lo habitual de una cuenta de pruebas, pero no nulo. Borra todo al terminar.</p>
+<ol>
+<li><p>Crea un bus y un archive:</p>
+<pre><code class="hljs">aws events create-event-bus <span class="hljs-attr">--name</span> lab-bus
+aws events create-archive <span class="hljs-attr">--archive-name</span> lab-archive \
+  <span class="hljs-attr">--event-source-arn</span> arn:aws:events:us-east-1:111122223333:event-bus/lab-bus \
+  <span class="hljs-attr">--retention-days</span> 1</code></pre>
+</li>
+<li><p>Crea las colas <code>lab-target</code> y <code>lab-dlq</code>. Añade la policy solo a <code>lab-dlq</code> para <code>events.amazonaws.com</code>, y deja <code>lab-target</code> <strong>sin</strong> policy.</p>
+</li>
+<li><p>Crea una regla con patrón <code>{&quot;source&quot;: [&quot;lab.app&quot;]}</code>, target <code>lab-target</code> y <code>DeadLetterConfig</code> apuntando a <code>lab-dlq</code>.</p>
+</li>
+<li><p>Publica un evento con <code>put-events</code>. Comprueba que llega a <code>lab-dlq</code> y lee sus message attributes: el <code>ERROR_CODE</code> indica falta de permisos, y ha ido directo, sin 24 horas de reintentos.</p>
+</li>
+<li><p>Añade la policy a <code>lab-target</code> y publica otra vez. Ahora llega.</p>
+</li>
+<li><p>Espera unos 10 minutos e inicia un replay:</p>
+<pre><code class="hljs">aws events start-replay <span class="hljs-attr">--replay-name</span> lab-replay-1 \
+  <span class="hljs-attr">--event-source-arn</span> arn:aws:events:us-east-1:111122223333:archive/lab-archive \
+  <span class="hljs-attr">--event-start-time</span> 2026-12-26T10:00:00Z <span class="hljs-attr">--event-end-time</span> 2026-12-26T11:00:00Z \
+  <span class="hljs-attr">--destination</span> <span class="hljs-string">&#x27;{&quot;Arn&quot;:&quot;arn:aws:events:us-east-1:111122223333:event-bus/lab-bus&quot;}&#x27;</span></code></pre>
+</li>
+<li><p>Comprueba el campo <code>replay-name</code> en los mensajes nuevos.</p>
+</li>
+</ol>
+<p><strong>Limpieza:</strong> <code>remove-targets</code>, <code>delete-rule</code>, <code>delete-archive</code>, <code>delete-event-bus</code> y borrar las dos colas.</p>
+<h2 id="17-repaso-rapido">17. Repaso rápido</h2>
+<ul>
+<li>EventBridge: 5 targets por regla; reintentos 24 h y 185 veces; DLQ SQS standard por target; sin orden.</li>
+<li>Los eventos de AWS llegan solo al <strong>default bus</strong>.</li>
+<li><code>via CloudTrail</code> exige trail. Lecturas: <code>ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS</code>.</li>
+<li>IAM y otros globales: us-east-1.</li>
+<li>Archive: reprocesar. DLQ: entregas fallidas.</li>
+<li>Pipes: punto a punto con fuentes de polling. Scheduler: tiempo, zonas horarias y one-time.</li>
+<li>Global endpoint: health check de Route 53, eventos propios, buses con el mismo nombre.</li>
+<li>Health: EventBridge gratis; la API requiere plan de soporte; organizational view con hasta 5 cuentas delegadas; respaldo en us-west-2.</li>
+<li>Retiro de EC2 con raíz EBS: stop y start.</li>
+<li>S3: standard sí, FIFO no; EventBridge para filtros ricos y varios destinos.</li>
+<li>SNS: DLQ en la suscripción; <code>MessageBody</code> para filtrar por cuerpo; raw para quitar el envoltorio.</li>
+<li>SQS: visibility 30 s (máx. 12 h), retención 4 días (máx. 14), long polling 20 s; DLQ con retención mayor.</li>
+<li>Lambda y SQS: visibility 6 veces el timeout; <code>ReportBatchItemFailures</code>; <code>MaximumConcurrency</code>.</li>
+<li>Lambda y streams: bisect, max retry, max age, on-failure, parallelization 1 a 10.</li>
+<li>Lambda asíncrona: 2 reintentos, 6 horas, destinations mejor que DLQ.</li>
+<li>Kinesis: 1 MB/s de entrada y 2 MB/s de salida por shard; EFO por consumidor; retención hasta 365 días.</li>
+<li>Step Functions: Standard 1 año y exactly-once; Express 5 minutos.</li>
+<li>Cifrado con servicios productores: siempre customer managed key.</li>
+<li>AWS Chatbot = Amazon Q Developer in chat applications.</li>
+</ul>
+<h2 id="18-fuentes">18. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-bus.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-event-bus.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-what-is.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-custom-bus-what-is.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-quota.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-transform-target-input.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-transform-target-input.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-targets.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-targets.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-replay-archived-event.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-replay-archived-event.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-global-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-global-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-account.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-account.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-region.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-region.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/introducing-cross-account-targets-for-amazon-eventbridge-event-buses/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/introducing-cross-account-targets-for-amazon-eventbridge-event-buses/</a></li>
+<li><a href="https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-schedule.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/scheduler/latest/UserGuide/managing-schedule.html</a></li>
+<li><a href="https://docs.aws.amazon.com/health/latest/ug/aggregate-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/health/latest/ug/aggregate-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/health/latest/ug/register-a-delegated-administrator.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/health/latest/ug/register-a-delegated-administrator.html</a></li>
+<li><a href="https://docs.aws.amazon.com/health/latest/ug/choosing-a-region.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/health/latest/ug/choosing-a-region.html</a></li>
+<li><a href="https://docs.aws.amazon.com/health/latest/ug/about-public-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/health/latest/ug/about-public-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/health/latest/ug/automating-instance-actions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/health/latest/ug/automating-instance-actions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/notification-how-to-filtering.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/grant-destinations-permissions-to-s3.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/grant-destinations-permissions-to-s3.html</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-dead-letter-queues.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/sns/latest/dg/sns-dead-letter-queues.html</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-message-delivery-retries.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/sns/latest/dg/sns-message-delivery-retries.html</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering-scope.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/sns/latest/dg/sns-message-filtering-scope.html</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/sns-large-payload-raw-message-delivery.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/sns/latest/dg/sns-large-payload-raw-message-delivery.html</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/fifo-message-archiving-replay.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/sns/latest/dg/fifo-message-archiving-replay.html</a></li>
+<li><a href="https://docs.aws.amazon.com/sns/latest/dg/large-message-payloads.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/sns/latest/dg/large-message-payloads.html</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/sns.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/sns.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/quotas-messages.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/setting-up-dead-letter-queue-retention.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/setting-up-dead-letter-queue-retention.html</a></li>
+<li><a href="https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/api/API_CreateEventSourceMapping.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/api/API_CreateEventSourceMapping.html</a></li>
+<li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/step-functions/latest/dg/choosing-workflow-type.html</a></li>
+<li><a href="https://docs.aws.amazon.com/step-functions/latest/dg/redrive-executions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/step-functions/latest/dg/redrive-executions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/chatbot/latest/adminguide/service-rename.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/chatbot/latest/adminguide/service-rename.html</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="14-eventos-y-arquitecturas"> Capítulo estudiado</label><div class="pn"><a href="13b-monitoreo-automatizacion-eventos.html">Anterior: Monitoreo III: automatización a partir de eventos y métricas</a><a href="15-respuesta-remediacion.html">Siguiente: Cambios de configuración y remediación automática (task 5.2)</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-amazon-eventbridge-a-fondo">2. Amazon EventBridge a fondo</a><a class="d3" href="#2-1-tipos-de-bus">2.1 Tipos de bus</a><a class="d3" href="#2-2-anatomia-de-un-evento">2.2 Anatomía de un evento</a><a class="d3" href="#2-3-reglas">2.3 Reglas</a><a class="d3" href="#2-4-event-patterns-todos-los-operadores">2.4 Event patterns: todos los operadores</a><a class="d3" href="#2-5-input-que-recibe-el-target">2.5 Input: qué recibe el target</a><a class="d3" href="#2-6-targets-y-permisos">2.6 Targets y permisos</a><a class="d3" href="#2-7-reintentos-y-dlq">2.7 Reintentos y DLQ</a><a class="d3" href="#2-8-archive-y-replay">2.8 Archive y replay</a><a class="d3" href="#2-9-schema-registry">2.9 Schema registry</a><a class="d3" href="#2-10-eventbridge-pipes">2.10 EventBridge Pipes</a><a class="d3" href="#2-11-eventbridge-scheduler">2.11 EventBridge Scheduler</a><a class="d3" href="#2-12-global-endpoints">2.12 Global endpoints</a><a class="d3" href="#2-13-cross-account-y-cross-region">2.13 Cross-account y cross-Region</a><a class="d2" href="#3-cloudtrail-como-fuente-de-eventos">3. CloudTrail como fuente de eventos</a><a class="d3" href="#3-1-evento-de-servicio-frente-a-aws-api-call-via-cloudtrail">3.1 Evento de servicio frente a &quot;AWS API Call via CloudTrail&quot;</a><a class="d3" href="#3-2-requisitos-y-limites">3.2 Requisitos y límites</a><a class="d2" href="#4-aws-health">4. AWS Health</a><a class="d3" href="#4-1-que-es">4.1 Qué es</a><a class="d3" href="#4-2-que-exige-plan-de-soporte-y-que-no">4.2 Qué exige plan de soporte y qué no</a><a class="d3" href="#4-3-organizational-view">4.3 Organizational view</a><a class="d3" href="#4-4-eventos-de-health-en-eventbridge-y-regions">4.4 Eventos de Health en EventBridge y Regions</a><a class="d3" href="#4-5-casos-tipicos">4.5 Casos típicos</a><a class="d2" href="#5-amazon-s3-event-notifications">5. Amazon S3 Event Notifications</a><a class="d2" href="#6-amazon-sns">6. Amazon SNS</a><a class="d3" href="#6-1-modelo">6.1 Modelo</a><a class="d3" href="#6-2-filtering">6.2 Filtering</a><a class="d3" href="#6-3-raw-message-delivery">6.3 Raw message delivery</a><a class="d3" href="#6-4-reintentos-y-dlq">6.4 Reintentos y DLQ</a><a class="d3" href="#6-5-cross-account-y-cifrado">6.5 Cross-account y cifrado</a><a class="d2" href="#7-amazon-sqs">7. Amazon SQS</a><a class="d3" href="#7-1-standard-y-fifo">7.1 Standard y FIFO</a><a class="d3" href="#7-2-parametros">7.2 Parámetros</a><a class="d3" href="#7-3-dlq-y-redrive">7.3 DLQ y redrive</a><a class="d3" href="#7-4-escalar-consumidores-en-asg-o-ecs">7.4 Escalar consumidores en ASG o ECS</a><a class="d3" href="#7-5-cifrado-y-permisos">7.5 Cifrado y permisos</a><a class="d2" href="#8-kinesis-data-streams-y-la-comparacion-con-el-resto">8. Kinesis Data Streams y la comparación con el resto</a><a class="d3" href="#8-1-lo-esencial-de-kinesis">8.1 Lo esencial de Kinesis</a><a class="d3" href="#8-2-tabla-de-decision">8.2 Tabla de decisión</a><a class="d2" href="#9-lambda-como-consumidor">9. Lambda como consumidor</a><a class="d3" href="#9-1-los-tres-modelos">9.1 Los tres modelos</a><a class="d3" href="#9-2-invocacion-asincrona">9.2 Invocación asíncrona</a><a class="d3" href="#9-3-sqs-a-lambda">9.3 SQS a Lambda</a><a class="d3" href="#9-4-kinesis-y-dynamodb-streams-a-lambda">9.4 Kinesis y DynamoDB Streams a Lambda</a><a class="d2" href="#10-step-functions-en-workflows-de-eventos">10. Step Functions en workflows de eventos</a><a class="d2" href="#11-patrones">11. Patrones</a><a class="d3" href="#11-1-fan-out">11.1 Fan-out</a><a class="d3" href="#11-2-claim-check">11.2 Claim check</a><a class="d3" href="#11-3-saga">11.3 Saga</a><a class="d3" href="#11-4-idempotencia">11.4 Idempotencia</a><a class="d3" href="#11-5-donde-va-cada-dlq">11.5 Dónde va cada DLQ</a><a class="d3" href="#11-6-buffer-delante-de-lambda">11.6 Buffer delante de Lambda</a><a class="d2" href="#12-notificaciones-en-chat-amazon-q-developer-in-chat-applications">12. Notificaciones en chat: Amazon Q Developer in chat applications</a><a class="d2" href="#13-tabla-de-decision-general">13. Tabla de decisión general</a><a class="d2" href="#14-trampas-y-distractores">14. Trampas y distractores</a><a class="d2" href="#15-troubleshooting-de-eventos">15. Troubleshooting de eventos</a><a class="d2" href="#16-laboratorio-opcional">16. Laboratorio opcional</a><a class="d2" href="#17-repaso-rapido">17. Repaso rápido</a><a class="d2" href="#18-fuentes">18. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

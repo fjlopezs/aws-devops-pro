@@ -1,0 +1,1247 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Disaster recovery, backup y pruebas de resiliencia | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html" class="on" aria-current="page">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="disaster-recovery-backup-y-pruebas-de-resiliencia">Disaster recovery, backup y pruebas de resiliencia</h1>
+<h2 id="1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</h2>
+<p>Este capítulo desarrolla el task statement 3.3, &quot;Implement automated recovery processes to meet RTO and RPO requirements&quot;, del dominio 3 (Resilient Cloud Solutions, 15% del examen).</p>
+<p>Conocimientos que pide el exam guide:</p>
+<ul>
+<li>Conceptos de disaster recovery: RTO y RPO.</li>
+<li>Estrategias de backup y recuperación, por ejemplo pilot light y warm standby.</li>
+<li>Procedimientos de recuperación.</li>
+</ul>
+<p>Habilidades que pide:</p>
+<ul>
+<li>Probar el failover de cargas Multi-AZ y multi-Region (RDS, Aurora, Route 53, CloudFront).</li>
+<li>Identificar e implementar backup y recuperación cross-Region adecuados (AWS Backup, S3, Systems Manager).</li>
+<li>Configurar un load balancer para recuperarse del fallo de un backend.</li>
+</ul>
+<p>La palabra clave es <em>automated</em>. Tener un backup no basta: hay que demostrar que se restaura dentro del plazo, que nadie puede borrarlo y que el procedimiento no depende de la memoria de una persona.</p>
+<h3 id="alta-disponibilidad-no-es-disaster-recovery">Alta disponibilidad no es disaster recovery</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Alta disponibilidad</th>
+<th>Disaster recovery</th>
+<th>Backup</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cubre</td>
+<td>Fallos frecuentes y pequeños: instancia, AZ</td>
+<td>Eventos raros y grandes: Region, cuenta comprometida</td>
+<td>Corrupción, borrado, ransomware</td>
+</tr>
+<tr>
+<td>Mecanismo</td>
+<td>Redundancia activa</td>
+<td>Entorno alternativo y conmutación</td>
+<td>Copias en el tiempo</td>
+</tr>
+<tr>
+<td>¿Basta por sí solo?</td>
+<td>No: replica también los errores</td>
+<td>No, si los datos replicados están corruptos</td>
+<td>No, si restaurar tarda más que el RTO</td>
+</tr>
+</tbody></table></div>
+<p>La replicación continua copia un <code>DROP TABLE</code> en segundos. Por eso toda estrategia, incluso active/active, necesita recuperación a un punto en el tiempo.</p>
+<h2 id="2-rto-y-rpo">2. RTO y RPO</h2>
+<div class="dg"><pre class="mermaid">flowchart LR
+  A[&quot;Último dato&lt;br/&gt;recuperable&quot;]:::ok --&gt;|&quot;&lt;b&gt;RPO&lt;/b&gt;&lt;br/&gt;datos perdidos&quot;| B[&quot;Desastre&quot;]:::bad --&gt;|&quot;&lt;b&gt;RTO&lt;/b&gt;&lt;br/&gt;tiempo sin servicio&quot;| C[&quot;Servicio&lt;br/&gt;restaurado&quot;]:::ok
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<ul>
+<li><strong>RPO</strong> (recovery point objective): cuánta pérdida de datos es aceptable, en tiempo. Lo determina la frecuencia de backup o el retraso de replicación.</li>
+<li><strong>RTO</strong> (recovery time objective): cuánto puede durar la interrupción. Lo determinan la detección, la decisión, el aprovisionamiento, la restauración, la validación y el cambio de tráfico.</li>
+</ul>
+<p>Son objetivos de negocio. Lo que consigues de verdad es la <em>recovery capability</em>, y solo se conoce probando. Error habitual de cálculo: contar solo la restauración de la base de datos y olvidar los 30 minutos que tarda alguien en decidir.</p>
+<p>Ejemplo: un backup cada 6 horas da un RPO de hasta 6 horas más lo que tarde en completarse y copiarse a la otra Region. Si el requisito es 15 minutos, ningún snapshot programado sirve: hace falta PITR o replicación.</p>
+<h2 id="3-las-cuatro-estrategias">3. Las cuatro estrategias</h2>
+<div class="dg"><pre class="mermaid">flowchart LR
+  A[&quot;&lt;b&gt;Backup &amp;&lt;br/&gt;restore&lt;/b&gt;&lt;br/&gt;RPO/RTO: horas&quot;] --&gt; B[&quot;&lt;b&gt;Pilot light&lt;/b&gt;&lt;br/&gt;RPO: minutos&lt;br/&gt;RTO: decenas&lt;br/&gt;de minutos&quot;] --&gt; C[&quot;&lt;b&gt;Warm standby&lt;/b&gt;&lt;br/&gt;RPO: segundos&lt;br/&gt;RTO: minutos&quot;] --&gt; D[&quot;&lt;b&gt;Multi-site&lt;br/&gt;active/active&lt;/b&gt;&lt;br/&gt;Casi cero&quot;]:::key
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>De izquierda a derecha aumentan el coste y la complejidad, y bajan el RPO y el RTO.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Backup &amp; restore</th>
+<th>Pilot light</th>
+<th>Warm standby</th>
+<th>Multi-site active/active</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Datos en la Region de DR</td>
+<td>Copias de backups</td>
+<td>Réplica viva</td>
+<td>Réplica viva</td>
+<td>Réplica viva, escritura local o global</td>
+</tr>
+<tr>
+<td>Cómputo en la Region de DR</td>
+<td>Nada</td>
+<td>Definido pero apagado o a cero</td>
+<td>En marcha a escala reducida</td>
+<td>En marcha a escala completa</td>
+</tr>
+<tr>
+<td>¿Atiende peticiones ya?</td>
+<td>No</td>
+<td>No, hasta encender y escalar</td>
+<td>Sí, con menos capacidad</td>
+<td>Sí, siempre</td>
+</tr>
+<tr>
+<td>Al fallar</td>
+<td>Desplegar IaC, restaurar datos, cambiar tráfico</td>
+<td>Encender cómputo, promover datos, cambiar tráfico</td>
+<td>Escalar, promover datos, cambiar tráfico</td>
+<td>Retirar la Region del enrutamiento</td>
+</tr>
+<tr>
+<td>Coste</td>
+<td>Almacenamiento</td>
+<td>Datos y poco más</td>
+<td>Entorno reducido permanente</td>
+<td>Dos entornos completos</td>
+</tr>
+<tr>
+<td>Encaja con</td>
+<td>RPO/RTO de horas; no crítico</td>
+<td>Decenas de minutos con presupuesto limitado</td>
+<td>Minutos</td>
+<td>Casi sin interrupción</td>
+</tr>
+</tbody></table></div>
+<p>Los rangos son orientativos. Decide con esta regla:</p>
+<ol>
+<li>¿El entorno de DR puede contestar <strong>una</strong> petición ahora mismo? Si no, es backup &amp; restore o pilot light. Si sí, warm standby o active/active.</li>
+<li>¿Hay datos vivos replicados? Si no, backup &amp; restore. Si sí, pilot light.</li>
+<li>¿Los usuarios lo usan a diario? Si sí, active/active.</li>
+</ol>
+<p><strong>Hot standby</strong> es un warm standby a capacidad completa que no recibe tráfico. Aporta static stability: no depende de escalar en plena crisis.</p>
+<p>El examen pide la opción <strong>más barata que cumpla los números</strong>. Con RTO de 4 horas, active/active es incorrecta aunque funcione.</p>
+<h3 id="3-1-backup-restore">3.1 Backup &amp; restore</h3>
+<p>Backups copiados a otra Region y, mejor, a otra cuenta. Infraestructura en CloudFormation, CDK o Terraform. El riesgo está en lo que no figura en el código: AMI, imágenes de contenedor, certificados, secretos, parámetros, cuotas y registros DNS.</p>
+<h3 id="3-2-pilot-light">3.2 Pilot light</h3>
+<p>La base de datos replica de forma continua (cross-Region read replica, Aurora Global Database, DynamoDB global tables). Existen la VPC, los load balancers y los launch templates, con el ASG en <code>min=0, desired=0</code>. Al activarse:</p>
+<ol>
+<li>Promover la base de datos.</li>
+<li>Subir la capacidad del ASG, el servicio ECS o el node group.</li>
+<li>Esperar a targets <code>healthy</code>.</li>
+<li>Cambiar el tráfico.</li>
+</ol>
+<h3 id="3-3-warm-standby">3.3 Warm standby</h3>
+<p>Igual, pero con cada componente en marcha al mínimo. Se puede enviar un porcentaje de tráfico real o sintético para validar de forma continua. Vigila que la configuración no diverja: mismo pipeline para ambas Regions.</p>
+<h3 id="3-4-multi-site-active-active">3.4 Multi-site active/active</h3>
+<p>Usuarios repartidos con Route 53 latency o Global Accelerator. La dificultad son las escrituras: <em>write global</em> (DynamoDB global tables), <em>write local</em> o <em>write partitioned</em>. Cada Region debe soportar la carga de la otra: dimensiona al 100% en cada una o acepta degradación controlada.</p>
+<h3 id="3-5-replicacion-por-servicio">3.5 Replicación por servicio</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Dato</th>
+<th>Backup &amp; restore</th>
+<th>Pilot light / warm standby</th>
+<th>Active/active</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RDS</td>
+<td>Copia de snapshots o automated backup replication</td>
+<td>Cross-Region read replica</td>
+<td>—</td>
+</tr>
+<tr>
+<td>Aurora</td>
+<td>Copia de snapshots</td>
+<td>Global Database</td>
+<td>Lecturas locales y write forwarding</td>
+</tr>
+<tr>
+<td>DynamoDB</td>
+<td>AWS Backup cross-Region</td>
+<td>Global tables</td>
+<td>Global tables</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>—</td>
+<td>CRR</td>
+<td>CRR bidireccional y MRAP</td>
+</tr>
+<tr>
+<td>EFS</td>
+<td>AWS Backup</td>
+<td>EFS replication</td>
+<td>—</td>
+</tr>
+<tr>
+<td>EC2 y servidores propios</td>
+<td>AMI o snapshots</td>
+<td>Elastic Disaster Recovery</td>
+<td>Flota activa en ambas</td>
+</tr>
+<tr>
+<td>ElastiCache</td>
+<td>Snapshot exportado a S3</td>
+<td>Global Datastore</td>
+<td>Lecturas locales</td>
+</tr>
+<tr>
+<td>Secretos</td>
+<td>—</td>
+<td>Réplicas de Secrets Manager</td>
+<td>Réplicas</td>
+</tr>
+<tr>
+<td>Imágenes</td>
+<td>—</td>
+<td>ECR replication</td>
+<td>ECR replication</td>
+</tr>
+</tbody></table></div>
+<h2 id="4-aws-backup">4. AWS Backup</h2>
+<h3 id="4-1-componentes">4.1 Componentes</h3>
+<ul>
+<li><strong>Backup plan</strong>: reglas (frecuencia, ventana, retención, transición a cold storage, copias) y configuración avanzada.</li>
+<li><strong>Resource assignment (selection)</strong>: recursos por tag, ARN o tipo, y el IAM role que usa el servicio.</li>
+<li><strong>Backup vault</strong>: contenedor cifrado de <strong>recovery points</strong>, con su access policy y su lock.</li>
+<li><strong>Jobs</strong>: backup, copy, restore, scan.</li>
+</ul>
+<p>Cada tipo de recurso se debe habilitar por Region en <em>service opt-in</em>. Síntoma clásico: el plan selecciona por tag un recurso y no se crea ningún backup, porque el servicio no está habilitado.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Vault:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Backup::BackupVault</span>
+    <span class="hljs-attr">DeletionPolicy:</span> <span class="hljs-string">Retain</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">BackupVaultName:</span> <span class="hljs-string">prod-vault</span>
+      <span class="hljs-attr">EncryptionKeyArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">BackupKey.Arn</span>
+      <span class="hljs-attr">LockConfiguration:</span>
+        <span class="hljs-attr">MinRetentionDays:</span> <span class="hljs-number">7</span>
+        <span class="hljs-attr">MaxRetentionDays:</span> <span class="hljs-number">400</span>
+        <span class="hljs-attr">ChangeableForDays:</span> <span class="hljs-number">7</span>       <span class="hljs-comment"># con este campo es compliance mode</span>
+  <span class="hljs-attr">Plan:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Backup::BackupPlan</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">BackupPlan:</span>
+        <span class="hljs-attr">BackupPlanName:</span> <span class="hljs-string">prod-plan</span>
+        <span class="hljs-attr">BackupPlanRule:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">RuleName:</span> <span class="hljs-string">daily</span>
+            <span class="hljs-attr">TargetBackupVault:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Vault</span>
+            <span class="hljs-attr">ScheduleExpression:</span> <span class="hljs-string">cron(0</span> <span class="hljs-number">5</span> <span class="hljs-string">*</span> <span class="hljs-string">*</span> <span class="hljs-string">?</span> <span class="hljs-string">*)</span>
+            <span class="hljs-attr">StartWindowMinutes:</span> <span class="hljs-number">60</span>
+            <span class="hljs-attr">CompletionWindowMinutes:</span> <span class="hljs-number">360</span>
+            <span class="hljs-attr">Lifecycle:</span>
+              <span class="hljs-attr">DeleteAfterDays:</span> <span class="hljs-number">35</span>
+            <span class="hljs-attr">CopyActions:</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">DestinationBackupVaultArn:</span> <span class="hljs-string">arn:aws:backup:us-east-1:444455556666:backup-vault:dr-vault</span>
+                <span class="hljs-attr">Lifecycle:</span>
+                  <span class="hljs-attr">DeleteAfterDays:</span> <span class="hljs-number">90</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">RuleName:</span> <span class="hljs-string">continuous</span>
+            <span class="hljs-attr">TargetBackupVault:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Vault</span>
+            <span class="hljs-attr">EnableContinuousBackup:</span> <span class="hljs-literal">true</span>     <span class="hljs-comment"># PITR</span>
+            <span class="hljs-attr">Lifecycle:</span>
+              <span class="hljs-attr">DeleteAfterDays:</span> <span class="hljs-number">35</span>
+  <span class="hljs-attr">Selection:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Backup::BackupSelection</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">BackupPlanId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Plan</span>
+      <span class="hljs-attr">BackupSelection:</span>
+        <span class="hljs-attr">SelectionName:</span> <span class="hljs-string">tagged</span>
+        <span class="hljs-attr">IamRoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">BackupRole.Arn</span>
+        <span class="hljs-attr">ListOfTags:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">ConditionType:</span> <span class="hljs-string">STRINGEQUALS</span>
+            <span class="hljs-attr">ConditionKey:</span> <span class="hljs-string">backup</span>
+            <span class="hljs-attr">ConditionValue:</span> <span class="hljs-string">prod</span></code></pre>
+<h3 id="4-2-pitr-y-cold-storage">4.2 PITR y cold storage</h3>
+<p><strong>Continuous backup</strong> permite PITR en RDS, Aurora, S3 y SAP HANA en EC2, con hasta 35 días. No está disponible para Multi-AZ DB clusters. Una copia de un continuous backup se convierte en snapshot: en el destino <strong>no hay PITR</strong>.</p>
+<p><strong>Cold storage</strong>: EFS, EBS, DynamoDB con advanced features y otros. No lo admiten RDS, S3 ni EC2. Un recovery point en cold storage debe permanecer allí al menos 90 días, y no puede copiarse a otra cuenta o Region.</p>
+<p><strong>Fully managed por AWS Backup</strong> (EFS, S3, DynamoDB con advanced features, entre otros): recovery points con ARN propio de AWS Backup y cifrado con la clave del vault, independiente de la del recurso. Los demás (RDS, EBS, EC2) conservan la clave del recurso de origen.</p>
+<h3 id="4-3-vault-lock">4.3 Vault Lock</h3>
+<p>Impide borrar recovery points antes de tiempo o cambiar su retención (WORM).</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Governance mode</th>
+<th>Compliance mode</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Se activa con</td>
+<td>Lock sin <code>ChangeableForDays</code></td>
+<td>Lock con <code>ChangeableForDays</code></td>
+</tr>
+<tr>
+<td>¿Quién lo quita?</td>
+<td>Quien tenga <code>backup:DeleteBackupVaultLockConfiguration</code></td>
+<td>Nadie tras el periodo de gracia, ni root ni AWS</td>
+</tr>
+<tr>
+<td>Periodo de gracia</td>
+<td>No aplica</td>
+<td>Al menos 3 días (72 h)</td>
+</tr>
+<tr>
+<td>Requisito típico</td>
+<td>Proteger de errores de operadores</td>
+<td>&quot;No user, including root, can delete backups&quot;</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws backup put-backup-vault-lock-configuration \
+  <span class="hljs-attr">--backup-vault-name</span> prod-vault \
+  <span class="hljs-attr">--changeable-for-days</span> 3 \
+  <span class="hljs-attr">--min-retention-days</span> 7 \
+  <span class="hljs-attr">--max-retention-days</span> 400</code></pre>
+<p>Un job cuya retención quede fuera del mínimo y máximo <strong>falla</strong>. Es la causa habitual de que los backups dejen de crearse tras activar el lock. Prueba primero en governance: compliance es irreversible.</p>
+<p>Una vault access policy que deniega <code>backup:DeleteRecoveryPoint</code> ayuda, pero quien pueda editar la política puede quitarla. No equivale a compliance.</p>
+<h3 id="4-4-logically-air-gapped-vault">4.4 Logically air-gapped vault</h3>
+<p>Vault que AWS guarda en una cuenta del servicio, aislada de la tuya. Siempre lleva compliance lock y admite cifrado con clave de AWS o customer managed key.</p>
+<ul>
+<li>Se comparte por <strong>AWS RAM</strong> con otras cuentas, que pueden <strong>restaurar directamente</strong>, sin copiar antes. Reduce el RTO tras un ransomware.</li>
+<li><strong>Multi-party approval</strong>: si pierdes la cuenta propietaria, un equipo aprobador puede dar acceso al vault desde otra cuenta.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Vault con compliance lock</th>
+<th>Logically air-gapped vault</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Inmutable</td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Ubicación</td>
+<td>Tu cuenta</td>
+<td>Cuenta del servicio</td>
+</tr>
+<tr>
+<td>Compartir para restaurar</td>
+<td>Copia cross-account previa</td>
+<td>RAM, restauración directa</td>
+</tr>
+<tr>
+<td>Elige si</td>
+<td>Cumplimiento WORM</td>
+<td>Cuenta comprometida o recuperación rápida en cuenta limpia</td>
+</tr>
+</tbody></table></div>
+<h3 id="4-5-copias-cross-region-y-cross-account">4.5 Copias cross-Region y cross-account</h3>
+<p>Requisitos de la copia entre cuentas:</p>
+<ol>
+<li>Las cuentas están en la <strong>misma organización</strong>, y la función se activa desde la management account:</li>
+</ol>
+<pre><code class="hljs">aws backup update-global-settings \
+  <span class="hljs-attr">--global-settings</span> isCrossAccountBackupEnabled=<span class="hljs-literal">true</span></code></pre>
+<ol start="2">
+<li>El vault de destino tiene una access policy que permite <code>backup:CopyIntoBackupVault</code>.</li>
+</ol>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowOrgCopies&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;backup:CopyIntoBackupVault&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ol start="3">
+<li><strong>Cifrado</strong>. Los recursos que no son fully managed deben estar cifrados con una <strong>customer managed key</strong>, y su key policy debe permitir el uso a la cuenta de destino. Con la clave gestionada por AWS (<code>aws/rds</code>, <code>aws/ebs</code>) la copia falla: es el fallo más preguntado. El vault de destino no debe usar la clave gestionada por AWS para estos casos.</li>
+</ol>
+<p>Estado actual: RDS, Aurora, DocumentDB y Neptune ya admiten copiar a otra Region y otra cuenta en una sola acción. Material anterior describe dos pasos (primero Region, después cuenta), y el examen puede suponerlos. Los Multi-AZ DB clusters no admiten estas copias.</p>
+<p>Arquitectura recomendada:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph A[&quot;Cuenta de workload (us-west-2)&quot;]
+    V[(&quot;Vault local&quot;)]
+  end
+  subgraph B[&quot;Cuenta de backup (us-east-1)&quot;]
+    L[(&quot;Vault con compliance lock&lt;br/&gt;o air-gapped&quot;)]:::key
+    S[&quot;SCP que deniega borrar&lt;br/&gt;y desactivar claves&quot;] -.-&gt;|&quot;protege&quot;| L
+  end
+  V --&gt;|&quot;copia&quot;| L
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>La cuenta separada protege de credenciales comprometidas; la Region separada, de un evento regional.</p>
+<h3 id="4-6-gobierno-con-organizations">4.6 Gobierno con Organizations</h3>
+<p>Las <strong>backup policies</strong> definen planes en JSON y se heredan desde el root, una OU o una cuenta. Los planes aparecen en cada cuenta y los usuarios locales no pueden modificarlos.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;plans&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;OrgDaily&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;regions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;us-west-2&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;rules&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Daily&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;schedule_expression&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cron(0 5 * * ? *)&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;target_backup_vault_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;org-vault&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;lifecycle&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;delete_after_days&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;35&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;selections&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;tags&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;ByTag&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;iam_role_arn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::$account:role/OrgBackupRole&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;tag_key&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;backup&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;tag_value&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;@@assign&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;prod&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+          <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><strong>El vault y el IAM role deben existir en cada cuenta.</strong> La política no los crea ni avisa: despliégalos con un StackSet de tipo service-managed. Es el detalle que distingue la respuesta completa de la incompleta.</p>
+<p>Hay cross-account monitoring para ver los jobs de toda la organización, y administrador delegado.</p>
+<h3 id="4-7-restore-testing">4.7 Restore testing</h3>
+<p>Un <strong>restore testing plan</strong> restaura recovery points de forma periódica, mide el tiempo y borra los recursos creados. Para comprobar el contenido:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Restore testing plan&quot;] --&gt; B[&quot;Restore job COMPLETED&quot;] --&gt;|&quot;EventBridge:&lt;br/&gt;Restore Job State Change&quot;| C[&quot;Lambda: conecta y ejecuta&lt;br/&gt;consultas de control&quot;]:::key --&gt; D[&quot;PutRestoreValidationResult:&lt;br/&gt;SUCCESSFUL o FAILED&quot;] --&gt; E[&quot;Limpieza automática&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> boto3
+
+backup = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;backup&quot;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    detail = event[<span class="hljs-string">&quot;detail&quot;</span>]
+    ok = run_smoke_queries(detail[<span class="hljs-string">&quot;createdResourceArn&quot;</span>])
+    backup.<span class="hljs-title function_ invoke__">put_restore_validation_result</span>(
+        RestoreJobId=detail[<span class="hljs-string">&quot;restoreJobId&quot;</span>],
+        ValidationStatus=<span class="hljs-string">&quot;SUCCESSFUL&quot;</span> <span class="hljs-keyword">if</span> ok <span class="hljs-keyword">else</span> <span class="hljs-string">&quot;FAILED&quot;</span>,
+        ValidationStatusMessage=<span class="hljs-string">&quot;Consultas de control ejecutadas&quot;</span>,
+    )</code></pre>
+<p>Es la respuesta para &quot;regularly verify that backups are recoverable with the least operational overhead&quot;.</p>
+<h3 id="4-8-backup-audit-manager">4.8 Backup Audit Manager</h3>
+<p>Evalúa controles de forma continua y genera informes diarios en S3. Los <strong>frameworks</strong> agrupan controles: recursos protegidos por un plan, frecuencia y retención mínimas, recovery points cifrados, vault con lock, copias cross-Region y cross-account programadas. Máximo 15 frameworks por cuenta y Region. Necesita <strong>AWS Config</strong> activado para seguir los recursos.</p>
+<p>No confundir con AWS Audit Manager, que reúne evidencias para auditorías generales y puede usar estos resultados. AWS Backup también emite eventos a EventBridge: crea una regla sobre <code>Backup Job State Change</code> con estado <code>FAILED</code> para avisar.</p>
+<h2 id="5-backups-nativos-por-servicio">5. Backups nativos por servicio</h2>
+<h3 id="5-1-ebs">5.1 EBS</h3>
+<ul>
+<li>Snapshots incrementales en S3 gestionado por AWS, regionales. Borrar uno intermedio no rompe la cadena.</li>
+<li>Se copian a otra Region y se comparten entre cuentas. Uno cifrado con la clave por defecto <strong>no se puede compartir</strong>: cópialo con una customer managed key y comparte la clave.</li>
+<li>Un volumen restaurado carga bloques bajo demanda y es lento al principio. <strong>Fast snapshot restore</strong> lo evita, con coste por AZ y hora; también puedes leer todo el volumen antes de usarlo.</li>
+<li><strong>Recycle Bin</strong> conserva snapshots y AMI borrados durante un plazo. <strong>Snapshot Lock</strong> los hace inmutables.</li>
+<li>Varios volúmenes de una instancia: snapshot multi-volume para que sean crash-consistent entre sí. Para consistencia de aplicación, congela E/S con scripts pre y post de SSM, o VSS en Windows.</li>
+</ul>
+<p><strong>Data Lifecycle Manager (DLM)</strong> automatiza snapshots y AMI de EBS por tags, sin coste propio. Las event-based policies copian snapshots compartidos por otra cuenta. AWS Backup es la opción si hay varios servicios, inmutabilidad o gobierno central; DLM, si solo es EBS y AMI.</p>
+<h3 id="5-2-rds-y-aurora">5.2 RDS y Aurora</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Automated backups</th>
+<th>Manual snapshots</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Retención</td>
+<td>0–35 días en RDS; 1–35 en Aurora</td>
+<td>Hasta que los borres</td>
+</tr>
+<tr>
+<td>PITR</td>
+<td>Sí, normalmente hasta los últimos 5 minutos</td>
+<td>No: solo ese instante</td>
+</tr>
+<tr>
+<td>Al borrar la instancia</td>
+<td>Se borran, salvo que elijas conservarlos</td>
+<td>Permanecen</td>
+</tr>
+<tr>
+<td>Compartir con otra cuenta</td>
+<td>No directamente; copia a manual</td>
+<td>Sí</td>
+</tr>
+</tbody></table></div>
+<p>Reglas:</p>
+<ul>
+<li>Restaurar <strong>siempre crea una instancia nueva</strong> con otro endpoint. Planifica el cambio: renombrar instancias, un CNAME propio o actualizar el secreto.</li>
+<li>Tras restaurar, comprueba security groups y parameter group: si no los indicas, usa los predeterminados.</li>
+<li>Retención 0 desactiva los automated backups, y con ellos PITR y la creación de read replicas.</li>
+</ul>
+<p><strong>Cross-Region automated backup replication</strong> (RDS): replica snapshots y transaction logs a otra Region y permite PITR allí. Es más barato que una read replica cross-Region y da un RPO de minutos, a cambio de un RTO de restauración.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Se ejecuta en la Region de destino</span>
+aws rds start-db-instance-automated-backups-replication \
+  <span class="hljs-attr">--region</span> us-east-1 \
+  <span class="hljs-attr">--source-db-instance-arn</span> arn:aws:rds:us-west-2:111122223333:db:orders \
+  <span class="hljs-attr">--kms-key-id</span> arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab \
+  <span class="hljs-attr">--backup-retention-period</span> 14
+
+<span class="hljs-comment"># PITR en la Region de DR</span>
+aws rds restore-db-instance-to-point-in-time \
+  <span class="hljs-attr">--region</span> us-east-1 \
+  <span class="hljs-attr">--source-db-instance-automated-backups-arn</span> arn:aws:rds:us-east-1:111122223333:auto-backup:ab-example \
+  <span class="hljs-attr">--target-db-instance-identifier</span> orders-dr \
+  <span class="hljs-attr">--use-latest-restorable-time</span> \
+  <span class="hljs-attr">--db-subnet-group-name</span> dr-private \
+  <span class="hljs-attr">--vpc-security-group-ids</span> sg-0123456789abcdef0</code></pre>
+<p><strong>Copia cross-Region de un snapshot cifrado.</strong> Las KMS keys son regionales, así que hay que indicar una clave de la Region de destino:</p>
+<pre><code class="hljs">aws rds copy-db-snapshot \
+  <span class="hljs-attr">--region</span> us-east-1 \
+  <span class="hljs-attr">--source-region</span> us-west-2 \
+  <span class="hljs-attr">--source-db-snapshot-identifier</span> arn:aws:rds:us-west-2:111122223333:snapshot:orders-20261201 \
+  <span class="hljs-attr">--target-db-snapshot-identifier</span> orders-20261201-dr \
+  <span class="hljs-attr">--kms-key-id</span> <span class="hljs-built_in">alias</span>/dr-rds</code></pre>
+<p><strong>Compartir un snapshot cifrado con otra cuenta</strong>: 1) copiarlo con una customer managed key si usaba <code>aws/rds</code>; 2) permitir a la otra cuenta usar la clave en la key policy; 3) compartir el snapshot; 4) la otra cuenta lo copia con su propia clave, para no depender de la tuya.</p>
+<p>Las <strong>multi-Region keys</strong> de KMS comparten material de clave entre Regions y evitan volver a cifrar en datos cifrados del lado cliente. Para RDS y EBS, AWS las trata como claves regionales normales: la copia igualmente recifra.</p>
+<h3 id="5-3-dynamodb">5.3 DynamoDB</h3>
+<ul>
+<li><strong>PITR</strong>: 1 a 35 días, a cualquier segundo, tabla nueva.</li>
+<li><strong>On-demand backups</strong>: retención indefinida.</li>
+<li>AWS Backup con advanced features añade copias cross-Region y cross-account y cold storage.</li>
+<li><strong>Export to S3</strong> desde PITR sin consumir RCU, para análisis.</li>
+</ul>
+<h3 id="5-4-s3-versioning-object-lock-y-glacier">5.4 S3: versioning, Object Lock y Glacier</h3>
+<p><strong>Versioning</strong> convierte un borrado en un delete marker: se recupera eliminando el marker. <strong>MFA Delete</strong> exige MFA para borrar versiones o suspender versioning; solo lo activa el root por API o CLI.</p>
+<p><strong>Object Lock</strong> aplica WORM por versión. Requiere versioning.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Governance</th>
+<th>Compliance</th>
+<th>Legal hold</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Duración</td>
+<td>Hasta la fecha</td>
+<td>Hasta la fecha</td>
+<td>Hasta que se retire</td>
+</tr>
+<tr>
+<td>¿Se puede saltar?</td>
+<td>Con <code>s3:BypassGovernanceRetention</code> y la cabecera <code>x-amz-bypass-governance-retention:true</code></td>
+<td>Nadie, ni root</td>
+<td>Con <code>s3:PutObjectLegalHold</code></td>
+</tr>
+<tr>
+<td>¿Se puede acortar?</td>
+<td>Con el mismo permiso</td>
+<td>No, solo ampliar</td>
+<td>—</td>
+</tr>
+</tbody></table></div>
+<p>Un borrado simple sobre un objeto bloqueado crea un delete marker: &quot;desaparece&quot;, pero la versión sigue ahí.</p>
+<p><strong>Clases de archivo</strong>:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Clase</th>
+<th>Recuperación</th>
+<th>Estancia mínima facturada</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Glacier Instant Retrieval</td>
+<td>Milisegundos</td>
+<td>90 días</td>
+</tr>
+<tr>
+<td>Glacier Flexible Retrieval</td>
+<td>Expedited 1–5 min; Standard 3–5 h; Bulk 5–12 h</td>
+<td>90 días</td>
+</tr>
+<tr>
+<td>Glacier Deep Archive</td>
+<td>Standard hasta 12 h; Bulk hasta 48 h</td>
+<td>180 días</td>
+</tr>
+</tbody></table></div>
+<p>Comprueba siempre el RTO frente a la clase: Deep Archive no cumple un RTO de 4 horas. Expedited necesita <em>provisioned capacity</em> para tener garantía de disponibilidad. Con S3 Batch Operations puedes lanzar la restauración de millones de objetos.</p>
+<h2 id="6-aws-elastic-disaster-recovery-drs">6. AWS Elastic Disaster Recovery (DRS)</h2>
+<p>Replica servidores completos (físicos, virtuales, de otra nube o EC2) a nivel de bloque.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph O[&quot;Servidor origen&quot;]
+    A[&quot;AWS Replication&lt;br/&gt;Agent&quot;]
+  end
+  subgraph D[&quot;Region/AZ de destino&quot;]
+    S[&quot;&lt;b&gt;Staging subnet&lt;/b&gt;&lt;br/&gt;replication servers&lt;br/&gt;pequeños + EBS&quot;] --&gt;|&quot;launch&lt;br/&gt;(drill o recovery)&quot;| R[&quot;&lt;b&gt;Recovery subnet&lt;/b&gt;&lt;br/&gt;instancias a tamaño completo&quot;]:::key
+  end
+  A --&gt;|&quot;1500/tcp&lt;br/&gt;continuo&quot;| S
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li><strong>RPO de segundos y RTO de minutos</strong>, sin pagar cómputo a tamaño completo hasta el failover. Es un pilot light gestionado.</li>
+<li>Consistencia de tipo crash-consistent.</li>
+<li><strong>Point-in-time snapshots</strong>: cada 10 minutos en la última hora, cada hora en 24 horas y diarios durante 7 días (ampliable). Permiten volver a antes de un ransomware.</li>
+<li><strong>Drill</strong>: lanza instancias de prueba sin detener la replicación. Haz drills con frecuencia.</li>
+<li><strong>Failback</strong>: replicación en sentido inverso y vuelta al origen.</li>
+<li>Launch settings: tipo de instancia (right-sizing), subnet, security groups, conservar IP privada y post-launch actions con SSM.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Servicio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>DR continuo de servidores</td>
+<td>Elastic Disaster Recovery</td>
+</tr>
+<tr>
+<td>Migrar servidores una vez</td>
+<td>Application Migration Service (MGN), que usa un agente similar</td>
+</tr>
+<tr>
+<td>Backups periódicos con retención</td>
+<td>AWS Backup</td>
+</tr>
+<tr>
+<td>Base de datos RDS o Aurora</td>
+<td>Replicación nativa; DRS no cubre servicios gestionados</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-aws-dms-y-storage-gateway">7. AWS DMS y Storage Gateway</h2>
+<p><strong>AWS DMS</strong> mueve datos entre bases, con el origen en funcionamiento: <em>full load</em>, <em>CDC</em> o ambos. Sirve para migrar entre motores con poco downtime y para mantener una réplica en otra Region o motor cuando no hay replicación nativa. <em>Data validation</em> compara filas. La conversión de esquema se hace con DMS Schema Conversion o SCT. La instancia de replicación puede ser Multi-AZ. Si ambos lados son Aurora MySQL, la replicación nativa es más simple que DMS.</p>
+<p><strong>Storage Gateway</strong> conecta almacenamiento local con AWS:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Protocolo</th>
+<th>Uso en DR</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>S3 File Gateway</td>
+<td>NFS, SMB</td>
+<td>Archivos locales guardados como objetos S3</td>
+</tr>
+<tr>
+<td>Volume Gateway, cached</td>
+<td>iSCSI</td>
+<td>Datos principales en AWS, caché local</td>
+</tr>
+<tr>
+<td>Volume Gateway, stored</td>
+<td>iSCSI</td>
+<td>Datos principales locales, copia asíncrona como snapshots EBS</td>
+</tr>
+<tr>
+<td>Tape Gateway</td>
+<td>iSCSI VTL</td>
+<td>Sustituir cintas; archivo en Glacier</td>
+</tr>
+</tbody></table></div>
+<p>Los snapshots de Volume Gateway se restauran como volúmenes EBS: el camino para levantar un servidor local en EC2.</p>
+<p>Estado actual: <strong>FSx File Gateway</strong> está cerrado a clientes nuevos desde octubre de 2024. <strong>AWS DataSync</strong> sirve para transferencias programadas o copias entre file systems y Regions.</p>
+<h2 id="8-dr-de-la-infraestructura-los-pipelines-y-la-configuracion">8. DR de la infraestructura, los pipelines y la configuración</h2>
+<p>La infraestructura como código solo ayuda si funciona en la otra Region <strong>sin depender de la primera</strong>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Riesgo</th>
+<th>Preparación</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AMI</td>
+<td>Son regionales</td>
+<td>Copiarlas en el pipeline (EC2 Image Builder distribuye a varias Regions). Resolver el ID por SSM Parameter Store en cada Region</td>
+</tr>
+<tr>
+<td>Imágenes de contenedor</td>
+<td>ECR es regional</td>
+<td>Private registry replication cross-Region y cross-account</td>
+</tr>
+<tr>
+<td>Plantillas y artefactos</td>
+<td>Bucket en la Region caída</td>
+<td>CRR. Las acciones cross-Region de CodePipeline exigen un artifact bucket en cada Region</td>
+</tr>
+<tr>
+<td>Pipeline</td>
+<td>Vive en una Region</td>
+<td>Definirlo como código y poder crearlo en la otra; o desplegar ya a ambas en cada release</td>
+</tr>
+<tr>
+<td>Terraform state</td>
+<td>Bucket S3 en una Region</td>
+<td>CRR y versioning; el locking también debe existir en destino</td>
+</tr>
+<tr>
+<td>Secretos</td>
+<td>Secrets Manager es regional</td>
+<td>Réplicas de secretos; <code>PromoteReplica</code> si hace falta que sea independiente</td>
+</tr>
+<tr>
+<td>Parámetros</td>
+<td>Parameter Store no replica solo</td>
+<td>Escribirlos desde el pipeline en ambas Regions</td>
+</tr>
+<tr>
+<td>Certificados</td>
+<td>ACM es regional</td>
+<td>Emitirlos por adelantado; para CloudFront, en us-east-1</td>
+</tr>
+<tr>
+<td>KMS</td>
+<td>Claves regionales</td>
+<td>Claves por Region o multi-Region keys</td>
+</tr>
+<tr>
+<td>Cuotas</td>
+<td>Regionales</td>
+<td>Igualarlas con Service Quotas; una quota request template cubre las cuentas nuevas</td>
+</tr>
+<tr>
+<td>Direcciones IP</td>
+<td>CIDR solapados</td>
+<td>CIDR distintos por Region</td>
+</tr>
+<tr>
+<td>Nombres globales</td>
+<td>Bucket ya usado</td>
+<td>Incluir la Region en el nombre</td>
+</tr>
+</tbody></table></div>
+<p>Para mantener la paridad: StackSets con las dos Regions como destino, o el mismo módulo desplegado por el pipeline. Un entorno de DR creado una sola vez a mano ya habrá divergido el día que lo necesites. AWS Config con un aggregator ayuda a compararlos.</p>
+<p>La elección de la herramienta importa menos que ensayarla. Mide el tiempo real de un <code>create-stack</code> completo: las distribuciones de CloudFront, las bases de datos y los NAT gateways tardan minutos.</p>
+<h2 id="9-automatizar-la-recuperacion">9. Automatizar la recuperación</h2>
+<h3 id="9-1-ssm-automation-como-runbook">9.1 SSM Automation como runbook</h3>
+<p>Un runbook de Systems Manager Automation deja escritos los pasos, sus esperas, sus aprobaciones y su registro.</p>
+<pre><code class="hljs"><span class="hljs-attr">schemaVersion:</span> <span class="hljs-string">&quot;0.3&quot;</span>
+<span class="hljs-attr">description:</span> <span class="hljs-string">Failover</span> <span class="hljs-string">a</span> <span class="hljs-string">la</span> <span class="hljs-string">Region</span> <span class="hljs-string">de</span> <span class="hljs-string">DR</span>
+<span class="hljs-attr">assumeRole:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ AutomationAssumeRole }}</span>&quot;</span>
+<span class="hljs-attr">parameters:</span>
+  <span class="hljs-attr">AutomationAssumeRole:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+  <span class="hljs-attr">AsgName:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+  <span class="hljs-attr">ReplicaId:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+  <span class="hljs-attr">ApproverArn:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+  <span class="hljs-attr">TopicArn:</span> { <span class="hljs-attr">type:</span> <span class="hljs-string">String</span> }
+<span class="hljs-attr">mainSteps:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">approve</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:approve</span>
+    <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-number">1800</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">NotificationArn:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ TopicArn }}</span>&quot;</span>
+      <span class="hljs-attr">Message:</span> <span class="hljs-string">Aprobar</span> <span class="hljs-string">el</span> <span class="hljs-string">failover</span> <span class="hljs-string">a</span> <span class="hljs-string">DR</span>
+      <span class="hljs-attr">MinRequiredApprovals:</span> <span class="hljs-number">1</span>
+      <span class="hljs-attr">Approvers:</span> [<span class="hljs-string">&quot;<span class="hljs-template-variable">{{ ApproverArn }}</span>&quot;</span>]
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">promoteReplica</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">rds</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">PromoteReadReplica</span>
+      <span class="hljs-attr">DBInstanceIdentifier:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ ReplicaId }}</span>&quot;</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">waitForDatabase</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:waitForAwsResourceProperty</span>
+    <span class="hljs-attr">timeoutSeconds:</span> <span class="hljs-number">1800</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">rds</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">DescribeDBInstances</span>
+      <span class="hljs-attr">DBInstanceIdentifier:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ ReplicaId }}</span>&quot;</span>
+      <span class="hljs-attr">PropertySelector:</span> <span class="hljs-string">&quot;$.DBInstances[0].DBInstanceStatus&quot;</span>
+      <span class="hljs-attr">DesiredValues:</span> [<span class="hljs-string">&quot;available&quot;</span>]
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">scaleOut</span>
+    <span class="hljs-attr">action:</span> <span class="hljs-string">aws:executeAwsApi</span>
+    <span class="hljs-attr">onFailure:</span> <span class="hljs-string">Abort</span>
+    <span class="hljs-attr">inputs:</span>
+      <span class="hljs-attr">Service:</span> <span class="hljs-string">autoscaling</span>
+      <span class="hljs-attr">Api:</span> <span class="hljs-string">UpdateAutoScalingGroup</span>
+      <span class="hljs-attr">AutoScalingGroupName:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{ AsgName }}</span>&quot;</span>
+      <span class="hljs-attr">MinSize:</span> <span class="hljs-number">6</span>
+      <span class="hljs-attr">DesiredCapacity:</span> <span class="hljs-number">6</span>
+    <span class="hljs-attr">isEnd:</span> <span class="hljs-literal">true</span></code></pre>
+<p>Consejos:</p>
+<ul>
+<li>Guarda el runbook <strong>en la Region de DR</strong> y ejecútalo desde allí.</li>
+<li>Al promover, el estado puede seguir <code>available</code> unos instantes: en un runbook real comprueba también que la instancia ya no tiene <code>ReadReplicaSourceDBInstanceIdentifier</code>.</li>
+<li>Ejecución multicuenta y multi-Region desde una cuenta central, con targets por tag, <code>MaxConcurrency</code> y <code>MaxErrors</code>.</li>
+<li>Se dispara desde EventBridge, una alarma, Incident Manager o a mano. Para ramas y compensaciones complejas, Step Functions.</li>
+</ul>
+<p>¿Failover automático o con aprobación? Dentro de una Region, automático. Entre Regions suele convenir que el sistema detecte y prepare, y una persona apruebe: un falso positivo provoca pérdida de datos por el lag o split-brain. Una vez aprobado, no debe haber pasos manuales.</p>
+<h3 id="9-2-arc-en-la-recuperacion">9.2 ARC en la recuperación</h3>
+<ul>
+<li><strong>Routing control</strong> cambia el tráfico con garantías del data plane y safety rules.</li>
+<li><strong>Region switch</strong> orquesta el plan completo entre Regions y cuentas: escalar, promover datos, mover tráfico, aprobaciones. Compite con el runbook propio cuando se pide una solución gestionada.</li>
+<li><strong>Zonal shift</strong> es la mitigación rápida de una AZ.</li>
+<li><strong>Readiness check</strong> está cerrado a clientes nuevos.</li>
+</ul>
+<p>El capítulo de alta disponibilidad los describe en detalle.</p>
+<h3 id="9-3-recuperar-un-backend-con-el-load-balancer">9.3 Recuperar un backend con el load balancer</h3>
+<p>El load balancer es la primera línea de recuperación:</p>
+<ol>
+<li>El health check detecta el fallo tras <code>intervalo x UnhealthyThresholdCount</code>.</li>
+<li>El target deja de recibir peticiones nuevas.</li>
+<li>El ASG, con <code>HealthCheckType: ELB</code>, lo termina y lanza otro. ECS y Kubernetes hacen lo propio.</li>
+<li>El sustituto pasa por warmup o slow start y entra en servicio.</li>
+</ol>
+<p>Opciones para degradar con elegancia:</p>
+<ul>
+<li><strong>Target groups con pesos</strong> en un listener: mover tráfico al entorno anterior con un <code>modify-listener</code>.</li>
+<li><strong>Regla de listener de prioridad alta con <code>fixed-response</code> 503</strong> o redirect a una página de mantenimiento en S3.</li>
+<li><strong>Route 53 failover a un sitio estático</strong> en S3 y CloudFront cuando no queda ningún target sano.</li>
+<li><strong>Target group health</strong> con umbral de <code>dns_failover</code> para vaciar una AZ degradada.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-comment"># Volver al target group anterior en un solo paso</span>
+aws elbv2 modify-listener \
+  <span class="hljs-attr">--listener-arn</span> arn:aws:elasticloadbalancing:us-west-2:111122223333:listener/app/api/50dc6c495c0c9188/f2f7dc8efc522ab2 \
+  <span class="hljs-attr">--default-actions</span> <span class="hljs-string">&#x27;[{&quot;Type&quot;:&quot;forward&quot;,&quot;ForwardConfig&quot;:{&quot;TargetGroups&quot;:[
+    {&quot;TargetGroupArn&quot;:&quot;arn:aws:elasticloadbalancing:us-west-2:111122223333:targetgroup/blue/73e2d6bc24d8a067&quot;,&quot;Weight&quot;:100},
+    {&quot;TargetGroupArn&quot;:&quot;arn:aws:elasticloadbalancing:us-west-2:111122223333:targetgroup/green/09966783158cda59&quot;,&quot;Weight&quot;:0}]}}]&#x27;</span></code></pre>
+<p>Una instancia EC2 única con fallo de hardware se recupera con <em>simplified automatic recovery</em> o una alarma sobre <code>StatusCheckFailed_System</code> con acción <code>recover</code>, que conserva ID, IP y volúmenes EBS. No arregla <code>StatusCheckFailed_Instance</code> (el sistema operativo): para eso, acción <code>reboot</code> o reemplazo.</p>
+<h2 id="10-probar-el-failover">10. Probar el failover</h2>
+<h3 id="10-1-rds-y-aurora">10.1 RDS y Aurora</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Prueba</th>
+<th>Comando</th>
+<th>Qué demuestra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Failover Multi-AZ de RDS</td>
+<td><code>aws rds reboot-db-instance --db-instance-identifier orders --force-failover</code></td>
+<td>La aplicación reconecta tras el cambio de DNS</td>
+</tr>
+<tr>
+<td>Failover de Aurora o Multi-AZ cluster</td>
+<td><code>aws rds failover-db-cluster --db-cluster-identifier orders --target-db-instance-identifier orders-2</code></td>
+<td>Promoción de un reader concreto</td>
+</tr>
+<tr>
+<td>Cambio de Region de Aurora</td>
+<td><code>aws rds switchover-global-cluster …</code></td>
+<td>DR sin pérdida de datos</td>
+</tr>
+<tr>
+<td>Crash de instancia Aurora MySQL</td>
+<td><code>ALTER SYSTEM CRASH INSTANCE;</code></td>
+<td>Reinicio, <strong>no</strong> failover</td>
+</tr>
+<tr>
+<td>Crash en Aurora PostgreSQL</td>
+<td><code>SELECT aurora_inject_crash(&#39;instance&#39;);</code></td>
+<td>Igual</td>
+</tr>
+</tbody></table></div>
+<p>Un reboot sin <code>--force-failover</code> reinicia en el sitio y no prueba Multi-AZ. Las fault injection queries de Aurora también simulan fallo de réplica, de disco y congestión.</p>
+<p>Después del failover, revisa los eventos de RDS, el tiempo de reconexión de los clientes y si algún componente cacheó la IP anterior.</p>
+<h3 id="10-2-route-53-y-cloudfront">10.2 Route 53 y CloudFront</h3>
+<ul>
+<li>Route 53: haz fallar el endpoint del health check, o <strong>invierte</strong> el health check, y comprueba la respuesta con <code>dig</code> y la herramienta <em>Test record</em>. <code>SetAlarmState</code> no mueve un health check basado en alarma.</li>
+<li>CloudFront: deniega temporalmente el acceso al origen primario o devuelve uno de los códigos configurados en un entorno de prueba, y comprueba que un <code>GET</code> llega al secundario. Un objeto en caché no prueba nada: pide uno no cacheado.</li>
+<li>ARC: cambia los routing controls en ensayos regulares.</li>
+</ul>
+<h3 id="10-3-aws-fault-injection-service-fis">10.3 AWS Fault Injection Service (FIS)</h3>
+<p>FIS ejecuta experimentos controlados sobre recursos reales.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Componente</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Actions</td>
+<td>Qué fallo inyectar, con parámetros y duración. <code>startAfter</code> las encadena; sin él, empiezan en paralelo</td>
+</tr>
+<tr>
+<td>Targets</td>
+<td>Recursos por ARN, tags o filtros, con selection mode <code>ALL</code>, <code>COUNT(n)</code> o <code>PERCENT(n)</code></td>
+</tr>
+<tr>
+<td>Stop conditions</td>
+<td>Alarmas de CloudWatch que detienen el experimento</td>
+</tr>
+<tr>
+<td>IAM role</td>
+<td>Lo que FIS puede hacer, confiando en <code>fis.amazonaws.com</code></td>
+</tr>
+<tr>
+<td>Logs e informe</td>
+<td>CloudWatch Logs, S3 y experiment report</td>
+</tr>
+<tr>
+<td>Safety lever</td>
+<td>Bloquea todos los experimentos de la cuenta y Region</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">AzStopExperiment:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::FIS::ExperimentTemplate</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Description:</span> <span class="hljs-string">Detener</span> <span class="hljs-string">la</span> <span class="hljs-string">mitad</span> <span class="hljs-string">de</span> <span class="hljs-string">las</span> <span class="hljs-string">instancias</span> <span class="hljs-string">web</span> <span class="hljs-string">de</span> <span class="hljs-string">una</span> <span class="hljs-string">AZ</span>
+      <span class="hljs-attr">RoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">FisRole.Arn</span>
+      <span class="hljs-attr">StopConditions:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Source:</span> <span class="hljs-string">aws:cloudwatch:alarm</span>
+          <span class="hljs-attr">Value:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">HighErrorRateAlarm.Arn</span>
+      <span class="hljs-attr">Targets:</span>
+        <span class="hljs-attr">webInstances:</span>
+          <span class="hljs-attr">ResourceType:</span> <span class="hljs-string">aws:ec2:instance</span>
+          <span class="hljs-attr">ResourceTags:</span>
+            <span class="hljs-attr">chaos:</span> <span class="hljs-string">allowed</span>
+          <span class="hljs-attr">Filters:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Path:</span> <span class="hljs-string">Placement.AvailabilityZone</span>
+              <span class="hljs-attr">Values:</span> [<span class="hljs-string">us-west-2a</span>]
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Path:</span> <span class="hljs-string">State.Name</span>
+              <span class="hljs-attr">Values:</span> [<span class="hljs-string">running</span>]
+          <span class="hljs-attr">SelectionMode:</span> <span class="hljs-string">PERCENT(50)</span>
+      <span class="hljs-attr">Actions:</span>
+        <span class="hljs-attr">stopInstances:</span>
+          <span class="hljs-attr">ActionId:</span> <span class="hljs-string">aws:ec2:stop-instances</span>
+          <span class="hljs-attr">Parameters:</span>
+            <span class="hljs-attr">startInstancesAfterDuration:</span> <span class="hljs-string">PT10M</span>     <span class="hljs-comment"># vuelven a los 10 minutos</span>
+          <span class="hljs-attr">Targets:</span>
+            <span class="hljs-attr">Instances:</span> <span class="hljs-string">webInstances</span>
+      <span class="hljs-attr">Tags:</span>
+        <span class="hljs-attr">Name:</span> <span class="hljs-string">web-az-stop</span></code></pre>
+<p>Acciones que conviene reconocer:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th>Acción</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Fallo de instancias</td>
+<td><code>aws:ec2:stop-instances</code>, <code>aws:ec2:terminate-instances</code></td>
+</tr>
+<tr>
+<td>Interrupción Spot</td>
+<td><code>aws:ec2:send-spot-instance-interruptions</code></td>
+</tr>
+<tr>
+<td>Sin capacidad EC2 en una AZ</td>
+<td><code>aws:ec2:asg-insufficient-instance-capacity-error</code></td>
+</tr>
+<tr>
+<td>CPU, memoria, latencia de red en EC2</td>
+<td><code>aws:ssm:send-command</code> con documentos <code>AWSFIS-Run-*</code></td>
+</tr>
+<tr>
+<td>Pérdida de conectividad</td>
+<td><code>aws:network:disrupt-connectivity</code></td>
+</tr>
+<tr>
+<td>Failover de Aurora</td>
+<td><code>aws:rds:failover-db-cluster</code></td>
+</tr>
+<tr>
+<td>Reinicio de RDS, con failover opcional</td>
+<td><code>aws:rds:reboot-db-instances</code></td>
+</tr>
+<tr>
+<td>Volumen que no responde</td>
+<td><code>aws:ebs:pause-volume-io</code></td>
+</tr>
+<tr>
+<td>Réplica DynamoDB desincronizada</td>
+<td><code>aws:dynamodb:global-table-pause-replication</code></td>
+</tr>
+<tr>
+<td>Errores y latencia en Lambda</td>
+<td><code>aws:lambda:invocation-error</code>, <code>aws:lambda:invocation-add-delay</code></td>
+</tr>
+<tr>
+<td>Pods de EKS y tareas de ECS</td>
+<td><code>aws:eks:pod-*</code>, <code>aws:ecs:task-*</code></td>
+</tr>
+<tr>
+<td>Errores de API de AWS</td>
+<td><code>aws:fis:inject-api-throttle-error</code> y similares</td>
+</tr>
+</tbody></table></div>
+<p>La <strong>scenario library</strong> trae experimentos completos: <em>AZ Availability: Power Interruption</em>, <em>AZ: Application Slowdown</em>, <em>Cross-AZ: Traffic Slowdown</em> y <em>Cross-Region: Connectivity</em>.</p>
+<p>Puntos finos:</p>
+<ul>
+<li>Una stop condition <strong>detiene, no deshace</strong>. Una instancia terminada no vuelve. Prefiere acciones con duración.</li>
+<li>Las acciones basadas en SSM necesitan SSM Agent e instance profile. Si fallan, la causa más probable es esa.</li>
+<li><em>Multi-account experiments</em>: una cuenta orquestadora y roles en las cuentas de destino. Usa AZ ID.</li>
+<li>FIS se puede lanzar desde un pipeline para validar la resiliencia en cada release, en un entorno previo.</li>
+<li>Experimento útil: hipótesis medible, estado estable, radio de impacto pequeño, condición de parada, conclusión.</li>
+</ul>
+<h3 id="10-4-game-days">10.4 Game days</h3>
+<p>Un game day ensaya personas y procesos además de la tecnología: quién decide, si los permisos funcionan, si el runbook está al día, si las alarmas llegaron. Mide RTO y RPO reales y abre tareas con lo que falló. Realízalo con regularidad y tras cambios de arquitectura.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Alcance</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tabletop</td>
+<td>Se recorre el runbook hablado</td>
+</tr>
+<tr>
+<td>Componente</td>
+<td>Un failover de base de datos</td>
+</tr>
+<tr>
+<td>Simulación</td>
+<td>FIS en un entorno previo</td>
+</tr>
+<tr>
+<td>Completo</td>
+<td>Producción opera desde la Region de DR un tiempo y vuelve</td>
+</tr>
+</tbody></table></div>
+<h2 id="11-aws-resilience-hub">11. AWS Resilience Hub</h2>
+<p>Evalúa si una aplicación puede cumplir su RTO y RPO.</p>
+<ol>
+<li>Define la <strong>application</strong> a partir de stacks de CloudFormation, resource groups, estado de Terraform, clusters EKS o aplicaciones de AppRegistry.</li>
+<li>Asigna una <strong>resiliency policy</strong> con RTO y RPO por tipo de interrupción: <em>Application</em>, <em>Infrastructure</em>, <em>Availability Zone</em> y <em>Region</em>.</li>
+<li>Ejecuta un <strong>assessment</strong>: estima el RTO y RPO de cada componente y marca <code>Policy met</code> o <code>Policy breached</code>, con recomendaciones.</li>
+<li>Aplica recomendaciones: alarmas, SOP como documentos de SSM Automation y experimentos de FIS.</li>
+<li>Repite. La puntuación de 0 a 100 combina cumplimiento de la política (40%), alarmas, SOP y experimentos (20% cada uno).</li>
+</ol>
+<p>Detecta <strong>drift</strong> a diario y avisa por SNS. Se puede llamar desde un pipeline para bloquear un release que rompa la política.</p>
+<p>Resilience Hub <strong>estima</strong>; FIS <strong>prueba</strong>; ARC <strong>conmuta</strong>; AWS Backup <strong>conserva</strong>. Muchas preguntas se resuelven asignando el verbo del enunciado al servicio.</p>
+<p>Estado actual: en mayo de 2026 AWS lanzó una nueva generación de Resilience Hub, con sistemas, user journeys, descubrimiento de dependencias, análisis de modos de fallo e integración con Organizations. Los clientes existentes pueden seguir con la versión anterior, que es la que describe este apartado y la más probable en el examen.</p>
+<h2 id="12-tablas-de-decision">12. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>El escenario dice</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>RTO 24 h, RPO 24 h, mínimo coste</td>
+<td>Backup &amp; restore cross-Region</td>
+<td>Pilot light paga réplicas</td>
+</tr>
+<tr>
+<td>RTO 30 min, RPO de segundos o pocos minutos, coste contenido</td>
+<td>Pilot light</td>
+<td>Warm standby paga cómputo constante</td>
+</tr>
+<tr>
+<td>RTO de pocos minutos; debe responder al instante con capacidad reducida</td>
+<td>Warm standby</td>
+<td>Pilot light no responde hasta encender</td>
+</tr>
+<tr>
+<td>Sin interrupción perceptible</td>
+<td>Active/active</td>
+<td>Las demás exigen conmutar</td>
+</tr>
+<tr>
+<td>Servidores locales, RPO de segundos, RTO de minutos</td>
+<td>Elastic Disaster Recovery</td>
+<td>Las AMI periódicas dan RPO de horas</td>
+</tr>
+<tr>
+<td>&quot;Nobody, including root, can delete backups&quot;</td>
+<td>Vault Lock en compliance</td>
+<td>Governance y las políticas se pueden quitar</td>
+</tr>
+<tr>
+<td>Restaurar en una cuenta limpia tras ransomware</td>
+<td>Logically air-gapped vault compartido por RAM</td>
+<td>El vault normal exige copiar antes</td>
+</tr>
+<tr>
+<td>Mismo plan de backup en 200 cuentas</td>
+<td>Organizations backup policies y StackSets para vault y role</td>
+<td>Un plan por cuenta no escala</td>
+</tr>
+<tr>
+<td>Verificar restauraciones de forma periódica</td>
+<td>AWS Backup restore testing</td>
+<td>Una Lambda propia es más mantenimiento</td>
+</tr>
+<tr>
+<td>Informe de cumplimiento de backups</td>
+<td>Backup Audit Manager</td>
+<td>Config por sí solo no cubre jobs</td>
+</tr>
+<tr>
+<td>Recuperar RDS a las 14:32 de ayer</td>
+<td>PITR</td>
+<td>Un snapshot diario pierde horas</td>
+</tr>
+<tr>
+<td>RPO de minutos cross-Region para RDS, barato</td>
+<td>Automated backup replication</td>
+<td>La read replica cuesta una instancia</td>
+</tr>
+<tr>
+<td>Validar que la AZ puede caer</td>
+<td>FIS, AZ Availability: Power Interruption</td>
+<td>Resilience Hub solo estima</td>
+</tr>
+<tr>
+<td>Demostrar que se cumple RTO/RPO antes de publicar</td>
+<td>Resilience Hub en el pipeline</td>
+<td>FIS no evalúa la política</td>
+</tr>
+<tr>
+<td>Migrar Oracle a Aurora PostgreSQL con poco downtime</td>
+<td>DMS con CDC</td>
+<td>Un snapshot no cambia de motor</td>
+</tr>
+</tbody></table></div>
+<h2 id="13-trampas-y-distractores-habituales">13. Trampas y distractores habituales</h2>
+<ul>
+<li>&quot;Enable Multi-AZ&quot; como protección frente a corrupción o borrado.</li>
+<li>&quot;Replicate with global tables, so backups are not required&quot;.</li>
+<li>&quot;Share the snapshot encrypted with the default <code>aws/rds</code> key&quot;. Imposible.</li>
+<li>&quot;Copy the KMS key to the other Region&quot;. Las claves normales no se copian; se indica una de destino o se usa una multi-Region key.</li>
+<li>&quot;Restore the RDS snapshot into the existing instance&quot;. Siempre crea otra.</li>
+<li>&quot;Pilot light can serve traffic immediately&quot;.</li>
+<li>&quot;Vault Lock without <code>ChangeableForDays</code>&quot; cuando se pide inmutabilidad total: eso es governance.</li>
+<li>&quot;The backup policy creates the vault and role&quot;.</li>
+<li>&quot;Use <code>reboot-db-instance</code>&quot; sin <code>--force-failover</code> para probar Multi-AZ.</li>
+<li>&quot;The FIS stop condition rolls back the changes&quot;.</li>
+<li>&quot;Store archives in Deep Archive&quot; con un RTO de una hora.</li>
+<li>&quot;Update Route 53 records manually during failover&quot; cuando se pide no depender del control plane.</li>
+<li>Runbooks, artefactos o secretos guardados solo en la Region que puede caer.</li>
+</ul>
+<h2 id="14-troubleshooting">14. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>No se crean backups de recursos con el tag correcto</td>
+<td>Servicio sin opt-in en la Region, o el role no tiene permisos</td>
+<td>Activar el opt-in; añadir las políticas gestionadas de AWS Backup</td>
+</tr>
+<tr>
+<td>La copia cross-account falla con error de KMS</td>
+<td>Recurso cifrado con clave gestionada por AWS, o key policy incompleta</td>
+<td>Recifrar con customer managed key y compartirla</td>
+</tr>
+<tr>
+<td>La copia falla con <code>AccessDenied</code></td>
+<td>Falta <code>CopyIntoBackupVault</code> en el vault de destino, u opción global desactivada</td>
+<td>Corregir la política; activar cross-account backup</td>
+</tr>
+<tr>
+<td>Los jobs fallan tras activar Vault Lock</td>
+<td>Retención fuera de <code>MinRetentionDays</code> y <code>MaxRetentionDays</code></td>
+<td>Alinear el lifecycle del plan</td>
+</tr>
+<tr>
+<td>La backup policy de Organizations no genera backups</td>
+<td>Vault o role inexistentes en la cuenta</td>
+<td>Desplegarlos con StackSets</td>
+</tr>
+<tr>
+<td>El job expira (<code>EXPIRED</code>)</td>
+<td>No empezó dentro de la start window</td>
+<td>Ampliar la ventana; repartir horarios</td>
+</tr>
+<tr>
+<td>El PITR en la Region de destino no aparece</td>
+<td>La copia de un continuous backup es un snapshot</td>
+<td>Usar automated backup replication de RDS</td>
+</tr>
+<tr>
+<td>La base restaurada no acepta conexiones</td>
+<td>Security group o subnet group por defecto</td>
+<td>Indicarlos al restaurar</td>
+</tr>
+<tr>
+<td>Volumen restaurado muy lento</td>
+<td>Carga diferida desde el snapshot</td>
+<td>Fast snapshot restore o lectura previa</td>
+</tr>
+<tr>
+<td>La instancia de DR no arranca</td>
+<td>AMI o clave KMS inexistentes en la Region</td>
+<td>Copiar AMI cifrada con clave local</td>
+</tr>
+<tr>
+<td>DRS con lag creciente</td>
+<td>Ancho de banda insuficiente o TCP 1500 bloqueado</td>
+<td>Abrir el puerto; ampliar replication server</td>
+</tr>
+<tr>
+<td>Experimento FIS en <code>failed</code> sin efecto</td>
+<td>Targets vacíos, role sin permisos, SSM Agent ausente</td>
+<td>Revisar tags, role e instance profile</td>
+</tr>
+</tbody></table></div>
+<h2 id="15-laboratorio-opcional">15. Laboratorio opcional</h2>
+<p>Coste: RDS Multi-AZ, copias entre Regions y FIS (se cobra por minuto de acción). No uses compliance mode en el laboratorio: no podrás borrar los recovery points hasta que venzan.</p>
+<ol>
+<li>Crea una RDS for PostgreSQL Multi-AZ pequeña, cifrada con una customer managed key y con el tag <code>backup=lab</code>.</li>
+<li>Crea un vault con lock en <strong>governance</strong> (<code>MinRetentionDays: 1</code>), un plan con copia a otra Region y lanza un backup on-demand con <code>aws backup start-backup-job</code>.</li>
+<li>Pide un job con retención superior al máximo del lock y observa el fallo.</li>
+<li>Ejecuta <code>reboot-db-instance --force-failover</code> mientras un script hace <code>SELECT 1</code> cada segundo. Anota los segundos de corte: es tu RTO real para ese fallo.</li>
+<li>Borra una tabla y recupérala con PITR en una instancia nueva. Mide el tiempo.</li>
+<li>Crea un restore testing plan y revisa la duración que informa.</li>
+<li>Crea la plantilla FIS del apartado 10.3 sobre un ASG de prueba, con una alarma de errores como stop condition.</li>
+<li>Limpieza: borra el lock governance, los recovery points de ambas Regions, los vaults, las instancias RDS (incluidas las restauradas) y las claves KMS programadas para borrado.</li>
+</ol>
+<h2 id="16-repaso-rapido">16. Repaso rápido</h2>
+<ul>
+<li>RPO son datos; RTO es tiempo de servicio.</li>
+<li>Pilot light: datos vivos y cómputo apagado. Warm standby: responde ya, a menor escala.</li>
+<li>La respuesta correcta es la más barata que cumple RTO y RPO.</li>
+<li>Vault Lock: governance se puede quitar; compliance no, tras un mínimo de 72 h.</li>
+<li>Air-gapped vault: cuenta del servicio, siempre compliance, se comparte por RAM.</li>
+<li>Copias cross-account: misma organización, política en el vault, customer managed key.</li>
+<li>Backup policies: vault y role deben existir en cada cuenta.</li>
+<li>Copia de un continuous backup: snapshot, sin PITR.</li>
+<li>RDS: retención máxima de 35 días; PITR hasta los últimos 5 minutos; siempre instancia nueva.</li>
+<li>Snapshot cifrado a otra Region: clave KMS de destino.</li>
+<li>Object Lock compliance: ni root. Legal hold: sin fecha.</li>
+<li>Glacier Flexible Standard: 3–5 h. Deep Archive Standard: hasta 12 h.</li>
+<li>DRS: RPO de segundos, RTO de minutos, TCP 1500, drills sin impacto.</li>
+<li><code>--force-failover</code> para RDS; <code>failover-db-cluster</code> para Aurora.</li>
+<li>Los crash queries de Aurora no provocan failover.</li>
+<li>FIS: actions, targets, stop conditions, role. Parar no es deshacer.</li>
+<li>Resilience Hub estima, FIS prueba, ARC conmuta, Backup conserva.</li>
+</ul>
+<h2 id="17-fuentes">17. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/architecture/disaster-recovery-dr-architecture-on-aws-part-iii-pilot-light-and-warm-standby/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/architecture/disaster-recovery-dr-architecture-on-aws-part-iii-pilot-light-and-warm-standby/</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/backup-feature-availability.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-backup/latest/devguide/backup-feature-availability.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/vault-lock.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-backup/latest/devguide/vault-lock.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/logicallyairgappedvault.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-backup/latest/devguide/logicallyairgappedvault.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/multipartyapproval.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-backup/latest/devguide/multipartyapproval.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/create-cross-account-backup.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-backup/latest/devguide/create-cross-account-backup.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing-validation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-backup/latest/devguide/restore-testing-validation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-backup/latest/devguide/working-with-audit-frameworks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-backup/latest/devguide/working-with-audit-frameworks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_backup_syntax.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_backup_syntax.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/backup-organization-backups" target="_blank" rel="noopener">https://repost.aws/knowledge-center/backup-organization-backups</a></li>
+<li><a href="https://repost.aws/knowledge-center/backup-troubleshoot-cross-account-copy" target="_blank" rel="noopener">https://repost.aws/knowledge-center/backup-troubleshoot-cross-account-copy</a></li>
+<li><a href="https://docs.aws.amazon.com/dlm/latest/APIReference/API_CreateLifecyclePolicy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/dlm/latest/APIReference/API_CreateLifecyclePolicy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CopySnapshot.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CopySnapshot.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/AutomatedBackups.Replicating.Enable.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/AutomatedBackups.Replicating.Enable.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_RebootInstance.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_RebootInstance.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/share-encrypted-rds-snapshot-kms-key" target="_blank" rel="noopener">https://repost.aws/knowledge-center/share-encrypted-rds-snapshot-kms-key</a></li>
+<li><a href="https://aws.amazon.com/blogs/database/backup-strategies-for-amazon-dynamodb/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/database/backup-strategies-for-amazon-dynamodb/</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-managing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-managing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/restoring-objects-retrieval-options.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/restoring-objects-retrieval-options.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/s3-manage-data-retrieval" target="_blank" rel="noopener">https://repost.aws/knowledge-center/s3-manage-data-retrieval</a></li>
+<li><a href="https://docs.aws.amazon.com/drs/latest/userguide/CloudEndure-Concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/drs/latest/userguide/CloudEndure-Concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/drs/latest/userguide/Replication-Related-FAQ.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/drs/latest/userguide/Replication-Related-FAQ.html</a></li>
+<li><a href="https://docs.aws.amazon.com/storagegateway/latest/vgw/WhatIsStorageGateway.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/storagegateway/latest/vgw/WhatIsStorageGateway.html</a></li>
+<li><a href="https://docs.aws.amazon.com/filegateway/latest/filefsxw/DocumentHistory.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/filegateway/latest/filefsxw/DocumentHistory.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/running-automations-multiple-accounts-regions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/r53recovery/latest/dg/working-with-rs-execution-blocks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/r53recovery/latest/dg/working-with-rs-execution-blocks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Managing.FaultInjectionQueries.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraMySQL.Managing.FaultInjectionQueries.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.Managing.FaultInjectionQueries.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/AuroraPostgreSQL.Managing.FaultInjectionQueries.html</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/what-is.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/fis/latest/userguide/what-is.html</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/fis-actions-reference.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/fis/latest/userguide/fis-actions-reference.html</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/scenario-library-scenarios.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/fis/latest/userguide/scenario-library-scenarios.html</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/multi-account.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/fis/latest/userguide/multi-account.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/how-to-use-the-aws-resilience-hub-score/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/how-to-use-the-aws-resilience-hub-score/</a></li>
+<li><a href="https://docs.aws.amazon.com/resilience-hub/latest/userguide/next-gen-what-changes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/resilience-hub/latest/userguide/next-gen-what-changes.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="11-disaster-recovery-backup"> Capítulo estudiado</label><div class="pn"><a href="10-escalabilidad-serverless-contenedores.html">Anterior: Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="12-monitoreo-recoleccion-logs-metricas.html">Siguiente: Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</a><a class="d3" href="#alta-disponibilidad-no-es-disaster-recovery">Alta disponibilidad no es disaster recovery</a><a class="d2" href="#2-rto-y-rpo">2. RTO y RPO</a><a class="d2" href="#3-las-cuatro-estrategias">3. Las cuatro estrategias</a><a class="d3" href="#3-1-backup-restore">3.1 Backup &amp; restore</a><a class="d3" href="#3-2-pilot-light">3.2 Pilot light</a><a class="d3" href="#3-3-warm-standby">3.3 Warm standby</a><a class="d3" href="#3-4-multi-site-active-active">3.4 Multi-site active/active</a><a class="d3" href="#3-5-replicacion-por-servicio">3.5 Replicación por servicio</a><a class="d2" href="#4-aws-backup">4. AWS Backup</a><a class="d3" href="#4-1-componentes">4.1 Componentes</a><a class="d3" href="#4-2-pitr-y-cold-storage">4.2 PITR y cold storage</a><a class="d3" href="#4-3-vault-lock">4.3 Vault Lock</a><a class="d3" href="#4-4-logically-air-gapped-vault">4.4 Logically air-gapped vault</a><a class="d3" href="#4-5-copias-cross-region-y-cross-account">4.5 Copias cross-Region y cross-account</a><a class="d3" href="#4-6-gobierno-con-organizations">4.6 Gobierno con Organizations</a><a class="d3" href="#4-7-restore-testing">4.7 Restore testing</a><a class="d3" href="#4-8-backup-audit-manager">4.8 Backup Audit Manager</a><a class="d2" href="#5-backups-nativos-por-servicio">5. Backups nativos por servicio</a><a class="d3" href="#5-1-ebs">5.1 EBS</a><a class="d3" href="#5-2-rds-y-aurora">5.2 RDS y Aurora</a><a class="d3" href="#5-3-dynamodb">5.3 DynamoDB</a><a class="d3" href="#5-4-s3-versioning-object-lock-y-glacier">5.4 S3: versioning, Object Lock y Glacier</a><a class="d2" href="#6-aws-elastic-disaster-recovery-drs">6. AWS Elastic Disaster Recovery (DRS)</a><a class="d2" href="#7-aws-dms-y-storage-gateway">7. AWS DMS y Storage Gateway</a><a class="d2" href="#8-dr-de-la-infraestructura-los-pipelines-y-la-configuracion">8. DR de la infraestructura, los pipelines y la configuración</a><a class="d2" href="#9-automatizar-la-recuperacion">9. Automatizar la recuperación</a><a class="d3" href="#9-1-ssm-automation-como-runbook">9.1 SSM Automation como runbook</a><a class="d3" href="#9-2-arc-en-la-recuperacion">9.2 ARC en la recuperación</a><a class="d3" href="#9-3-recuperar-un-backend-con-el-load-balancer">9.3 Recuperar un backend con el load balancer</a><a class="d2" href="#10-probar-el-failover">10. Probar el failover</a><a class="d3" href="#10-1-rds-y-aurora">10.1 RDS y Aurora</a><a class="d3" href="#10-2-route-53-y-cloudfront">10.2 Route 53 y CloudFront</a><a class="d3" href="#10-3-aws-fault-injection-service-fis">10.3 AWS Fault Injection Service (FIS)</a><a class="d3" href="#10-4-game-days">10.4 Game days</a><a class="d2" href="#11-aws-resilience-hub">11. AWS Resilience Hub</a><a class="d2" href="#12-tablas-de-decision">12. Tablas de decisión</a><a class="d2" href="#13-trampas-y-distractores-habituales">13. Trampas y distractores habituales</a><a class="d2" href="#14-troubleshooting">14. Troubleshooting</a><a class="d2" href="#15-laboratorio-opcional">15. Laboratorio opcional</a><a class="d2" href="#16-repaso-rapido">16. Repaso rápido</a><a class="d2" href="#17-fuentes">17. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

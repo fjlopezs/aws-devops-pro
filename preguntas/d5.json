@@ -1,0 +1,1007 @@
+[
+  {
+    "id": "D5-001",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "A platform team manages 180 AWS accounts in an organization with all features enabled. The accounts are on the Basic Support plan. The operations team must receive a single stream of AWS Health events that affect any account, including accounts created in the future, and must route them to an incident queue. The team wants to avoid working in the management account and to minimize the components deployed in member accounts. Which solution meets these requirements?",
+    "options": {
+      "A": "Create an AWS Config aggregator in an operations account and an EventBridge rule that matches AWS Health compliance changes from all of the member accounts.",
+      "B": "Create an organization trail in CloudTrail and an EventBridge rule in the operations account that matches AWS Health events delivered as API calls via CloudTrail.",
+      "C": "Deploy a Lambda function in every account with StackSets that polls the AWS Health API every 5 minutes and sends new events to a queue in the operations account.",
+      "D": "Enable the AWS Health organizational view, register an operations account as a delegated administrator, and create an EventBridge rule for aws.health events in that account."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Con la organizational view activada, la cuenta delegada recibe en EventBridge un feed con los eventos de Health de todas las cuentas, incluidas las nuevas. EventBridge no exige plan de soporte de pago, a diferencia de la Health API, y no hay que desplegar nada en los miembros.",
+    "why_not": {
+      "A": "AWS Config evalúa configuración de recursos. Un aggregator no recopila eventos de AWS Health.",
+      "B": "Los eventos de Health no son llamadas a la API registradas en CloudTrail; llegan a EventBridge con source aws.health.",
+      "C": "La AWS Health API exige un plan de soporte de pago; con Basic devuelve SubscriptionRequiredException. Además despliega código en cada cuenta."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/health/latest/ug/aggregate-events.html",
+      "https://docs.aws.amazon.com/health/latest/ug/register-a-delegated-administrator.html"
+    ]
+  },
+  {
+    "id": "D5-002",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "A security engineer creates an EventBridge rule on the default event bus to detect calls to the Secrets Manager DescribeSecret API operation. The rule pattern matches the detail-type AWS API Call via CloudTrail and the correct event name. The account has a multi-Region trail that logs all read and write management events, and the calls appear in the trail. The rule was created with default settings in the correct Region, but it is never triggered. What should the engineer do?",
+    "options": {
+      "A": "Recreate the rule in the us-east-1 Region, because read-only events are delivered only there.",
+      "B": "Update the rule state to ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS by using the AWS CLI.",
+      "C": "Move the rule to a custom event bus and configure the trail to publish its events to that bus.",
+      "D": "Add an advanced event selector to the trail so that Secrets Manager data events are logged."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "En el estado ENABLED, una regla no recibe los management events de solo lectura entregados por CloudTrail. Hay que usar el estado ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS, que se configura por CLI, API o CloudFormation, y que el trail registre las lecturas.",
+    "why_not": {
+      "A": "Solo los servicios globales emiten en us-east-1. Secrets Manager es regional y emite en su Region.",
+      "C": "Los eventos de CloudTrail solo llegan al default bus; un trail no puede publicar en un bus propio.",
+      "D": "DescribeSecret es un management event de lectura, no un data event, y el trail ya lo registra."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html"
+    ]
+  },
+  {
+    "id": "D5-003",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "An order service publishes events to a custom EventBridge event bus. A rule invokes a Lambda function that updates an inventory database. Last week, a code defect made the function write wrong quantities for 6 hours without raising any errors. The defect is now fixed, and the team must process the events from that window again. The team also wants this ability for future incidents with the least custom code. An archive with a 30-day retention was already configured on the bus. Which approach should the team use?",
+    "options": {
+      "A": "Start a replay from the archive for the affected time window, target only the inventory rule, and make the function idempotent.",
+      "B": "Configure a dead-letter queue on the rule target and use the SQS redrive feature to send the events of that window back to the function.",
+      "C": "Set the retry policy of the rule target to 24 hours and 185 attempts so that EventBridge delivers the affected events to the function again.",
+      "D": "Query the PutEvents calls of that window in CloudTrail with Athena, and run a script that publishes each of the original payloads again."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "El archive guarda los eventos y el replay los reenvía al mismo bus, con ventana temporal y limitándolo a las reglas elegidas. Como el replay puede repetir efectos, el consumidor debe ser idempotente.",
+    "why_not": {
+      "B": "El DLQ solo guarda entregas fallidas. Aquí las entregas tuvieron éxito, así que estaría vacío, y no actúa de forma retroactiva.",
+      "C": "Los reintentos se aplican a errores de entrega. EventBridge no reintenta eventos entregados con éxito.",
+      "D": "Es código propio innecesario y CloudTrail no es un almacén de los payloads de eventos de negocio."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-replay-archived-event.html"
+    ]
+  },
+  {
+    "id": "D5-004",
+    "domain": 5,
+    "task": "5.1",
+    "type": "multiple",
+    "question": "A company uses an EventBridge rule to send EC2 state-change events to an Amazon SQS standard queue. The queue is encrypted with the AWS managed key aws/sqs. The rule and the queue were created with AWS CloudFormation in the same account and Region. The TriggeredRules metric increases, but the FailedInvocations metric also increases and the queue remains empty. Which combination of actions will resolve the issue? (Choose two.)",
+    "options": {
+      "A": "Increase the maximum event age and the number of retry attempts in the retry policy of the rule target.",
+      "B": "Convert the queue to a FIFO queue and set a MessageGroupId for the target in the rule definition.",
+      "C": "Encrypt the queue with a customer managed key whose key policy allows events.amazonaws.com to use it.",
+      "D": "Edit the key policy of the aws/sqs key so that it grants kms:GenerateDataKey and kms:Decrypt to EventBridge.",
+      "E": "Add a queue policy that allows events.amazonaws.com to send messages when the source is the rule ARN."
+    },
+    "answer": [
+      "C",
+      "E"
+    ],
+    "explanation": "Con CloudFormation la queue policy no se crea sola, y EventBridge necesita sqs:SendMessage. Además, para escribir en una cola con SSE-KMS el servicio necesita permisos en la key policy, y eso exige una customer managed key.",
+    "why_not": {
+      "A": "Los errores de permisos no son recuperables: más reintentos no los resuelven.",
+      "B": "Una cola standard es un target válido. El tipo de cola no causa el fallo, y no se puede convertir una cola existente.",
+      "D": "La policy de una AWS managed key no se puede modificar."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html"
+    ]
+  },
+  {
+    "id": "D5-005",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "A Lambda function processes messages from an Amazon SQS standard queue in batches of 10 and writes to a relational database. During traffic peaks, the database runs out of connections. An engineer set the reserved concurrency of the function to 5. Since then, many messages move to the dead-letter queue, although the function logs show no processing attempt for them. The team must protect the database without losing messages to the dead-letter queue. What should the team do?",
+    "options": {
+      "A": "Keep the reserved concurrency and reduce the visibility timeout of the source queue.",
+      "B": "Remove the reserved concurrency and set MaximumConcurrency on the event source mapping.",
+      "C": "Keep the reserved concurrency and enable ReportBatchItemFailures on the function.",
+      "D": "Remove the reserved concurrency and configure provisioned concurrency on an alias."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Con reserved concurrency baja, el poller sigue leyendo mensajes, la invocación recibe throttling y sube el contador de recepciones hasta llegar al DLQ. MaximumConcurrency en el event source mapping limita las invocaciones concurrentes sin leer mensajes de más.",
+    "why_not": {
+      "A": "Reducir el visibility timeout acelera las recepciones fallidas y lleva los mensajes antes al DLQ.",
+      "C": "Los fallos parciales sirven cuando la función se ejecuta. Aquí la invocación sufre throttling antes de empezar.",
+      "D": "Provisioned concurrency reduce cold starts; no limita las conexiones a la base de datos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/services-sqs-configure.html"
+    ]
+  },
+  {
+    "id": "D5-006",
+    "domain": 5,
+    "task": "5.1",
+    "type": "multiple",
+    "question": "A Lambda function consumes an Amazon Kinesis data stream with 12 shards. Occasionally a malformed record causes the function to throw an exception. When this happens, the IteratorAge metric of one shard grows for hours, and the valid records behind the malformed record are not processed. The team must keep processing valid records and must retain the complete content of records that cannot be processed. Which combination of changes meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Enable BisectBatchOnFunctionError and set a finite MaximumRetryAttempts on the event source mapping.",
+      "B": "Configure an Amazon SQS queue as the dead-letter queue in the asynchronous configuration of the function.",
+      "C": "Set the ParallelizationFactor of the event source mapping to 10 and increase the batch window.",
+      "D": "Configure an Amazon S3 bucket as the on-failure destination of the event source mapping.",
+      "E": "Increase the number of shards in the stream and register the function for enhanced fan-out."
+    },
+    "answer": [
+      "A",
+      "D"
+    ],
+    "explanation": "Por defecto Lambda reintenta el batch hasta que caduca y bloquea el shard. Bisect aísla el registro y el límite de reintentos permite avanzar. El destino S3 conserva el registro completo; SQS y SNS solo reciben metadatos.",
+    "why_not": {
+      "B": "El DLQ de la función solo se aplica a invocaciones asíncronas. Un stream se consume por polling e invocación síncrona.",
+      "C": "Da más paralelismo por shard, pero no descarta ni guarda el registro que falla.",
+      "E": "Aumenta el throughput, pero el registro malo sigue bloqueando su shard."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/kinesis-on-failure-destination.html",
+      "https://docs.aws.amazon.com/lambda/latest/api/API_CreateEventSourceMapping.html"
+    ]
+  },
+  {
+    "id": "D5-007",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "A company must react to every new object under incoming/ in an Amazon S3 bucket. Objects larger than 1 GB must start a Step Functions workflow, and all CSV objects must be sent to an Amazon SQS FIFO queue. The company wants to be able to replay past events and does not want to write or maintain routing code. Which solution meets these requirements?",
+    "options": {
+      "A": "Enable S3 data events in a CloudTrail trail, and send them to a Lambda function that evaluates the object size and calls the workflow or the FIFO queue.",
+      "B": "Enable EventBridge notifications on the bucket and create two rules that filter on object key and size, with the workflow and the FIFO queue as targets.",
+      "C": "Configure two S3 event notifications with prefix and suffix filters, one that starts the Step Functions workflow and another that sends messages to the FIFO queue.",
+      "D": "Configure an S3 event notification to an SNS standard topic with subscription filter policies, and subscribe the state machine and the FIFO queue to the topic."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "La integración de S3 con EventBridge permite filtrar por tamaño y clave, usar Step Functions y SQS FIFO como targets, y añadir un archive para el replay, sin código.",
+    "why_not": {
+      "A": "Obliga a mantener código de enrutado y a pagar data events, sin aportar replay.",
+      "C": "S3 Event Notifications no admite Step Functions ni colas FIFO como destino, ni filtrar por tamaño.",
+      "D": "Una máquina de estados no puede suscribirse a SNS, y un topic standard no entrega a una cola FIFO. Tampoco hay replay."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-archive.html"
+    ]
+  },
+  {
+    "id": "D5-008",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "A media company ingests clickstream data at 40 MB per second. Three independent applications must read every record: a fraud detector that needs about 100 ms propagation delay, a dashboard, and a daily reprocessing job that rereads the last 5 days of data. Events from the same user must be processed in order. Which solution meets these requirements?",
+    "options": {
+      "A": "Amazon SQS FIFO queue with the user ID as message group ID, 7-day retention, and the three applications as consumers.",
+      "B": "Amazon Data Firehose with dynamic partitioning by user ID, and an Amazon S3 bucket that all three applications read.",
+      "C": "Amazon SNS standard topic with one SQS standard queue per application, and 7-day retention on each of the queues.",
+      "D": "Kinesis Data Streams with the user ID as partition key, 7-day retention, and enhanced fan-out for the fraud detector."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Kinesis ofrece orden por partition key, varios consumidores independientes y relectura dentro de la retención. Enhanced fan-out da a un consumidor 2 MB/s dedicados por shard con entrega push de baja latencia.",
+    "why_not": {
+      "A": "En una cola cada mensaje lo procesa un consumidor y luego se borra. No permite tres lectores independientes ni releer.",
+      "B": "Firehose acumula en buffer antes de entregar, así que no cumple la latencia del detector de fraude.",
+      "C": "Standard no garantiza orden por usuario, y un mensaje consumido no se puede volver a leer."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/streams/latest/dev/service-sizes-and-limits.html"
+    ]
+  },
+  {
+    "id": "D5-009",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "A company encrypts an Amazon SNS topic that receives notifications from Amazon CloudWatch alarms. The team selected the AWS managed key alias/aws/sns. After the change, alarms still transition to the ALARM state, but subscribers no longer receive email messages. The security team requires that the topic remains encrypted with AWS KMS. What should a DevOps engineer do?",
+    "options": {
+      "A": "Use a customer managed key for the topic and allow cloudwatch.amazonaws.com in its key policy.",
+      "B": "Add a statement for cloudwatch.amazonaws.com to the key policy of the alias/aws/sns key.",
+      "C": "Enable raw message delivery on the subscriptions so that the messages are not encrypted.",
+      "D": "Attach an IAM role to the CloudWatch alarms that allows kms:Decrypt on the alias/aws/sns key."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "CloudWatch necesita kms:GenerateDataKey y kms:Decrypt sobre la key del topic. La key gestionada por AWS no permite concederlos, así que hay que usar una customer managed key cuya policy autorice al servicio.",
+    "why_not": {
+      "B": "La key policy de una AWS managed key no se puede editar.",
+      "C": "Raw message delivery cambia el formato entregado; no resuelve los permisos de cifrado.",
+      "D": "Las alarmas no asumen un IAM role para publicar en SNS; el permiso se da al service principal en la key policy."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-key-management.html",
+      "https://docs.aws.amazon.com/sns/latest/dg/sns-dead-letter-queues.html"
+    ]
+  },
+  {
+    "id": "D5-010",
+    "domain": 5,
+    "task": "5.1",
+    "type": "multiple",
+    "question": "A central security account must receive selected EventBridge events from the default event bus of every account in an organization. All accounts operate in one Region. New accounts are added every week and must be covered automatically. The policy of the central bus must not require changes when accounts are added. Which combination of steps meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Share the default bus of each member account with the central account through AWS Resource Access Manager.",
+      "B": "Create one rule in the central account whose event pattern lists the account IDs of all of the members.",
+      "C": "Deploy a rule and an IAM role that target the central bus with service-managed StackSets and automatic deployment.",
+      "D": "Create a delegated administrator for EventBridge that subscribes to the default bus of all of the member accounts.",
+      "E": "Add a resource policy to the central bus that allows events:PutEvents with an aws:PrincipalOrgID condition."
+    },
+    "answer": [
+      "C",
+      "E"
+    ],
+    "explanation": "El bus central acepta eventos de toda la organización con aws:PrincipalOrgID, sin listar cuentas. En cada miembro hace falta una regla con role hacia ese bus, y StackSets con auto-deployment cubre las cuentas nuevas.",
+    "why_not": {
+      "A": "El default bus no se comparte así para este fin; el patrón es una regla en origen que reenvía al bus central.",
+      "B": "Una regla solo evalúa eventos que llegan a su bus. Sin reenvío desde los miembros no recibe nada, y la lista exige cambios.",
+      "D": "EventBridge no ofrece un administrador delegado que se suscriba a los default buses de los miembros."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-cross-account.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html"
+    ]
+  },
+  {
+    "id": "D5-011",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "An application writes orders to an Amazon DynamoDB table. For each new order above 500 USD, a Step Functions Standard workflow must start with customer data added from an existing internal API that is exposed through API Gateway. Today a Lambda function reads the DynamoDB stream, filters records, calls the API, and starts the workflow. The team wants to remove this custom integration code. Which solution meets these requirements?",
+    "options": {
+      "A": "Create an Amazon Data Firehose stream that reads from the table, filters the orders, and starts the workflow.",
+      "B": "Create an EventBridge rule on the default bus that matches DynamoDB stream records and starts the workflow.",
+      "C": "Create an EventBridge pipe with the stream as source, a filter, an API Gateway enrichment, and the workflow as target.",
+      "D": "Create an EventBridge schedule that reads the stream every minute and starts the workflow for each large order."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "EventBridge Pipes conecta punto a punto una fuente de polling como DynamoDB Streams con un target, e incluye filtrado y enriquecimiento con API Gateway, por lo que elimina la función.",
+    "why_not": {
+      "A": "Firehose entrega datos a almacenes y endpoints; no inicia workflows de Step Functions.",
+      "B": "Los registros de DynamoDB Streams no se publican en el default bus, y una regla no enriquece con una API.",
+      "D": "Scheduler invoca targets por tiempo; no lee streams ni filtra registros."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-pipes.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/pipes-enrichment.html"
+    ]
+  },
+  {
+    "id": "D5-012",
+    "domain": 5,
+    "task": "5.1",
+    "type": "multiple",
+    "question": "A company publishes business events to a custom EventBridge event bus in us-east-1. A new requirement states that publishers must continue to ingest events during a Regional impairment, with automatic failover to us-west-2 and automatic recovery. Consumers in both Regions are idempotent. The team wants to minimize changes to publishers. Which combination of steps meets these requirements? (Choose three.)",
+    "options": {
+      "A": "Create an archive on the primary bus and start a replay in us-west-2 during a failure.",
+      "B": "Create a Route 53 failover record that points to the EventBridge service endpoints.",
+      "C": "Create a rule in us-east-1 that forwards all of the events to the bus in us-west-2.",
+      "D": "Update the publishers to include the endpoint ID in their PutEvents requests.",
+      "E": "Create a global endpoint with a Route 53 health check and event replication enabled.",
+      "F": "Create a custom event bus with the same name and equivalent rules in us-west-2."
+    },
+    "answer": [
+      "D",
+      "E",
+      "F"
+    ],
+    "explanation": "Un global endpoint enruta la ingesta a la Region secundaria según un health check de Route 53. Necesita buses con el mismo nombre en ambas Regions, y los publicadores deben indicar el endpoint ID. La replicación permite la recuperación automática.",
+    "why_not": {
+      "A": "Un replay solo se envía al bus de origen del archive, y es una acción manual.",
+      "B": "No se puede enrutar así el endpoint público del servicio: las firmas SigV4 son por Region.",
+      "C": "Si us-east-1 está afectada, la ingesta en esa Region falla antes de que la regla pueda reenviar."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-global-endpoints.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-ge-create-endpoint.html"
+    ]
+  },
+  {
+    "id": "D5-013",
+    "domain": 5,
+    "task": "5.1",
+    "type": "single",
+    "question": "An EventBridge rule invokes a Lambda function that calls a third-party API. When that API is unavailable, the function throws an exception. The team configured an SQS dead-letter queue on the rule target to keep failed events, but the queue stays empty and events are lost. The Lambda Errors metric shows the failures. The team must retain the failed events with their error context by using the least development effort. What should the team do?",
+    "options": {
+      "A": "Increase the retry attempts in the retry policy of the EventBridge rule target to 185 attempts.",
+      "B": "Replace the standard dead-letter queue of the rule target with an SQS FIFO dead-letter queue.",
+      "C": "Configure an on-failure destination in the asynchronous invocation settings of the function.",
+      "D": "Create an archive on the event bus with a pattern that matches only the events that failed."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "EventBridge invoca Lambda de forma asíncrona. Cuando Lambda acepta el evento, la entrega es correcta para la regla. Los errores del código se gestionan en la configuración asíncrona de la función, y un on-failure destination incluye el contexto del error.",
+    "why_not": {
+      "A": "Ya es el valor por defecto, y solo cubre fallos de entrega, no errores del código de la función.",
+      "B": "EventBridge solo admite colas standard como DLQ, y la entrega a Lambda no está fallando.",
+      "D": "El archive filtra por el contenido del evento; no sabe qué invocaciones fallaron ni guarda el error."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-dlq.html",
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-rule-retry-policy.html"
+    ]
+  },
+  {
+    "id": "D5-014",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "A company must ensure that no security group allows inbound SSH from 0.0.0.0/0. Existing and new security groups must be evaluated, and noncompliant rules must be removed without human intervention. AWS Config already records security groups. The company wants the least operational overhead. Which solution meets these requirements?",
+    "options": {
+      "A": "Use the restricted-ssh managed rule with automatic remediation that runs the AWS-DisablePublicAccessForSecurityGroup runbook.",
+      "B": "Create an EventBridge rule for AuthorizeSecurityGroupIngress calls that invokes a Lambda function to revoke any rule that allows public SSH access.",
+      "C": "Schedule a Lambda function every hour that lists all of the security groups, evaluates each inbound rule, and revokes the rules that allow public SSH access.",
+      "D": "Use the restricted-ssh managed rule in proactive evaluation mode so that AWS Config rejects the security groups that allow public SSH access."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Una regla gestionada de Config evalúa recursos existentes y nuevos, y la remediación automática ejecuta un runbook de Automation gestionado por AWS. No hay código propio.",
+    "why_not": {
+      "B": "Solo reacciona a cambios nuevos; no evalúa los security groups que ya existían, y requiere código.",
+      "C": "Funciona, pero hay que escribir y mantener código que ya cubre una regla gestionada con remediación.",
+      "D": "El modo proactive evalúa antes del despliegue, pero no bloquea ni corrige recursos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/config/latest/developerguide/restricted-ssh.html",
+      "https://docs.aws.amazon.com/config/latest/developerguide/remediation.html",
+      "https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disablepublicaccessforsecuritygroup.html"
+    ]
+  },
+  {
+    "id": "D5-015",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "A DevOps engineer configured automatic remediation for an AWS Config rule. The rule correctly marks Amazon S3 buckets as NON_COMPLIANT, but the buckets are never corrected. The describe-remediation-execution-status command shows that every execution fails at the first step. The AutomationAssumeRole parameter references an IAM role with the required S3 permissions, and its trust policy allows only config.amazonaws.com. What should the engineer do to fix the remediation?",
+    "options": {
+      "A": "Replace the runbook with a Lambda function as the target of the remediation action.",
+      "B": "Change the trust policy of the role to allow ssm.amazonaws.com to assume it.",
+      "C": "Increase MaximumAutomaticAttempts to 25 and RetryAttemptSeconds to 300 seconds.",
+      "D": "Attach the required S3 permissions to the service-linked role of AWS Config."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "La remediación la ejecuta Systems Manager Automation, que asume el role de AutomationAssumeRole. Por eso la trust policy debe permitir ssm.amazonaws.com.",
+    "why_not": {
+      "A": "Las remediaciones de Config solo admiten documentos de SSM como destino.",
+      "C": "Más intentos no corrigen un fallo de permisos; solo retrasan la excepción de remediación.",
+      "D": "La remediación no usa la service-linked role de Config, sino el role indicado en AutomationAssumeRole."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/config/latest/developerguide/setup-autoremediation.html",
+      "https://docs.aws.amazon.com/config/latest/developerguide/remediation.html"
+    ]
+  },
+  {
+    "id": "D5-016",
+    "domain": 5,
+    "task": "5.2",
+    "type": "multiple",
+    "question": "A company must deploy a baseline of 25 AWS Config rules with automatic remediation to all 90 accounts of its organization. Member accounts must not be able to delete the rules, and the baseline must be managed as a single unit from a delegated administrator account. AWS Config is not yet enabled in most accounts. Which combination of steps meets these requirements? (Choose three.)",
+    "options": {
+      "A": "Deploy an organization conformance pack that contains the rules and their remediation actions.",
+      "B": "Deploy the 25 rules as organization rules and attach a remediation action to each of them.",
+      "C": "Create an SCP that requires the AWS Config rules to exist in each of the member accounts.",
+      "D": "Create a configuration aggregator that enables the rules in all of the source accounts.",
+      "E": "Deploy the IAM role for remediation to every member account by using CloudFormation StackSets.",
+      "F": "Enable the AWS Config recorder in all of the accounts by using Systems Manager Quick Setup or StackSets."
+    },
+    "answer": [
+      "A",
+      "E",
+      "F"
+    ],
+    "explanation": "Un organization conformance pack despliega reglas y remediaciones como una unidad que los miembros no pueden modificar. Requiere el recorder activo y que el role de remediación exista en cada cuenta.",
+    "why_not": {
+      "B": "Las organization rules no admiten acciones de remediación asociadas.",
+      "C": "Una SCP limita permisos; no crea ni exige recursos.",
+      "D": "Un aggregator es una vista de solo lectura: no activa Config ni despliega reglas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/config/latest/developerguide/conformance-packs.html",
+      "https://docs.aws.amazon.com/config/latest/developerguide/config-rule-multi-account-deployment.html",
+      "https://repost.aws/knowledge-center/add-config-remediation-actions"
+    ]
+  },
+  {
+    "id": "D5-017",
+    "domain": 5,
+    "task": "5.2",
+    "type": "multiple",
+    "question": "Amazon GuardDuty reports that an EC2 instance in an Auto Scaling group behind an Application Load Balancer is communicating with a command-and-control server. The security team must stop the communication immediately, including established connections, and must preserve memory and disk for forensic analysis. The application must continue to serve users. Which combination of actions meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Remove all of the rules from the security group that is shared by the instances in the Auto Scaling group.",
+      "B": "Stop the instance and start it again on different hardware to interrupt the connections to the server.",
+      "C": "Terminate the instance after creating an AMI of it, so that the Auto Scaling group launches a replacement.",
+      "D": "Run the AWSSupport-ContainEC2Instance runbook to isolate the instance, and create snapshots of its volumes.",
+      "E": "Move the instance to standby or detach it from the Auto Scaling group so that a replacement can be launched."
+    },
+    "answer": [
+      "D",
+      "E"
+    ],
+    "explanation": "Sacar la instancia del ASG mantiene el servicio y evita que el grupo la termine. El runbook de contención aplica un cambio de security groups en dos pasos para cortar también las conexiones rastreadas, y los snapshots preservan el disco.",
+    "why_not": {
+      "A": "Afecta a toda la flota y, además, las conexiones ya rastreadas pueden continuar.",
+      "B": "Parar la instancia borra la memoria, y al arrancar el malware puede volver a comunicarse.",
+      "C": "Terminar la instancia destruye la memoria, que es evidencia requerida."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-awssupport-containec2instance.html"
+    ]
+  },
+  {
+    "id": "D5-018",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "A legacy application writes a diagnostic file to local disk only when it shuts down. The application runs in an Auto Scaling group that scales in several times each day. Developers need the diagnostic file of every instance that is terminated by scale-in events. The file must be stored in Amazon S3. Which solution meets these requirements?",
+    "options": {
+      "A": "Add a termination lifecycle hook, and use an EventBridge rule to start a runbook that stops the application, copies the file, and completes the lifecycle action.",
+      "B": "Add a script to the instance user data that copies the diagnostic file to Amazon S3, and set a longer health check grace period for the Auto Scaling group.",
+      "C": "Enable scale-in protection on all of the instances, and use a State Manager association to copy the diagnostic file to Amazon S3 every 30 minutes.",
+      "D": "Create an EventBridge rule for the terminated state of the EC2 instances that invokes a Lambda function to copy the diagnostic file from the instance to Amazon S3."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "El lifecycle hook retiene la instancia en Terminating:Wait mientras el runbook para la aplicación y copia el fichero. Después se llama a CompleteLifecycleAction para continuar.",
+    "why_not": {
+      "B": "User data se ejecuta al arrancar, no al terminar, y el grace period no afecta al scale-in.",
+      "C": "El fichero solo existe tras parar la aplicación, y la protección impide el scale-in que se necesita.",
+      "D": "Cuando la instancia está en terminated ya no hay sistema del que copiar el fichero."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/tutorial-lifecycle-hook-lambda.html"
+    ]
+  },
+  {
+    "id": "D5-019",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "A company runs a web tier in an Auto Scaling group that uses a launch template. The security team publishes a new AMI every month. The operations team must replace all instances without reducing capacity below 100 percent. If a CloudWatch alarm on HTTP 5xx errors activates during the replacement, the group must return to the previous AMI automatically. Which solution meets these requirements?",
+    "options": {
+      "A": "Set the Auto Scaling group to the $Latest launch template version, and start an instance refresh with an alarm specification and auto rollback for every new AMI.",
+      "B": "Use Patch Manager with a maintenance window to apply the new AMI to the running instances, and configure the alarm to stop the maintenance window when it activates.",
+      "C": "Start an instance refresh with a specific launch template version, a minimum healthy percentage of 100, an alarm specification, and auto rollback.",
+      "D": "Update the launch template with the new AMI, suspend the ReplaceUnhealthy process, and terminate the instances one at a time while the alarm remains in the OK state."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Un instance refresh con mínimo 100 lanza antes de terminar. La alarma hace fallar la operación y AutoRollback devuelve el grupo a la configuración anterior, siempre que se use una versión concreta del launch template.",
+    "why_not": {
+      "A": "El rollback no se admite cuando la configuración usa $Latest o $Default, porque no hay una versión fija a la que volver.",
+      "B": "Patch Manager aplica parches al sistema operativo; no cambia la AMI de una instancia.",
+      "D": "Es manual, baja la capacidad al terminar antes de lanzar y no ofrece rollback automático."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-overview.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-instance-refresh-default-values.html"
+    ]
+  },
+  {
+    "id": "D5-020",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "During an incident, an engineer changed the memory setting of a Lambda function and the rules of a security group in the console. Both resources belong to a CloudFormation stack. Drift detection reports the stack as DRIFTED. The team wants to restore the values defined in the template, and it wants to review the changes before they are applied. A stack update with the current template returned the message No updates are to be performed. What should the team do?",
+    "options": {
+      "A": "Create a standard change set with the current template, review the differences, and execute it.",
+      "B": "Run the continue-update-rollback command so that the stack returns to its last known stable state.",
+      "C": "Create a drift-aware change set with the REVERT_DRIFT deployment mode, review it, and execute it.",
+      "D": "Run drift detection on each of the two resources, and select the option to remediate the drift."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Los change sets drift-aware comparan la plantilla nueva, la anterior y el estado real. REVERT_DRIFT permite revisar y restaurar los valores de la plantilla.",
+    "why_not": {
+      "A": "Un change set estándar compara plantillas. Sin cambios en ellas no muestra nada que aplicar.",
+      "B": "Ese comando solo sirve para un stack en UPDATE_ROLLBACK_FAILED.",
+      "D": "La detección de drift solo informa; no tiene una acción que corrija."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html"
+    ]
+  },
+  {
+    "id": "D5-021",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "AWS notifies a company that an EBS-backed EC2 instance is scheduled for retirement because of degraded hardware. The company has 400 standalone EBS-backed instances and wants to handle future notifications automatically, before the retirement date, without polling. The private IP addresses and data must be kept. The company has the Basic Support plan. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a CloudWatch alarm on the StatusCheckFailed_Instance metric for each instance, and configure the EC2 reboot action to move the instance to new hardware.",
+      "B": "Create an EventBridge rule for the AWS Health retirement event that runs the AWS-RestartEC2Instance Automation runbook on the affected instance.",
+      "C": "Create an Auto Scaling group for each instance with a size of one, so that the instance is replaced automatically when AWS retires the hardware.",
+      "D": "Create a scheduled Lambda function that calls the DescribeEvents operation of the AWS Health API and reboots every instance that has a retirement event."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Los eventos de Health llegan a EventBridge sin plan de soporte de pago. El runbook hace stop y start, con lo que la instancia con raíz en EBS arranca en otro host y conserva IP privada y volúmenes.",
+    "why_not": {
+      "A": "Un retiro programado no dispara esa métrica de antemano, y el reboot conserva el host.",
+      "C": "La sustitución crea una instancia nueva, con otra IP privada y sin los datos de los volúmenes.",
+      "D": "La Health API requiere un plan superior, y un reboot no mueve la instancia a otro hardware."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/health/latest/ug/automating-instance-actions.html",
+      "https://docs.aws.amazon.com/health/latest/ug/cloudwatch-events-health.html"
+    ]
+  },
+  {
+    "id": "D5-022",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "A company must guarantee that a security agent is installed and running on all Amazon Linux instances that have the tag Env=prod. Instances are launched frequently by several Auto Scaling groups that use different AMIs. If a user removes the agent, it must be installed again within one day. The company wants a compliance report and does not want to modify the AMIs. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a Run Command execution that targets the tag and installs the agent.",
+      "B": "Create a State Manager association that targets the tag and runs daily.",
+      "C": "Create an AWS Config rule that installs the agent when an instance is launched.",
+      "D": "Create a Patch Manager baseline that includes the agent as an approved patch."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "State Manager aplica el estado deseado de forma recurrente, incluye los nodos nuevos que cumplen el tag y publica el resultado en Compliance.",
+    "why_not": {
+      "A": "Run Command es una ejecución puntual; no cubre instancias futuras ni reinstala el agente.",
+      "C": "Una regla de Config evalúa cumplimiento; por sí misma no instala software en el sistema operativo.",
+      "D": "Una patch baseline aprueba parches de los repositorios; no garantiza la instalación de un agente de terceros."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/systems-manager/latest/userguide/state-manager-associations-creating.html"
+    ]
+  },
+  {
+    "id": "D5-023",
+    "domain": 5,
+    "task": "5.2",
+    "type": "multiple",
+    "question": "An attacker with administrator access in a member account stopped logging on a CloudTrail trail. The security team wants logging to be restored within a minute if this happens again, and wants to prevent principals in member accounts from stopping or deleting trails. The trails are managed in each member account. Which combination of actions meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Create the cloudtrail-enabled AWS Config rule with a 24-hour frequency and automatic remediation.",
+      "B": "Create an EventBridge rule that runs the AWS-EnableCloudTrail runbook when logging is stopped.",
+      "C": "Attach an IAM permissions boundary to the root user of each member account to deny CloudTrail actions.",
+      "D": "Attach an SCP to the member accounts that denies cloudtrail:StopLogging and cloudtrail:DeleteTrail.",
+      "E": "Create an EventBridge rule for the StopLogging call that invokes a function to run StartLogging."
+    },
+    "answer": [
+      "D",
+      "E"
+    ],
+    "explanation": "La SCP previene la acción en las cuentas miembro, incluso para administradores. EventBridge detecta la llamada StopLogging en segundos y la función llama a StartLogging sobre el mismo trail.",
+    "why_not": {
+      "A": "Es una evaluación periódica; no restaura el logging en un minuto.",
+      "B": "Ese runbook crea un trail nuevo; no reactiva el logging del trail existente.",
+      "C": "No se puede aplicar un permissions boundary al usuario root, y no cubre a los demás principals."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail.html",
+      "https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-enablecloudtrail.html"
+    ]
+  },
+  {
+    "id": "D5-024",
+    "domain": 5,
+    "task": "5.2",
+    "type": "single",
+    "question": "A company wants to verify that every Amazon EC2 instance uses IMDSv2. The check must run when an instance configuration changes and must appear in AWS Config with the other compliance results. The company requires custom logic that is based only on properties of the configuration item, and the team does not want to manage Lambda functions. Which solution meets these requirements?",
+    "options": {
+      "A": "Create an AWS Config custom Lambda rule that reads the invoking event and calls PutEvaluations.",
+      "B": "Create an AWS Config custom policy rule written in Guard with a configuration change trigger.",
+      "C": "Create an EventBridge rule for RunInstances calls that sends the metadata options to AWS Config.",
+      "D": "Create a CloudFormation Guard check in the pipeline that validates templates before deployment."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Las custom policy rules usan Guard para evaluar propiedades del configuration item, sin Lambda, y se disparan con los cambios de configuración.",
+    "why_not": {
+      "A": "Cumple la función, pero obliga a mantener una Lambda, que es lo que el equipo quiere evitar.",
+      "C": "AWS Config no evalúa cumplimiento a partir de eventos enviados así por una regla.",
+      "D": "Solo cubre recursos creados desde ese pipeline y no publica resultados en AWS Config."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/config/latest/developerguide/evaluate-config_develop-rules_cfn-guard.html"
+    ]
+  },
+  {
+    "id": "D5-025",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "A CodeDeploy in-place deployment to a group of EC2 instances fails. For every instance, all lifecycle events have the status Skipped, and the deployment error code is HEALTH_CONSTRAINTS. No script output exists on the instances. The instances run in private subnets and were launched yesterday from a new AMI. What is the MOST likely cause?",
+    "options": {
+      "A": "The CodeDeploy agent is not running or cannot reach the CodeDeploy endpoints.",
+      "B": "The health check of the target group is configured with an incorrect path or port.",
+      "C": "The minimum healthy hosts value of the deployment configuration is set to zero.",
+      "D": "The ApplicationStop script of the previous application revision returned an error."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Si todos los eventos quedan en Skipped, el agente nunca recibió el trabajo: no está instalado o arrancado, no tiene credenciales o no llega por 443 a los endpoints. La AMI nueva y las subnets privadas apuntan a eso.",
+    "why_not": {
+      "B": "Eso haría fallar AllowTraffic, después de que los demás eventos se hubieran ejecutado.",
+      "C": "Un mínimo de cero hace más permisivo el despliegue; no provoca que se omitan todos los eventos.",
+      "D": "Ese evento aparecería como Failed y habría salida del script; aquí todos están en Skipped."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html"
+    ]
+  },
+  {
+    "id": "D5-026",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "A team fixed a defect in the ApplicationStop script of its application and created a new revision. The deployment of the new revision with CodeDeploy still fails during ApplicationStop on every EC2 instance, with the same script error as before. The team needs to complete the deployment without connecting to each instance. What should the team do?",
+    "options": {
+      "A": "Create a new deployment with the option to ignore ApplicationStop failures.",
+      "B": "Move the corrected script to the BeforeInstall hook in the new AppSpec file and redeploy.",
+      "C": "Increase the timeout of the ApplicationStop hook in the new AppSpec file and redeploy.",
+      "D": "Redeploy the last successful revision first, and then deploy the corrected revision again."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "ApplicationStop ejecuta el script de la última revisión instalada con éxito, no el de la nueva. La opción ignore-application-stop-failures permite continuar e instalar la revisión corregida.",
+    "why_not": {
+      "B": "BeforeInstall se ejecuta después de ApplicationStop, que seguiría fallando con el script antiguo.",
+      "C": "El hook usa el AppSpec de la revisión anterior, así que el cambio en la nueva no tiene efecto.",
+      "D": "La última revisión correcta contiene el script defectuoso, así que ese despliegue falla igual."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+    ]
+  },
+  {
+    "id": "D5-027",
+    "domain": 5,
+    "task": "5.3",
+    "type": "multiple",
+    "question": "An Amazon ECS service on AWS Fargate runs in private subnets without a NAT gateway. New tasks stop with the message ResourceInitializationError: unable to pull secrets or registry auth. The VPC has interface endpoints for ecr.api and ecr.dkr with private DNS enabled. The task definition reads a secret from AWS Secrets Manager and uses the awslogs log driver. Which combination of changes is required for the tasks to start? (Choose three.)",
+    "options": {
+      "A": "Increase the health check grace period of the service to at least 300 seconds.",
+      "B": "Attach an internet gateway to the VPC and keep the assignPublicIp setting disabled.",
+      "C": "Grant secretsmanager:GetSecretValue to the task execution role.",
+      "D": "Create interface endpoints for Secrets Manager and CloudWatch Logs.",
+      "E": "Grant ecr:GetAuthorizationToken and logs:PutLogEvents to the task role.",
+      "F": "Create a gateway endpoint for Amazon S3 and associate its route tables."
+    },
+    "answer": [
+      "C",
+      "D",
+      "F"
+    ],
+    "explanation": "En subnets sin salida hacen falta endpoints para todos los servicios implicados: ECR (api y dkr), S3 para las capas, Secrets Manager y CloudWatch Logs. El secreto inyectado se lee con el execution role.",
+    "why_not": {
+      "A": "La task falla antes de arrancar; el health check no interviene.",
+      "B": "Sin IP pública, la task no puede usar el internet gateway.",
+      "E": "Esos permisos los usa el agente a través del execution role, no del task role."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/vpc-endpoints.html",
+      "https://repost.aws/knowledge-center/ecs-unable-to-pull-secrets"
+    ]
+  },
+  {
+    "id": "D5-028",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "An Amazon ECS task stops several times a day. The DescribeTasks output shows exit code 137 for the application container, and the container reason is OutOfMemoryError: Container killed due to memory usage. CPU utilization is below 30 percent. The team must restore stability now while developers investigate the application. What should a DevOps engineer do?",
+    "options": {
+      "A": "Increase the stopTimeout value of the container to 120 seconds and redeploy.",
+      "B": "Increase the health check grace period of the service and redeploy the tasks.",
+      "C": "Add a target tracking policy on CPU utilization to run additional tasks.",
+      "D": "Increase the memory in the task definition and deploy the new revision."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "El exit code 137 significa SIGKILL, y el motivo confirma falta de memoria. Subir la memoria de la task estabiliza el servicio mientras se busca la fuga.",
+    "why_not": {
+      "A": "stopTimeout ayuda si el proceso ignora SIGTERM. Aquí la razón indica falta de memoria.",
+      "B": "El contenedor muere por memoria, no por un health check fallido.",
+      "C": "La CPU es baja, así que la policy no actúa, y cada task seguiría con el mismo límite de memoria."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/stopped-task-error-codes.html",
+      "https://repost.aws/knowledge-center/ecs-task-stopped"
+    ]
+  },
+  {
+    "id": "D5-029",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "A CloudFormation stack is in the UPDATE_ROLLBACK_FAILED state. The events show that the rollback failed because a security group that the stack manages was deleted manually during the update. The stack also contains a production database, and it must become updatable again without affecting the other resources. The security group cannot be recreated with the same ID. What should a DevOps engineer do?",
+    "options": {
+      "A": "Create a change set that removes the security group from the template, and execute it on the stack in its current state.",
+      "B": "Run drift detection on the stack so that CloudFormation recreates the deleted security group and completes the rollback.",
+      "C": "Delete the stack with the retain option for the database, and create it again from the last known good template.",
+      "D": "Run continue-update-rollback and specify the security group in the resources to skip, then correct the template."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "continue-update-rollback con resources-to-skip omite el recurso que no se puede restaurar y lleva el stack a UPDATE_ROLLBACK_COMPLETE. Después hay que alinear plantilla y realidad, porque el recurso omitido queda incoherente.",
+    "why_not": {
+      "A": "En UPDATE_ROLLBACK_FAILED no se puede actualizar el stack; antes hay que completar el rollback.",
+      "B": "La detección de drift no recrea recursos ni continúa un rollback.",
+      "C": "Es innecesariamente destructivo: borra los demás recursos y deja la base de datos fuera del stack."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html"
+    ]
+  },
+  {
+    "id": "D5-030",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "An Auto Scaling group uses a launch template with an encrypted EBS volume. The team recently changed the encryption from the AWS managed key to a customer managed key. Since the change, scaling activities fail: instances move from pending to terminated immediately, with the message Client.InternalError: Client error on launch. The same launch template works when an administrator launches an instance manually. What should the team do?",
+    "options": {
+      "A": "Request a quota increase for the instance type and add more Availability Zones to the group.",
+      "B": "Add kms:Decrypt and kms:CreateGrant to the instance profile role in the launch template.",
+      "C": "Increase the health check grace period so that the instances have time to decrypt the volume.",
+      "D": "Allow the Auto Scaling service-linked role to use the customer managed key in the key policy."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "El ASG lanza con la service-linked role AWSServiceRoleForAutoScaling. Con una customer managed key, esa role necesita permisos en la key policy. El administrador ya los tiene y por eso su lanzamiento manual funciona.",
+    "why_not": {
+      "A": "Una cuota o falta de capacidad daría otro mensaje, y el lanzamiento manual también fallaría.",
+      "B": "El volumen lo descifra el servicio que lanza la instancia, no el role de la instancia.",
+      "C": "La instancia termina durante el lanzamiento, antes de cualquier health check."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ts-as-instancelaunchfailure.html"
+    ]
+  },
+  {
+    "id": "D5-031",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "Users report occasional HTTP 502 errors from an application behind an Application Load Balancer. The errors occur at low traffic. The HTTPCode_ELB_5XX_Count metric increases, but HTTPCode_Target_5XX_Count does not. All targets are healthy, and access logs show no target status code for the failed requests. The application server closes idle connections after 5 seconds, and the load balancer uses the default idle timeout. What should a DevOps engineer do?",
+    "options": {
+      "A": "Open the ephemeral ports 1024-65535 in the network ACL of the load balancer subnets.",
+      "B": "Increase the number of targets and enable cross-zone load balancing for the target group.",
+      "C": "Set the keep-alive timeout of the application server higher than the load balancer idle timeout.",
+      "D": "Increase the idle timeout of the load balancer so that it is higher than the response time."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Si el target cierra una conexión inactiva que el ALB aún reutiliza, el balanceador recibe un RST o FIN y devuelve 502. El keep-alive de la aplicación debe superar el idle timeout del ALB, que es de 60 segundos por defecto.",
+    "why_not": {
+      "A": "Un bloqueo de red produciría 504 y afectaría de forma constante, no ocasional.",
+      "B": "El fallo ocurre con poco tráfico y targets sanos; no es falta de capacidad.",
+      "D": "Aumentarlo amplía la diferencia con el keep-alive de la aplicación y puede empeorar el problema."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/load-balancer-troubleshooting.html"
+    ]
+  },
+  {
+    "id": "D5-032",
+    "domain": 5,
+    "task": "5.3",
+    "type": "multiple",
+    "question": "A platform team manages an Amazon EKS cluster that uses the CONFIG_MAP authentication mode. An engineer applied an invalid change to the aws-auth ConfigMap, and administrators now receive the error You must be logged in to the server (Unauthorized). The cluster creator identity no longer exists. The team must recover administrative access without recreating the cluster. Which combination of steps should the team take? (Choose two.)",
+    "options": {
+      "A": "Attach the AmazonEKSClusterPolicy managed policy to the IAM role that the administrators use.",
+      "B": "Update the cluster authentication mode to API_AND_CONFIG_MAP by using the Amazon EKS API.",
+      "C": "Create a ClusterRoleBinding to cluster-admin for the IAM role ARN by using kubectl.",
+      "D": "Update the managed node group with a new launch template to regenerate the ConfigMap.",
+      "E": "Create an access entry for the administrator role and associate the cluster admin access policy."
+    },
+    "answer": [
+      "B",
+      "E"
+    ],
+    "explanation": "Las access entries se gestionan con la API de EKS, no con la de Kubernetes, así que permiten recuperar el acceso. Hay que activar un modo que incluya API, crear la entrada y asociar la policy de administrador.",
+    "why_not": {
+      "A": "Es una policy para el role del clúster. Un permiso de IAM no concede acceso a la API de Kubernetes.",
+      "C": "No se puede usar kubectl, porque ninguna identidad logra autenticarse.",
+      "D": "Un cambio del node group no restaura los mapeos de administradores."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eks/latest/userguide/grant-k8s-access.html",
+      "https://docs.aws.amazon.com/eks/latest/userguide/migrating-access-entries.html"
+    ]
+  },
+  {
+    "id": "D5-033",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "A Lambda function was working correctly until a developer attached it to a VPC so that it could access an Amazon RDS database. The function now connects to the database, but its calls to an external payment API end with Task timed out after 30.00 seconds. The function is configured with two public subnets whose route tables point to an internet gateway. What should a DevOps engineer do?",
+    "options": {
+      "A": "Move the function to private subnets that have a route to a NAT gateway in a public subnet.",
+      "B": "Create an interface VPC endpoint for Lambda and enable private DNS names in both of the subnets.",
+      "C": "Enable automatic assignment of public IPv4 addresses on both of the current public subnets.",
+      "D": "Increase the timeout of the function to 5 minutes and add more memory to its configuration."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Una función en una VPC solo tiene IP privadas. Para salir a internet debe estar en subnets privadas cuya ruta por defecto apunte a un NAT gateway situado en una subnet pública.",
+    "why_not": {
+      "B": "Ese endpoint sirve para llamar a la API de Lambda desde la VPC, no para salir hacia una API externa.",
+      "C": "Las interfaces de Lambda no reciben IP pública, aunque la subnet la asigne automáticamente.",
+      "D": "La conexión nunca se establece; más tiempo solo retrasa el error."
+    },
+    "refs": [
+      "https://repost.aws/knowledge-center/lambda-function-etimedout-error"
+    ]
+  },
+  {
+    "id": "D5-034",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "An EC2 instance in a private subnet cannot connect to a PostgreSQL database in a peered VPC. Several teams manage route tables, security groups, and network ACLs in both VPCs. A DevOps engineer must identify the exact component that blocks the path, without installing software on the instance and without generating traffic. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a CloudWatch Synthetics canary in the source VPC that connects to the database every minute.",
+      "B": "Use AWS X-Ray to trace the connection from the instance and review the trace map for faults.",
+      "C": "Run VPC Reachability Analyzer with the instance as source and the database network interface as destination.",
+      "D": "Enable VPC Flow Logs on both of the network interfaces and look for REJECT records with Amazon Athena."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Reachability Analyzer analiza la configuración sin enviar paquetes, muestra la ruta salto a salto e identifica el componente que bloquea.",
+    "why_not": {
+      "A": "Genera tráfico y confirma el fallo, pero no señala el componente que lo causa.",
+      "B": "X-Ray traza peticiones de aplicaciones instrumentadas; no analiza rutas ni security groups.",
+      "D": "Requiere tráfico real, y un REJECT no identifica qué componente lo provocó."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/reachability/how-reachability-analyzer-works.html"
+    ]
+  },
+  {
+    "id": "D5-035",
+    "domain": 5,
+    "task": "5.3",
+    "type": "multiple",
+    "question": "An IAM role in account A must read objects from an Amazon S3 bucket in account B. The objects are encrypted with a customer managed AWS KMS key in account B. The bucket policy in account B allows s3:GetObject for the role, and the identity policy of the role allows s3:GetObject on the bucket objects. Requests fail with AccessDenied. The role can read unencrypted objects in the same bucket. Which combination of changes resolves the issue? (Choose two.)",
+    "options": {
+      "A": "Enable S3 Bucket Keys on the bucket and copy the existing objects again.",
+      "B": "Allow the role to use kms:Decrypt in the key policy in account B.",
+      "C": "Allow kms:GenerateDataKey for the S3 service principal in the bucket policy.",
+      "D": "Allow s3:ListBucket on the bucket for the role in both of the accounts.",
+      "E": "Allow kms:Decrypt on the key ARN in the identity policy of the role."
+    },
+    "answer": [
+      "B",
+      "E"
+    ],
+    "explanation": "En un acceso cross-account a objetos con SSE-KMS hacen falta permisos en ambos lados: la key policy de la cuenta B y la identity policy del role en la cuenta A deben permitir kms:Decrypt.",
+    "why_not": {
+      "A": "Reduce llamadas y coste de KMS, pero no concede permisos.",
+      "C": "Las acciones de KMS no se conceden en una bucket policy, y GenerateDataKey es para escribir.",
+      "D": "El rol ya lee objetos sin cifrar, así que los permisos de S3 son suficientes."
+    },
+    "refs": [
+      "https://repost.aws/knowledge-center/s3-cross-account-access-denied"
+    ]
+  },
+  {
+    "id": "D5-036",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "A CodePipeline pipeline runs a CodeBuild project that builds a container image. The build fails with the message Cannot connect to the Docker daemon. The project uses a standard Linux image that is provided by AWS, and its service role can push images to Amazon ECR. The build does not run in a VPC. What should a DevOps engineer do?",
+    "options": {
+      "A": "Configure the project to run in a VPC that has a NAT gateway.",
+      "B": "Change the buildspec version from 0.2 to 0.1 for the project.",
+      "C": "Enable privileged mode in the environment of the CodeBuild project.",
+      "D": "Add ecr:GetAuthorizationToken to the service role of the pipeline."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Para ejecutar el daemon de Docker dentro del build, el proyecto de CodeBuild debe tener privileged mode activado.",
+    "why_not": {
+      "A": "El daemon es local al contenedor de build; el error no se debe a la red.",
+      "B": "La versión 0.1 ejecuta cada comando en un shell distinto; no activa Docker.",
+      "D": "Los comandos usan el role de CodeBuild, y el error no es de permisos de ECR."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/troubleshooting.html"
+    ]
+  },
+  {
+    "id": "D5-037",
+    "domain": 5,
+    "task": "5.3",
+    "type": "single",
+    "question": "A new Auto Scaling group runs an application that needs about 6 minutes to start. The team recently attached the group to an Application Load Balancer target group and enabled ELB health checks. Since then, the group continuously launches and terminates instances. The activity history states that instances were taken out of service in response to an ELB system health check failure. An instance that was launched manually passes the target group health check after it has started. What should the team do?",
+    "options": {
+      "A": "Increase the heartbeat timeout of the launch lifecycle hook to more than 60 minutes.",
+      "B": "Increase the maximum size of the group to give the instances more time to start.",
+      "C": "Suspend the ReplaceUnhealthy process of the Auto Scaling group permanently.",
+      "D": "Increase the health check grace period to more than the application startup time."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Con health checks de ELB, si el grace period es menor que el arranque, el ASG marca la instancia como no sana y la sustituye en bucle. El health check es correcto, porque una instancia ya arrancada lo supera.",
+    "why_not": {
+      "A": "No se menciona ningún hook, y ampliar su heartbeat no cambia la evaluación de salud.",
+      "B": "Un máximo mayor no evita que las instancias se marquen como no sanas al arrancar.",
+      "C": "Detiene el bucle, pero anula la sustitución de instancias realmente dañadas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ts-as-instancelaunchfailure.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-how-suspending-processes-affects-other-processes.html"
+    ]
+  },
+  {
+    "id": "D5-038",
+    "domain": 5,
+    "task": "5.3",
+    "type": "multiple",
+    "question": "A CloudFormation template includes a custom resource backed by a Lambda function. During stack creation, the custom resource remains in CREATE_IN_PROGRESS for one hour and then fails. The function logs show an unhandled exception a few seconds after the invocation. The team wants future failures to be reported quickly with the cause of the error. Which combination of changes meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Increase the timeout of the Lambda function to 15 minutes and configure provisioned concurrency.",
+      "B": "Set the ServiceTimeout property of the custom resource to a value close to the expected duration.",
+      "C": "Add a DependsOn attribute so that the custom resource is created after all of the other resources.",
+      "D": "Add a WaitCondition resource with a timeout that is shorter than the timeout of the custom resource.",
+      "E": "Catch exceptions in the function and send a FAILED response with a reason to the response URL."
+    },
+    "answer": [
+      "B",
+      "E"
+    ],
+    "explanation": "CloudFormation espera una respuesta en la URL prefirmada, por defecto hasta 3.600 segundos. La función debe responder siempre, también ante errores, y ServiceTimeout limita la espera si no lo hace.",
+    "why_not": {
+      "A": "La función falla en segundos; ni más tiempo ni más concurrencia hacen que responda.",
+      "C": "Cambia el orden de creación, no la falta de respuesta.",
+      "D": "Un WaitCondition espera sus propias señales; no acorta la espera del custom resource."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-custom-resources.html",
+      "https://repost.aws/knowledge-center/cfn-troubleshoot-custom-resource-failures"
+    ]
+  }
+]

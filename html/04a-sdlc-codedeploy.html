@@ -1,0 +1,1252 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dominio 1.4 (parte A): AWS CodeDeploy en profundidad | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html" class="on" aria-current="page">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="dominio-1-4-parte-a-aws-codedeploy-en-profundidad">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</h1>
+<h2 id="1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</h2>
+<p>La tarea 1.4 del examen DOP-C02 (&quot;Implement deployment strategies for instance, container, and serverless environments&quot;) es la que más preguntas concentra dentro del Dominio 1, y CodeDeploy es su servicio central. Este capítulo cubre CodeDeploy por plataforma: AppSpec, hooks, configuraciones, integración con Auto Scaling y Elastic Load Balancing, rollback, agente y diagnóstico. La parte B (&quot;Estrategias de despliegue&quot;) cubre las estrategias en general y el resto de servicios: ECS nativo, EKS, Lambda con SAM, Elastic Beanstalk, instance refresh y API Gateway.</p>
+<p>De la guía del examen se tratan aquí: métodos de despliegue por plataforma, configuración de agentes de despliegue, permisos de acceso a repositorios de artefactos, y resolución de problemas de despliegue.</p>
+<h2 id="2-conceptos-y-plataformas">2. Conceptos y plataformas</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Concepto</th>
+<th>Qué es</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Application</strong></td>
+<td>Contenedor lógico asociado a una sola compute platform</td>
+</tr>
+<tr>
+<td><strong>Compute platform</strong></td>
+<td><code>Server</code> (EC2/On-Premises), <code>ECS</code> o <code>Lambda</code></td>
+</tr>
+<tr>
+<td><strong>Deployment group</strong></td>
+<td>A qué se despliega y cómo: destinos, configuración, load balancer, alarmas, triggers, rollback</td>
+</tr>
+<tr>
+<td><strong>Deployment configuration</strong></td>
+<td>Ritmo del despliegue: hosts sanos mínimos o desplazamiento de tráfico</td>
+</tr>
+<tr>
+<td><strong>Revision</strong></td>
+<td>Lo que se despliega: bundle con <code>appspec.yml</code> (EC2) o solo el AppSpec (ECS y Lambda)</td>
+</tr>
+<tr>
+<td><strong>Target revision</strong></td>
+<td>La revisión más reciente desplegada con éxito en el grupo; es la que reciben las instancias nuevas del ASG</td>
+</tr>
+<tr>
+<td><strong>Service role</strong></td>
+<td>Rol que asume CodeDeploy para operar sobre EC2, ASG, ELB, ECS, Lambda, SNS y CloudWatch</td>
+</tr>
+</tbody></table></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Característica</th>
+<th>EC2/On-Premises</th>
+<th>ECS</th>
+<th>Lambda</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>In-place</td>
+<td>Sí</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Blue/green</td>
+<td>Sí, <strong>solo instancias EC2</strong></td>
+<td>Sí (única opción)</td>
+<td>Sí (única opción)</td>
+</tr>
+<tr>
+<td>Canary y linear</td>
+<td>No</td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Agente</td>
+<td><strong>Sí</strong></td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Origen de la revisión</td>
+<td>S3 o GitHub</td>
+<td>AppSpec en S3 o en línea</td>
+<td>AppSpec en S3 o en línea</td>
+</tr>
+<tr>
+<td>Formato del AppSpec</td>
+<td>YAML</td>
+<td>YAML o JSON</td>
+<td>YAML o JSON</td>
+</tr>
+<tr>
+<td>Hooks</td>
+<td>Scripts en la instancia</td>
+<td>Funciones Lambda</td>
+<td>Funciones Lambda</td>
+</tr>
+</tbody></table></div>
+<p>Consecuencias directas para el examen:</p>
+<ul>
+<li>&quot;Canary en EC2 con CodeDeploy&quot; no existe como configuración predefinida. Con EC2 se consigue algo similar con un ALB y weighted target groups, o con un segundo deployment group pequeño.</li>
+<li>&quot;Blue/green en servidores on-premises con CodeDeploy&quot; es incorrecto.</li>
+<li>&quot;Instalar el agente en Fargate o Lambda&quot; es incorrecto.</li>
+</ul>
+<p>El modelo del agente es <strong>pull</strong>: hace polling saliente por HTTPS 443 hacia CodeDeploy. No hay que abrir puertos de entrada.</p>
+<h2 id="3-appspec-para-ec2-on-premises">3. AppSpec para EC2/On-Premises</h2>
+<p>El fichero debe llamarse <code>appspec.yml</code> y estar en la <strong>raíz del bundle</strong>. Es YAML estricto: tabuladores o mala indentación hacen fallar el despliegue.</p>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.0</span>            <span class="hljs-comment"># único valor admitido</span>
+<span class="hljs-attr">os:</span> <span class="hljs-string">linux</span>               <span class="hljs-comment"># linux | windows</span>
+<span class="hljs-attr">files:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">source:</span> <span class="hljs-string">/app</span>        <span class="hljs-comment"># relativo a la raíz del bundle</span>
+    <span class="hljs-attr">destination:</span> <span class="hljs-string">/var/www/app</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">source:</span> <span class="hljs-string">config/app.conf</span>
+    <span class="hljs-attr">destination:</span> <span class="hljs-string">/etc/app</span>
+<span class="hljs-attr">file_exists_behavior:</span> <span class="hljs-string">OVERWRITE</span>   <span class="hljs-comment"># DISALLOW (por defecto) | OVERWRITE | RETAIN</span>
+<span class="hljs-attr">permissions:</span>            <span class="hljs-comment"># solo Amazon Linux, Ubuntu, RHEL y macOS</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">object:</span> <span class="hljs-string">/var/www/app</span>
+    <span class="hljs-attr">pattern:</span> <span class="hljs-string">&quot;**&quot;</span>
+    <span class="hljs-attr">owner:</span> <span class="hljs-string">app</span>
+    <span class="hljs-attr">group:</span> <span class="hljs-string">app</span>
+    <span class="hljs-attr">mode:</span> <span class="hljs-number">755</span>
+    <span class="hljs-attr">type:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">directory</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">object:</span> <span class="hljs-string">/var/www/app</span>
+    <span class="hljs-attr">pattern:</span> <span class="hljs-string">&quot;*.sh&quot;</span>
+    <span class="hljs-attr">owner:</span> <span class="hljs-string">app</span>
+    <span class="hljs-attr">group:</span> <span class="hljs-string">app</span>
+    <span class="hljs-attr">mode:</span> <span class="hljs-number">750</span>
+    <span class="hljs-attr">type:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">file</span>
+<span class="hljs-attr">hooks:</span>
+  <span class="hljs-attr">ApplicationStop:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">location:</span> <span class="hljs-string">scripts/stop.sh</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-number">120</span>
+      <span class="hljs-attr">runas:</span> <span class="hljs-string">root</span>
+  <span class="hljs-attr">BeforeInstall:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">location:</span> <span class="hljs-string">scripts/install_deps.sh</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-number">600</span>
+      <span class="hljs-attr">runas:</span> <span class="hljs-string">root</span>
+  <span class="hljs-attr">AfterInstall:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">location:</span> <span class="hljs-string">scripts/configure.sh</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-number">300</span>
+      <span class="hljs-attr">runas:</span> <span class="hljs-string">root</span>
+  <span class="hljs-attr">ApplicationStart:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">location:</span> <span class="hljs-string">scripts/start.sh</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-number">120</span>
+      <span class="hljs-attr">runas:</span> <span class="hljs-string">root</span>
+  <span class="hljs-attr">ValidateService:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">location:</span> <span class="hljs-string">scripts/smoke_test.sh</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-number">180</span>
+      <span class="hljs-attr">runas:</span> <span class="hljs-string">app</span></code></pre>
+<p>Detalles:</p>
+<ul>
+<li><code>location</code> es obligatorio y relativo a la raíz del bundle.</li>
+<li><code>timeout</code> por defecto 3.600 s. La suma de los scripts de un mismo evento no puede superar 3.600 s.</li>
+<li><code>runas</code> funciona en Amazon Linux y Ubuntu, con un usuario que no exija contraseña.</li>
+<li><code>mode</code> no admite notación simbólica (<code>u+x</code>). Si lleva cero inicial, va entre comillas: <code>&quot;0644&quot;</code>.</li>
+<li>Un script que devuelve un código distinto de 0 hace fallar el evento, y con él el despliegue en esa instancia.</li>
+</ul>
+<h3 id="3-1-file-exists-behavior">3.1 file_exists_behavior</h3>
+<p>Define qué hacer si en el destino ya existe un fichero <strong>que no puso el último despliegue correcto</strong>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Valor</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>DISALLOW</code></td>
+<td>Falla con <code>The deployment failed because a specified file already exists at this location</code></td>
+</tr>
+<tr>
+<td><code>OVERWRITE</code></td>
+<td>Sustituye el fichero existente</td>
+</tr>
+<tr>
+<td><code>RETAIN</code></td>
+<td>Conserva el fichero existente y no copia el de la revisión</td>
+</tr>
+</tbody></table></div>
+<p>También se puede fijar por despliegue: <code>aws deploy create-deployment --file-exists-behavior OVERWRITE</code>. En la consola aparece como opción al crear el despliegue.</p>
+<p>Advertencia sobre rollback: si un despliegue con <code>OVERWRITE</code> sustituye un fichero ajeno y falla, el rollback no recupera el contenido original, porque CodeDeploy no guarda copia de ficheros que no gestiona.</p>
+<h3 id="3-2-variables-de-entorno-de-los-scripts">3.2 Variables de entorno de los scripts</h3>
+<p><code>APPLICATION_NAME</code>, <code>DEPLOYMENT_ID</code>, <code>DEPLOYMENT_GROUP_NAME</code>, <code>DEPLOYMENT_GROUP_ID</code> y <code>LIFECYCLE_EVENT</code>. En bundles de S3 se añaden <code>BUNDLE_BUCKET</code>, <code>BUNDLE_KEY</code>, <code>BUNDLE_VERSION</code> y <code>BUNDLE_ETAG</code>; en GitHub, <code>BUNDLE_COMMIT</code>.</p>
+<p>Uso típico: <strong>un único artefacto para todos los entornos</strong>, que se configura según el deployment group:</p>
+<pre><code class="hljs"><span class="hljs-meta">#!/bin/bash</span>
+<span class="hljs-comment"># scripts/configure.sh, hook AfterInstall</span>
+<span class="hljs-built_in">set</span> <span class="hljs-attr">-euo</span> pipefail
+<span class="hljs-keyword">case</span> <span class="hljs-string">&quot;<span class="hljs-variable">$DEPLOYMENT_GROUP_NAME</span>&quot;</span> <span class="hljs-keyword">in</span>
+  production) LOG_LEVEL=warn  ;;
+  staging)    LOG_LEVEL=debug ;;
+  *)          LOG_LEVEL=info  ;;
+<span class="hljs-keyword">esac</span>
+sed <span class="hljs-attr">-i</span> <span class="hljs-string">&quot;s/__LOG_LEVEL__/<span class="hljs-variable">${LOG_LEVEL}</span>/&quot;</span> /etc/app/app.conf</code></pre>
+<p>Es la respuesta correcta cuando se pide &quot;menos esfuerzo&quot; y &quot;la misma revisión&quot; con configuraciones distintas por grupo. Crear una revisión por entorno es el distractor.</p>
+<h2 id="4-hooks-de-ec2-on-premises-orden-exacto">4. Hooks de EC2/On-Premises: orden exacto</h2>
+<h3 id="4-1-in-place">4.1 In-place</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph P1[&quot;Salida del LB (solo con LB)&quot;]
+    direction TB
+    A1[&quot;BeforeBlockTraffic&quot;] --&gt; A2[&quot;BlockTraffic&lt;br/&gt;da de baja la instancia&quot;]:::res --&gt; A3[&quot;AfterBlockTraffic&quot;]
+  end
+  subgraph P2[&quot;Instalación&quot;]
+    direction TB
+    B1[&quot;ApplicationStop&lt;br/&gt;script de la revisión ANTERIOR&quot;] --&gt; B2[&quot;DownloadBundle&lt;br/&gt;el agente descarga la revisión&quot;]:::res --&gt; B3[&quot;BeforeInstall&quot;] --&gt; B4[&quot;Install&lt;br/&gt;el agente copia los ficheros&quot;]:::res --&gt; B5[&quot;AfterInstall&quot;] --&gt; B6[&quot;ApplicationStart&quot;] --&gt; B7[&quot;ValidateService&quot;]
+  end
+  subgraph P3[&quot;Entrada al LB (solo con LB)&quot;]
+    direction TB
+    C1[&quot;BeforeAllowTraffic&quot;] --&gt; C2[&quot;AllowTraffic&lt;br/&gt;registra la instancia&quot;]:::res --&gt; C3[&quot;AfterAllowTraffic&quot;]
+  end
+  P1 --&gt; P2 --&gt; P3
+  classDef res stroke-dasharray:5 4</pre></div>
+<p>Los eventos con borde discontinuo son reservados y <strong>no admiten scripts</strong>: <code>BlockTraffic</code>, <code>DownloadBundle</code>, <code>Install</code> y <code>AllowTraffic</code>. En los demás puedes ejecutar los tuyos. Los eventos de salida y entrada al LB solo existen si el deployment group tiene un CLB, ALB o NLB.</p>
+<p>Regla para memorizar: <strong>no aceptan scripts</strong> <code>Start</code>, <code>DownloadBundle</code>, <code>Install</code>, <code>BlockTraffic</code>, <code>AllowTraffic</code> y <code>End</code>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Hook</th>
+<th>Uso típico</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>BeforeBlockTraffic</td>
+<td>Tareas antes de salir del balanceador</td>
+</tr>
+<tr>
+<td>AfterBlockTraffic</td>
+<td>Esperar a que terminen trabajos en curso</td>
+</tr>
+<tr>
+<td>ApplicationStop</td>
+<td>Parar el servicio, preparar el despliegue</td>
+</tr>
+<tr>
+<td>BeforeInstall</td>
+<td>Instalar dependencias, descifrar ficheros, hacer backup de la versión actual</td>
+</tr>
+<tr>
+<td>AfterInstall</td>
+<td>Configurar la aplicación, cambiar permisos</td>
+</tr>
+<tr>
+<td>ApplicationStart</td>
+<td>Arrancar los servicios detenidos</td>
+</tr>
+<tr>
+<td>ValidateService</td>
+<td>Comprobar que el despliegue funciona. <strong>Último hook antes de recibir tráfico si no hay LB</strong></td>
+</tr>
+<tr>
+<td>BeforeAllowTraffic</td>
+<td>Calentar cachés, pruebas previas al registro</td>
+</tr>
+<tr>
+<td>AfterAllowTraffic</td>
+<td>Comprobación con tráfico real</td>
+</tr>
+</tbody></table></div>
+<h3 id="4-2-particularidades-de-applicationstop">4.2 Particularidades de ApplicationStop</h3>
+<ul>
+<li>En el <strong>primer</strong> despliegue no se ejecuta: no hay revisión anterior.</li>
+<li>Usa el AppSpec y los scripts de la <strong>última revisión desplegada con éxito</strong>, no los de la nueva. Lo mismo ocurre con <code>BeforeBlockTraffic</code> y <code>AfterBlockTraffic</code>.</li>
+<li>Consecuencia: si el script <code>ApplicationStop</code> antiguo tiene un error, <strong>corregirlo en la revisión nueva no arregla el despliegue</strong>, porque se ejecuta el viejo.</li>
+</ul>
+<p>Soluciones, de la recomendable a la más invasiva:</p>
+<ol>
+<li><code>aws deploy create-deployment --ignore-application-stop-failures ...</code></li>
+<li>Borrar en la instancia <code>/opt/codedeploy-agent/deployment-root/deployment-instructions/&lt;deployment-group-id&gt;_last_successful_install</code>, para que el agente crea que no hay despliegue previo.</li>
+<li>Sustituir la instancia.</li>
+</ol>
+<h3 id="4-3-blue-green-en-ec2">4.3 Blue/green en EC2</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph G[&quot;Instancias de REEMPLAZO (green)&quot;]
+    direction TB
+    A[&quot;ApplicationStop&quot;] --&gt; B[&quot;DownloadBundle&quot;]:::res --&gt; C[&quot;BeforeInstall&quot;] --&gt; D[&quot;Install&quot;]:::res --&gt; E[&quot;AfterInstall&quot;] --&gt; F[&quot;ApplicationStart&quot;] --&gt; H[&quot;ValidateService&quot;] --&gt; I[&quot;BeforeAllowTraffic&quot;] --&gt; J[&quot;AllowTraffic&quot;]:::res --&gt; K[&quot;AfterAllowTraffic&quot;]
+  end
+  subgraph O[&quot;Instancias ORIGINALES (blue)&quot;]
+    direction TB
+    L[&quot;BeforeBlockTraffic&quot;] --&gt; M[&quot;BlockTraffic&quot;]:::res --&gt; N[&quot;AfterBlockTraffic&quot;]
+  end
+  G --&gt;|&quot;después&quot;| O
+  classDef res stroke-dasharray:5 4</pre></div>
+<p>Borde discontinuo: evento reservado, no admite scripts.</p>
+<p>Primero entra tráfico en el entorno nuevo y después sale del original. En un <strong>rollback</strong> de blue/green se invierte: las originales ejecutan BeforeAllowTraffic, AllowTraffic y AfterAllowTraffic, y las de reemplazo BeforeBlockTraffic, BlockTraffic y AfterBlockTraffic.</p>
+<h3 id="4-4-lanzamiento-y-terminacion-por-auto-scaling">4.4 Lanzamiento y terminación por Auto Scaling</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Evento del ASG</th>
+<th>Hooks que se ejecutan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lanzamiento</td>
+<td>ApplicationStop, DownloadBundle, BeforeInstall, Install, AfterInstall, ApplicationStart, ValidateService, BeforeAllowTraffic, AllowTraffic, AfterAllowTraffic</td>
+</tr>
+<tr>
+<td>Terminación (si se activa el termination hook)</td>
+<td>BeforeBlockTraffic, BlockTraffic, AfterBlockTraffic, ApplicationStop</td>
+</tr>
+</tbody></table></div>
+<p>El despliegue de terminación es la forma soportada de ejecutar limpieza (volcar logs, drenar colas) cuando el ASG reduce capacidad.</p>
+<h2 id="5-appspec-y-hooks-para-ecs">5. AppSpec y hooks para ECS</h2>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.0</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">TargetService:</span>
+      <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ECS::Service</span>
+      <span class="hljs-attr">Properties:</span>
+        <span class="hljs-comment"># CodePipeline sustituye &lt;TASK_DEFINITION&gt; por el ARN que registra</span>
+        <span class="hljs-attr">TaskDefinition:</span> <span class="hljs-string">&quot;arn:aws:ecs:us-east-1:111122223333:task-definition/web:42&quot;</span>
+        <span class="hljs-attr">LoadBalancerInfo:</span>
+          <span class="hljs-attr">ContainerName:</span> <span class="hljs-string">&quot;web&quot;</span>
+          <span class="hljs-attr">ContainerPort:</span> <span class="hljs-number">8080</span>
+        <span class="hljs-comment"># Opcionales</span>
+        <span class="hljs-attr">PlatformVersion:</span> <span class="hljs-string">&quot;LATEST&quot;</span>
+        <span class="hljs-attr">NetworkConfiguration:</span>
+          <span class="hljs-attr">AwsvpcConfiguration:</span>
+            <span class="hljs-attr">Subnets:</span> [<span class="hljs-string">&quot;subnet-0aaa1111&quot;</span>, <span class="hljs-string">&quot;subnet-0bbb2222&quot;</span>]
+            <span class="hljs-attr">SecurityGroups:</span> [<span class="hljs-string">&quot;sg-0ccc3333&quot;</span>]
+            <span class="hljs-attr">AssignPublicIp:</span> <span class="hljs-string">&quot;DISABLED&quot;</span>
+<span class="hljs-attr">Hooks:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">BeforeInstall:</span> <span class="hljs-string">&quot;validate-before-install&quot;</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">AfterInstall:</span> <span class="hljs-string">&quot;validate-after-install&quot;</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">AfterAllowTestTraffic:</span> <span class="hljs-string">&quot;run-integration-tests&quot;</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">BeforeAllowTraffic:</span> <span class="hljs-string">&quot;final-check&quot;</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">AfterAllowTraffic:</span> <span class="hljs-string">&quot;smoke-test-production&quot;</span></code></pre>
+<p>Orden, con los eventos no programables marcados:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;&lt;b&gt;BeforeInstall&lt;/b&gt; (Lambda)&lt;br/&gt;antes de crear el task set green&quot;] --&gt; B[&quot;&lt;b&gt;Install&lt;/b&gt;&lt;br/&gt;crea el task set green&quot;]:::res --&gt; C[&quot;&lt;b&gt;AfterInstall&lt;/b&gt; (Lambda)&lt;br/&gt;green existe, sin tráfico&quot;] --&gt; D[&quot;&lt;b&gt;AllowTestTraffic&lt;/b&gt;&lt;br/&gt;el test listener apunta a green&quot;]:::res --&gt; E[&quot;&lt;b&gt;AfterAllowTestTraffic&lt;/b&gt; (Lambda)&lt;br/&gt;pruebas contra el test listener&quot;]:::key --&gt; F[&quot;&lt;b&gt;BeforeAllowTraffic&lt;/b&gt; (Lambda)&lt;br/&gt;justo antes de mover producción&quot;] --&gt; G[&quot;&lt;b&gt;AllowTraffic&lt;/b&gt;&lt;br/&gt;producción se desplaza a green&quot;]:::res --&gt; H[&quot;&lt;b&gt;AfterAllowTraffic&lt;/b&gt; (Lambda)&lt;br/&gt;comprobación con tráfico real&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef res stroke-dasharray:5 4</pre></div>
+<p>Borde discontinuo: evento no programable.</p>
+<p>La pregunta clásica: &quot;ejecutar pruebas de integración contra la nueva versión <strong>antes</strong> de que reciba tráfico de producción&quot;. Respuesta: <strong>test listener</strong> más hook <strong><code>AfterAllowTestTraffic</code></strong>. <code>AfterInstall</code> es el distractor: el task set existe, pero el test listener todavía no lo dirige.</p>
+<p>Requisitos del despliegue blue/green de ECS con CodeDeploy:</p>
+<ul>
+<li>Servicio con deployment controller <code>CODE_DEPLOY</code>. <strong>El controller se fija en el servicio</strong>: con él, no se actualiza la task definition con <code>update-service</code>, sino mediante despliegues de CodeDeploy.</li>
+<li>ALB o NLB, <strong>dos target groups</strong>, un production listener y, opcionalmente, un test listener en otro puerto. No se admite CLB.</li>
+<li>Con <strong>NLB solo se admite <code>CodeDeployDefault.ECSAllAtOnce</code></strong>. Canary y linear exigen ALB.</li>
+<li>Rol de CodeDeploy (<code>ecsCodeDeployRole</code>, política <code>AWSCodeDeployRoleForECS</code>) con <code>iam:PassRole</code> sobre el task role y el task execution role.</li>
+<li>No admite la estrategia de scheduling <code>DAEMON</code>.</li>
+<li>Un solo deployment group por servicio de ECS.</li>
+</ul>
+<p>Tras mover el tráfico, el task set original se conserva el tiempo indicado en <code>terminateBlueInstancesOnDeploymentSuccess</code>. Durante esa ventana, el rollback es inmediato: solo se redirige el listener. Pasada la ventana, hay que redesplegar.</p>
+<p><strong>Interacción con service auto scaling</strong>: el escalado no se bloquea durante el despliegue. El task set green dispone de hasta una hora para estabilizarse; si se produce escalado durante el desplazamiento y no se recupera el estado estable en 5 minutos, el despliegue falla.</p>
+<p>Estado actual: AWS recomienda para servicios nuevos el <strong>blue/green nativo de ECS</strong>, que no necesita CodeDeploy. El examen puede preguntar por ambos. Se compara en la parte B.</p>
+<h2 id="6-appspec-y-hooks-para-lambda">6. AppSpec y hooks para Lambda</h2>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.0</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">checkoutFunction:</span>
+      <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Function</span>
+      <span class="hljs-attr">Properties:</span>
+        <span class="hljs-attr">Name:</span> <span class="hljs-string">&quot;checkout&quot;</span>
+        <span class="hljs-attr">Alias:</span> <span class="hljs-string">&quot;live&quot;</span>
+        <span class="hljs-attr">CurrentVersion:</span> <span class="hljs-string">&quot;7&quot;</span>
+        <span class="hljs-attr">TargetVersion:</span> <span class="hljs-string">&quot;8&quot;</span>
+<span class="hljs-attr">Hooks:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">BeforeAllowTraffic:</span> <span class="hljs-string">&quot;checkout-pre-traffic&quot;</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">AfterAllowTraffic:</span> <span class="hljs-string">&quot;checkout-post-traffic&quot;</span></code></pre>
+<p>Las cuatro propiedades son obligatorias. CodeDeploy mueve el peso del <strong>alias</strong> de una versión a otra. Los clientes deben invocar el ARN del alias; si invocan <code>$LATEST</code> o la función sin qualifier, el desplazamiento no les afecta.</p>
+<p>Orden: <code>BeforeAllowTraffic</code> → <code>AllowTraffic</code> (no programable) → <code>AfterAllowTraffic</code>.</p>
+<h3 id="6-1-la-funcion-hook">6.1 La función hook</h3>
+<p>Tanto en ECS como en Lambda, el hook es una función que recibe <code>DeploymentId</code> y <code>LifecycleEventHookExecutionId</code>, y <strong>debe devolver el resultado llamando a la API de CodeDeploy</strong>. Terminar sin error no basta.</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> boto3
+
+codedeploy = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;codedeploy&quot;</span>)
+lambda_client = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;lambda&quot;</span>)
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    status = <span class="hljs-string">&quot;Failed&quot;</span>
+    <span class="hljs-keyword">try</span>:
+        <span class="hljs-comment"># Invoca la versión NUEVA con su qualifier, no el alias</span>
+        response = lambda_client.<span class="hljs-title function_ invoke__">invoke</span>(
+            FunctionName=<span class="hljs-string">&quot;checkout:8&quot;</span>,
+            Payload=<span class="hljs-string">b&#x27;{&quot;test&quot;: true}&#x27;</span>,
+        )
+        <span class="hljs-keyword">if</span> response[<span class="hljs-string">&quot;StatusCode&quot;</span>] == <span class="hljs-number">200</span> <span class="hljs-keyword">and</span> <span class="hljs-string">&quot;FunctionError&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> response:
+            status = <span class="hljs-string">&quot;Succeeded&quot;</span>
+    <span class="hljs-keyword">finally</span>:
+        codedeploy.<span class="hljs-title function_ invoke__">put_lifecycle_event_hook_execution_status</span>(
+            deploymentId=event[<span class="hljs-string">&quot;DeploymentId&quot;</span>],
+            lifecycleEventHookExecutionId=event[<span class="hljs-string">&quot;LifecycleEventHookExecutionId&quot;</span>],
+            status=status,  <span class="hljs-comment"># Succeeded | Failed</span>
+        )</code></pre>
+<ul>
+<li>Permiso necesario en el rol de la función: <code>codedeploy:PutLifecycleEventHookExecutionStatus</code>.</li>
+<li>Sin respuesta <strong>en una hora</strong>, el despliegue falla.</li>
+<li>Síntoma típico: el despliegue se queda en <code>BeforeAllowTraffic</code> &quot;In progress&quot; durante una hora. Causa: falta la llamada o el permiso.</li>
+</ul>
+<h2 id="7-deployment-configurations">7. Deployment configurations</h2>
+<h3 id="7-1-ec2-on-premises">7.1 EC2/On-Premises</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Configuración</th>
+<th>Ritmo</th>
+<th>Cuándo se considera correcto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CodeDeployDefault.OneAtATime</code> (<strong>por defecto</strong>)</td>
+<td>Una instancia cada vez</td>
+<td>Si todas se actualizan; se tolera el fallo de la <strong>última</strong></td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.HalfAtATime</code></td>
+<td>Hasta la mitad (redondeo hacia abajo)</td>
+<td>Si al menos la mitad (redondeo hacia arriba) se actualiza</td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.AllAtOnce</code></td>
+<td>Todas las posibles a la vez</td>
+<td>Si <strong>al menos una</strong> se actualiza</td>
+</tr>
+</tbody></table></div>
+<p>Trampa: con <code>AllAtOnce</code>, un despliegue en el que fallan 9 de 10 instancias figura como <strong>Succeeded</strong>. No es una configuración segura para producción.</p>
+<h3 id="7-2-minimum-healthy-hosts">7.2 Minimum healthy hosts</h3>
+<p>Se define como <code>HOST_COUNT</code> (número) o <code>FLEET_PERCENT</code> (porcentaje, redondeado <strong>hacia arriba</strong>). Determina dos cosas:</p>
+<ol>
+<li><strong>Cuántas instancias se despliegan a la vez</strong>: total menos el mínimo sano.</li>
+<li><strong>Cuándo se declara el fallo</strong>: en cuanto continuar rompería el mínimo.</li>
+</ol>
+<p>Ejemplos con 10 instancias:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mínimo sano</th>
+<th>A la vez</th>
+<th>Resultado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>0</td>
+<td>10</td>
+<td>Todas a la vez</td>
+</tr>
+<tr>
+<td>3</td>
+<td>7, luego 3</td>
+<td>Dos tandas</td>
+</tr>
+<tr>
+<td>50 % (5)</td>
+<td>5</td>
+<td>Dos tandas</td>
+</tr>
+<tr>
+<td>9</td>
+<td>1</td>
+<td>Una a una</td>
+</tr>
+<tr>
+<td>95 % → redondea a 10</td>
+<td>0</td>
+<td><strong>Falla de inmediato</strong>: no puede tocar ninguna</td>
+</tr>
+<tr>
+<td>10</td>
+<td>0</td>
+<td>Falla de inmediato</td>
+</tr>
+</tbody></table></div>
+<p>Otras reglas:</p>
+<ul>
+<li>Al menos una instancia debe actualizarse con éxito para que el despliegue lo sea.</li>
+<li>Una instancia parada cuenta como fallida.</li>
+<li>CodeDeploy despliega primero en las instancias no sanas, después en las de revisión desconocida, luego en las que tienen una revisión antigua y por último en las actuales.</li>
+<li>En blue/green, el mínimo se aplica al entorno de reemplazo.</li>
+<li>El estado de salud de CodeDeploy (si el último despliegue funcionó) no es el health check del ELB ni el del ASG.</li>
+</ul>
+<pre><code class="hljs">aws deploy create-deployment-config \
+  <span class="hljs-attr">--deployment-config-name</span> Keep75Percent \
+  <span class="hljs-attr">--minimum-healthy-hosts</span> <span class="hljs-built_in">type</span>=FLEET_PERCENT,value=75</code></pre>
+<p><strong>Configuración zonal</strong>: una configuración personalizada puede desplegar en una Availability Zone cada vez, con un tiempo de vigilancia entre zonas (<code>monitorDurationInSeconds</code>, <code>firstZoneMonitorDurationInSeconds</code>) y un mínimo por zona (<code>minimumHealthyHostsPerZone</code>). Es la respuesta a &quot;limitar el impacto de un despliegue defectuoso a una sola AZ&quot;.</p>
+<h3 id="7-3-ecs">7.3 ECS</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Configuración</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CodeDeployDefault.ECSLinear10PercentEvery1Minutes</code></td>
+<td>10 % cada minuto</td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.ECSLinear10PercentEvery3Minutes</code></td>
+<td>10 % cada 3 minutos</td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.ECSCanary10Percent5Minutes</code></td>
+<td>10 %, y el 90 % restante a los 5 minutos</td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.ECSCanary10Percent15Minutes</code></td>
+<td>10 %, y el 90 % restante a los 15 minutos</td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.ECSAllAtOnce</code></td>
+<td>100 % de una vez</td>
+</tr>
+</tbody></table></div>
+<h3 id="7-4-lambda">7.4 Lambda</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Configuración</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CodeDeployDefault.LambdaCanary10Percent5Minutes</code> / <code>10Minutes</code> / <code>15Minutes</code> / <code>30Minutes</code></td>
+<td>10 %, y el resto tras el intervalo</td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.LambdaLinear10PercentEvery1Minute</code> / <code>2Minutes</code> / <code>3Minutes</code> / <code>10Minutes</code></td>
+<td>10 % en cada intervalo</td>
+</tr>
+<tr>
+<td><code>CodeDeployDefault.LambdaAllAtOnce</code></td>
+<td>100 % de una vez</td>
+</tr>
+</tbody></table></div>
+<p>Cálculo rápido: <code>Linear10PercentEvery3Minutes</code> completa el 100 % en 27 minutos, porque el primer 10 % se mueve al inicio y quedan nueve incrementos.</p>
+<p>Para otros porcentajes, en ECS y Lambda se crea una configuración personalizada:</p>
+<pre><code class="hljs">aws deploy create-deployment-config \
+  <span class="hljs-attr">--deployment-config-name</span> Canary5Percent30Min \
+  <span class="hljs-attr">--compute-platform</span> Lambda \
+  <span class="hljs-attr">--traffic-routing-config</span> <span class="hljs-string">&#x27;{
+    &quot;type&quot;: &quot;TimeBasedCanary&quot;,
+    &quot;timeBasedCanary&quot;: {&quot;canaryPercentage&quot;: 5, &quot;canaryInterval&quot;: 30}
+  }&#x27;</span></code></pre>
+<p><strong>Canary</strong> son dos incrementos; <strong>linear</strong>, incrementos iguales con intervalos iguales. Si el enunciado dice &quot;10 % durante 10 minutos y después todo&quot;, es canary. Si dice &quot;aumentar un 10 % cada 10 minutos&quot;, es linear.</p>
+<h2 id="8-deployment-groups">8. Deployment groups</h2>
+<p>Un deployment group de EC2/On-Premises selecciona destinos con:</p>
+<ul>
+<li><strong>Tags</strong> de EC2 o de instancias on-premises.</li>
+<li><strong>Auto Scaling groups</strong> (hasta 10).</li>
+<li>Una combinación de ambos.</li>
+</ul>
+<h3 id="8-1-tag-groups-or-dentro-and-entre-grupos">8.1 Tag groups: OR dentro, AND entre grupos</h3>
+<ul>
+<li>Dentro de <strong>un</strong> tag group, basta con que la instancia tenga <strong>cualquiera</strong> de los tags (OR).</li>
+<li>Con <strong>varios</strong> tag groups (hasta 3), la instancia debe coincidir con <strong>todos</strong> (AND).</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Configuración</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Instancias de <code>Env=prod</code> o <code>Env=staging</code></td>
+<td>Un tag group con los dos tags</td>
+</tr>
+<tr>
+<td>Instancias con <code>Env=prod</code> <strong>y</strong> <code>Role=web</code></td>
+<td>Dos tag groups, uno con cada tag</td>
+</tr>
+</tbody></table></div>
+<p>Es un fallo habitual: poner <code>Env=prod</code> y <code>Role=web</code> en el mismo grupo despliega también en las bases de datos de producción y en los servidores web de staging. Cada grupo admite hasta 10 tags. Los ASG se seleccionan por nombre, no por tags.</p>
+<h3 id="8-2-creacion-completa">8.2 Creación completa</h3>
+<pre><code class="hljs">aws deploy create-deployment-group \
+  <span class="hljs-attr">--application-name</span> shop \
+  <span class="hljs-attr">--deployment-group-name</span> production \
+  <span class="hljs-attr">--service-role-arn</span> arn:aws:iam::111122223333:role/CodeDeployServiceRole \
+  <span class="hljs-attr">--deployment-config-name</span> CodeDeployDefault.HalfAtATime \
+  <span class="hljs-attr">--auto-scaling-groups</span> shop-asg \
+  <span class="hljs-attr">--deployment-style</span> deploymentType=IN_PLACE,deploymentOption=WITH_TRAFFIC_CONTROL \
+  <span class="hljs-attr">--load-balancer-info</span> <span class="hljs-string">&#x27;targetGroupInfoList=[{name=shop-tg}]&#x27;</span> \
+  <span class="hljs-attr">--alarm-configuration</span> <span class="hljs-string">&#x27;enabled=true,ignorePollAlarmFailure=false,alarms=[{name=shop-5xx},{name=shop-latency}]&#x27;</span> \
+  <span class="hljs-attr">--auto-rollback-configuration</span> enabled=<span class="hljs-literal">true</span>,events=DEPLOYMENT_FAILURE,DEPLOYMENT_STOP_ON_ALARM \
+  <span class="hljs-attr">--trigger-configurations</span> <span class="hljs-string">&#x27;triggerName=ops,triggerTargetArn=arn:aws:sns:us-east-1:111122223333:deployments,triggerEvents=DeploymentFailure,DeploymentRollback&#x27;</span></code></pre>
+<p><code>WITH_TRAFFIC_CONTROL</code> indica que CodeDeploy gestiona el load balancer. Sin él, los eventos de tráfico no se ejecutan.</p>
+<h3 id="8-3-permisos">8.3 Permisos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Identidad</th>
+<th>Necesita</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Service role</strong> de CodeDeploy (EC2)</td>
+<td>Política administrada <code>AWSCodeDeployRole</code>. Si el ASG usa launch template: además <code>ec2:RunInstances</code>, <code>ec2:CreateTags</code> e <code>iam:PassRole</code></td>
+</tr>
+<tr>
+<td><strong>Service role</strong> (ECS)</td>
+<td><code>AWSCodeDeployRoleForECS</code> o <code>AWSCodeDeployRoleForECSLimited</code></td>
+</tr>
+<tr>
+<td><strong>Service role</strong> (Lambda)</td>
+<td><code>AWSCodeDeployRoleForLambda</code> o su variante limitada</td>
+</tr>
+<tr>
+<td><strong>Instance profile</strong></td>
+<td>Lectura (<code>s3:Get*</code>, <code>s3:List*</code>) del bucket de revisiones y de los buckets <code>aws-codedeploy-&lt;region&gt;</code> del agente; <code>kms:Decrypt</code> si hay CMK</td>
+</tr>
+<tr>
+<td><strong>Quien despliega</strong> (usuario o pipeline)</td>
+<td><code>codedeploy:CreateDeployment</code>, <code>GetDeployment</code>, <code>GetDeploymentConfig</code>, <code>RegisterApplicationRevision</code>, <code>GetApplicationRevision</code></td>
+</tr>
+</tbody></table></div>
+<p>No confundas los dos roles: <strong>el service role no descarga la revisión</strong>; lo hace el agente con el instance profile. Si falla <code>DownloadBundle</code> por permisos, revisa el instance profile.</p>
+<p>El blue/green con ASG y launch template exige los permisos extra de EC2 en el service role porque CodeDeploy crea un ASG nuevo. Su ausencia da errores de autorización al aprovisionar el entorno de reemplazo.</p>
+<h2 id="9-integracion-con-elastic-load-balancing">9. Integración con Elastic Load Balancing</h2>
+<ul>
+<li>Blue/green: el load balancer es <strong>obligatorio</strong>.</li>
+<li>In-place: opcional, pero sin él los usuarios pueden recibir errores mientras se actualiza una instancia.</li>
+<li>En in-place con LB, cada instancia se da de baja, se actualiza y se vuelve a registrar. CodeDeploy espera <strong>hasta 1 hora</strong> a que esté sana en el balanceador.</li>
+<li>El tiempo de <code>BlockTraffic</code> depende del <strong>deregistration delay</strong> del target group (300 s por defecto). Si los despliegues son lentos y las conexiones son cortas, reducirlo es la mejora con mejor relación esfuerzo/resultado.</li>
+<li><code>AllowTraffic</code> tarda lo que tarde el health check en superar el umbral: <code>HealthCheckIntervalSeconds</code> × <code>HealthyThresholdCount</code>.</li>
+<li>Target groups de tipo <code>instance</code> para EC2.</li>
+</ul>
+<p>Si <code>AllowTraffic</code> falla <strong>sin ningún log en la instancia</strong>, el problema casi siempre está en el health check del target group: ruta, puerto, código esperado o security group.</p>
+<h2 id="10-integracion-con-auto-scaling">10. Integración con Auto Scaling</h2>
+<h3 id="10-1-como-funciona">10.1 Cómo funciona</h3>
+<p>Al asociar un ASG, CodeDeploy instala en él un <strong>lifecycle hook de lanzamiento</strong>:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;El ASG lanza una instancia&quot;] --&gt; B[&quot;Pending:Wait&quot;] --&gt; C[&quot;CodeDeploy despliega&lt;br/&gt;la target revision&quot;]:::key
+  C --&gt;|&quot;éxito: CONTINUE&quot;| D[&quot;InService&quot;]:::ok
+  C --&gt;|&quot;fallo: ABANDON&quot;| E[&quot;La instancia se termina&lt;br/&gt;y el ASG lanza otra&quot;]:::bad
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>Consecuencia: si la última revisión está rota o el agente no arranca, el ASG entra en un <strong>bucle de lanzar y terminar</strong>. Se ve en la actividad del ASG y en decenas de despliegues fallidos iniciados por <code>autoscaling</code>.</p>
+<p>Recomendaciones:</p>
+<ul>
+<li>Un ASG debe pertenecer a <strong>un solo deployment group</strong>. Con varios, se compite por el lifecycle hook y se producen despliegues concurrentes que fallan.</li>
+<li>No hay orden garantizado entre tus lifecycle hooks y el de CodeDeploy.</li>
+<li>Si usas cfn-init, haz que el agente de CodeDeploy arranque <strong>al final</strong>, para que el despliegue no empiece antes de que la instancia esté configurada.</li>
+<li>Si se borra a mano el lifecycle hook, las instancias nuevas dejan de recibir la aplicación. Se recrea quitando y volviendo a añadir el ASG al deployment group.</li>
+</ul>
+<h3 id="10-2-instancias-lanzadas-durante-un-despliegue">10.2 Instancias lanzadas durante un despliegue</h3>
+<p>Pregunta clásica: &quot;tras un despliegue correcto, algunas instancias ejecutan la versión anterior&quot;. Si el ASG escala hacia fuera durante un despliegue in-place, las instancias nuevas reciben la <strong>última revisión desplegada con éxito</strong>, es decir, la antigua, porque la nueva todavía no lo es.</p>
+<p>Comportamiento actual: CodeDeploy inicia automáticamente un <strong>despliegue de seguimiento</strong> que actualiza las instancias desfasadas. Lo controla <code>outdatedInstancesStrategy</code>:</p>
+<ul>
+<li><code>UPDATE</code> (por defecto): lanza el despliegue de seguimiento.</li>
+<li><code>IGNORE</code>: las deja con la revisión antigua. Solo se configura con API o CLI.</li>
+</ul>
+<p>Para evitar la mezcla se pueden suspender procesos del ASG durante el despliegue. CodeDeploy puede suspender y reanudar por sí mismo <code>ScheduledActions</code> y <code>Terminate</code> en despliegues in-place si se configura en el deployment group. Los scripts antiguos de ejemplo (<code>common_functions.sh</code> con <code>HANDLE_PROCS=true</code>) suspenden <code>AZRebalance</code>, <code>AlarmNotification</code>, <code>ScheduledActions</code> y <code>ReplaceUnhealthy</code>.</p>
+<h3 id="10-3-blue-green-con-asg">10.3 Blue/green con ASG</h3>
+<p>Dos maneras de aprovisionar el entorno de reemplazo:</p>
+<ol>
+<li><strong>Automatically copy Amazon EC2 Auto Scaling group</strong>: CodeDeploy crea un ASG nuevo, llamado <code>CodeDeploy_&lt;deployment-group&gt;_&lt;deployment-id&gt;</code>, a partir del existente.</li>
+<li><strong>Manually provision instances</strong>: tú indicas las instancias mediante tags o ASG.</li>
+</ol>
+<p>Opciones de tráfico y de terminación:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Opción</th>
+<th>Valores</th>
+<th>Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Reroute</td>
+<td>Inmediato o esperar aprobación (<code>STOP_DEPLOYMENT</code> si vence el plazo)</td>
+<td>Se continúa con <code>continue-deployment</code>; la espera máxima es de 48 h</td>
+</tr>
+<tr>
+<td>Instancias originales</td>
+<td>Terminar tras N minutos o conservarlas</td>
+<td>Conservarlas facilita el rollback rápido y duplica el coste</td>
+</tr>
+</tbody></table></div>
+<p>La baja de las instancias originales se hace de una vez, sea cual sea la deployment configuration.</p>
+<p><strong>Efecto sobre CloudFormation y Terraform</strong>: con la copia automática, el ASG original gestionado por la plantilla deja de existir y aparece otro fuera de su control. Es motivo de drift y de actualizaciones de stack fallidas. Alternativa: aprovisionar manualmente el entorno de reemplazo, o usar instance refresh.</p>
+<h2 id="11-rollback">11. Rollback</h2>
+<h3 id="11-1-que-es">11.1 Qué es</h3>
+<p>Un rollback de CodeDeploy es <strong>un despliegue nuevo, con un deployment ID nuevo</strong>, de la última revisión correcta. No restaura una instantánea.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Cómo se inicia</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Automático por fallo</td>
+<td><code>DEPLOYMENT_FAILURE</code></td>
+</tr>
+<tr>
+<td>Automático por alarma</td>
+<td><code>DEPLOYMENT_STOP_ON_ALARM</code></td>
+</tr>
+<tr>
+<td>Automático al detener manualmente</td>
+<td><code>DEPLOYMENT_STOP_ON_REQUEST</code></td>
+</tr>
+<tr>
+<td>Manual</td>
+<td>Crear un despliegue con una revisión anterior</td>
+</tr>
+</tbody></table></div>
+<p>El rollback automático se configura en el deployment group y se puede modificar en un despliegue concreto. Está desactivado si no se configura.</p>
+<h3 id="11-2-que-se-revierte-y-que-no">11.2 Qué se revierte y qué no</h3>
+<ul>
+<li>El agente guarda la lista de ficheros que instaló en <code>&lt;deployment-group-id&gt;-cleanup</code> y los borra antes de instalar la revisión siguiente.</li>
+<li><strong>No</strong> se revierten: ficheros creados por los scripts, paquetes instalados, cambios de configuración del sistema ni <strong>migraciones de base de datos</strong>.</li>
+<li>Quitar una instancia del deployment group no desinstala nada.</li>
+</ul>
+<p>Para bases de datos, la solución es de diseño: migraciones compatibles hacia atrás (patrón expand and contract), no confiar en el rollback de CodeDeploy.</p>
+<h3 id="11-3-rollback-por-plataforma">11.3 Rollback por plataforma</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Plataforma</th>
+<th>Mecanismo</th>
+<th>Rapidez</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EC2 in-place</td>
+<td>Redespliegue de la revisión anterior en cada instancia</td>
+<td>Lento</td>
+</tr>
+<tr>
+<td>EC2 blue/green</td>
+<td>Vuelve a registrar las instancias originales, si existen</td>
+<td>Rápido</td>
+</tr>
+<tr>
+<td>ECS</td>
+<td>Devuelve el listener al task set original, si aún no terminó</td>
+<td>Rápido</td>
+</tr>
+<tr>
+<td>Lambda</td>
+<td>Devuelve el 100 % del peso del alias a la versión anterior</td>
+<td>Casi inmediato</td>
+</tr>
+</tbody></table></div>
+<h3 id="11-4-alarmas">11.4 Alarmas</h3>
+<ul>
+<li>Hasta 50 alarmas por deployment group. Deben existir previamente.</li>
+<li>Si una alarma entra en <code>ALARM</code> durante el despliegue, este se <strong>detiene</strong>. Para que además revierta hay que activar <code>DEPLOYMENT_STOP_ON_ALARM</code> en la configuración de rollback. Detener y revertir son dos ajustes distintos.</li>
+<li><code>ignorePollAlarmFailure</code>: si CodeDeploy no puede leer el estado de la alarma, <code>true</code> continúa y <code>false</code> (por defecto) detiene el despliegue.</li>
+<li>El service role necesita <code>cloudwatch:DescribeAlarms</code>.</li>
+<li>Una alarma con datos escasos conviene configurarla con <code>TreatMissingData: notBreaching</code>.</li>
+</ul>
+<p>En Lambda y ECS con canary, la alarma solo ayuda si puede dispararse <strong>dentro</strong> del intervalo. Una alarma con 3 periodos de 5 minutos no detectará nada en <code>Canary10Percent5Minutes</code>.</p>
+<h2 id="12-notificaciones">12. Notificaciones</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Eventos</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Triggers de SNS</strong> del deployment group</td>
+<td><code>DeploymentStart</code>, <code>DeploymentSuccess</code>, <code>DeploymentFailure</code>, <code>DeploymentStop</code>, <code>DeploymentRollback</code>, <code>DeploymentReady</code> e <code>InstanceStart</code>, <code>InstanceSuccess</code>, <code>InstanceFailure</code>, <code>InstanceReady</code></td>
+<td>Aviso sencillo, también por instancia. Máximo 10 triggers</td>
+</tr>
+<tr>
+<td><strong>EventBridge</strong></td>
+<td><code>CodeDeploy Deployment State-change Notification</code>, <code>CodeDeploy Instance State-change Notification</code></td>
+<td>Automatizar: Lambda, Step Functions, Automation</td>
+</tr>
+<tr>
+<td><strong>CodeStar Notifications</strong></td>
+<td>Eventos de despliegue</td>
+<td>Mensajes a chat con Amazon Q Developer in chat applications (antes AWS Chatbot)</td>
+</tr>
+</tbody></table></div>
+<p>Los eventos de instancia solo existen para EC2/On-Premises. El service role necesita <code>sns:Publish</code> sobre el topic; si este está cifrado con una CMK, también permisos sobre la clave.</p>
+<h2 id="13-el-agente-de-codedeploy">13. El agente de CodeDeploy</h2>
+<h3 id="13-1-instalacion">13.1 Instalación</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Método</th>
+<th>Ventaja</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Systems Manager Distributor</strong></td>
+<td>Recomendado: instalación y actualización centralizadas, con programación</td>
+</tr>
+<tr>
+<td>User data o cfn-init</td>
+<td>Simple; la versión queda fijada al lanzamiento</td>
+</tr>
+<tr>
+<td>Dentro de la golden AMI</td>
+<td>Arranque más rápido, pero la versión puede quedar obsoleta</td>
+</tr>
+<tr>
+<td>Manual</td>
+<td>Laboratorios</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws ssm create-association \
+  <span class="hljs-attr">--name</span> AWS-ConfigureAWSPackage \
+  <span class="hljs-attr">--association-name</span> codedeploy-agent \
+  <span class="hljs-attr">--targets</span> Key=tag:Env,Values=production \
+  <span class="hljs-attr">--parameters</span> <span class="hljs-string">&#x27;{&quot;action&quot;:[&quot;Install&quot;],&quot;name&quot;:[&quot;AWSCodeDeployAgentV2&quot;]}&#x27;</span> \
+  <span class="hljs-attr">--schedule-expression</span> <span class="hljs-string">&quot;rate(14 days)&quot;</span></code></pre>
+<ul>
+<li>Al crear un deployment group en la consola se puede elegir: nunca instalar, solo una vez, o ahora y con actualizaciones programadas. La última crea una asociación de State Manager.</li>
+<li>La instancia necesita SSM Agent y <code>AmazonSSMManagedInstanceCore</code>.</li>
+</ul>
+<p>Estado actual: existe la versión 2.x del agente, que se instala con el paquete <code>AWSCodeDeployAgentV2</code>. El paquete <code>AWSCodeDeployAgent</code> corresponde a las versiones 1.8.x y anteriores. El examen no suele entrar en versiones.</p>
+<h3 id="13-2-ficheros-importantes">13.2 Ficheros importantes</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Linux</th>
+<th>Windows</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Configuración</td>
+<td><code>/etc/codedeploy-agent/conf/codedeployagent.yml</code></td>
+<td><code>C:\ProgramData\Amazon\CodeDeploy\conf.yml</code></td>
+</tr>
+<tr>
+<td>Log del agente</td>
+<td><code>/var/log/aws/codedeploy-agent/codedeploy-agent.log</code></td>
+<td><code>C:\ProgramData\Amazon\CodeDeploy\log\codedeploy-agent-log.txt</code></td>
+</tr>
+<tr>
+<td>Log de scripts del despliegue</td>
+<td><code>/opt/codedeploy-agent/deployment-root/&lt;dg-id&gt;/&lt;deployment-id&gt;/logs/scripts.log</code></td>
+<td><code>C:\ProgramData\Amazon\CodeDeploy\&lt;dg-id&gt;\&lt;deployment-id&gt;\logs\scripts.log</code></td>
+</tr>
+<tr>
+<td>Revisión descomprimida</td>
+<td><code>.../&lt;deployment-id&gt;/deployment-archive</code></td>
+<td>igual, bajo la raíz de Windows</td>
+</tr>
+</tbody></table></div>
+<p><strong><code>scripts.log</code> es el primer sitio donde mirar</strong> cuando falla un hook. Para centralizarlo, se envía con el CloudWatch agent.</p>
+<p>Opciones de configuración:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Opción</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>:max_revisions:</code></td>
+<td>Revisiones archivadas que conserva (5 por defecto, además de la actual). Bajarlo si se llena el disco</td>
+</tr>
+<tr>
+<td><code>:proxy_uri:</code></td>
+<td>Proxy HTTP para la salida</td>
+</tr>
+<tr>
+<td><code>:enable_auth_policy: true</code></td>
+<td>Necesario para usar VPC endpoints</td>
+</tr>
+<tr>
+<td><code>:log_aws_wire:</code></td>
+<td>Trazas de red; solo para diagnóstico, contiene datos sensibles</td>
+</tr>
+</tbody></table></div>
+<h3 id="13-3-vpc-privada">13.3 VPC privada</h3>
+<p>Sin salida a internet hacen falta los endpoints <code>codedeploy</code> (API), <code>codedeploy-commands-secure</code> (canal del agente) y el gateway de S3 para la revisión, además de <code>:enable_auth_policy: true</code> y las acciones <code>codedeploy-commands-secure:GetDeploymentSpecification</code>, <code>PollHostCommand</code>, <code>PutHostCommandAcknowledgement</code> y <code>PutHostCommandComplete</code> en el instance profile. Para despliegues de ECS o Lambda basta con el endpoint <code>codedeploy</code>.</p>
+<h3 id="13-4-instancias-on-premises">13.4 Instancias on-premises</h3>
+<ol>
+<li>Obtener una identidad:<ul>
+<li><strong>IAM session ARN</strong> con credenciales temporales de STS renovadas periódicamente. Es lo recomendado para producción y flotas grandes.</li>
+<li>IAM user con clave estática (<code>aws deploy register</code>). Más sencillo, pero no recomendado salvo pruebas.</li>
+</ul>
+</li>
+<li>Escribir el fichero <code>codedeploy.onpremises.yml</code> con la identidad y la Región.</li>
+<li>Registrar la instancia: <code>aws deploy register-on-premises-instance --instance-name ... --iam-session-arn ...</code>.</li>
+<li>Instalar el agente.</li>
+<li><strong>Etiquetarla</strong>: <code>aws deploy add-tags-to-on-premises-instances</code>. Los tags on-premises son propios de CodeDeploy, no de EC2.</li>
+<li>Usar esos tags en el deployment group.</li>
+</ol>
+<p>Limitaciones: sin blue/green ni Auto Scaling. Si se quiere instalar el agente con SSM, la máquina debe estar registrada antes en Systems Manager mediante una hybrid activation, que es un registro <strong>distinto</strong> del de CodeDeploy.</p>
+<h2 id="14-codedeploy-con-cloudformation-y-multi-cuenta">14. CodeDeploy con CloudFormation y multi-cuenta</h2>
+<ul>
+<li><code>AWS::CodeDeploy::Application</code>, <code>DeploymentGroup</code> y <code>DeploymentConfig</code> se gestionan como cualquier recurso.</li>
+<li>Lambda: el atributo <code>UpdatePolicy</code> con <code>CodeDeployLambdaAliasUpdate</code> sobre <code>AWS::Lambda::Alias</code> hace que un cambio de versión en el stack se despliegue con CodeDeploy. Es lo que genera SAM.</li>
+<li>ECS: la transformación <code>AWS::CodeDeployBlueGreen</code> y la sección <code>Hooks</code> permiten blue/green desde una plantilla. Limitación: no admite configuraciones canary o linear personalizadas.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Alias:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Alias</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CheckoutFunction</span>
+    <span class="hljs-attr">FunctionVersion:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">CheckoutVersion.Version</span>
+    <span class="hljs-attr">Name:</span> <span class="hljs-string">live</span>
+  <span class="hljs-attr">UpdatePolicy:</span>
+    <span class="hljs-attr">CodeDeployLambdaAliasUpdate:</span>
+      <span class="hljs-attr">ApplicationName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CodeDeployApp</span>
+      <span class="hljs-attr">DeploymentGroupName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CodeDeployGroup</span>
+      <span class="hljs-attr">BeforeAllowTrafficHook:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PreTrafficHook</span></code></pre>
+<p><strong>Cross-account</strong> desde CodePipeline:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph A[&quot;Cuenta de herramientas&quot;]
+    P[&quot;CodePipeline&lt;br/&gt;(pipeline role)&quot;]
+    S[(&quot;Artifact bucket&lt;br/&gt;+ CMK&quot;)]
+  end
+  subgraph B[&quot;Cuenta de producción&quot;]
+    R[&quot;Cross-account role&lt;br/&gt;codedeploy:*, s3:Get*,&lt;br/&gt;kms:Decrypt&quot;]:::key
+    D[&quot;CodeDeploy application&lt;br/&gt;y deployment group&quot;]
+    I[&quot;Instance profile de EC2&lt;br/&gt;s3:Get*, kms:Decrypt&quot;]
+    R --&gt; D --&gt; I
+  end
+  P --&gt;|&quot;AssumeRole&quot;| R
+  I --&gt;|&quot;lectura&quot;| S
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>El bucket policy y la key policy deben admitir <strong>tanto</strong> el rol cross-account <strong>como</strong> el instance profile. Olvidar el segundo hace que el pipeline arranque el despliegue y falle en <code>DownloadBundle</code>.</p>
+<p>CodeDeploy es regional: un despliegue multi-Región requiere application y deployment group en cada una, y la revisión en un bucket de la misma Región que las instancias.</p>
+<h2 id="15-cuotas">15. Cuotas</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Recurso</th>
+<th>Límite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Despliegues concurrentes por deployment group</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Aplicaciones por cuenta y Región</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>Deployment groups por aplicación</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>ASG por deployment group</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Alarmas por deployment group</td>
+<td>50</td>
+</tr>
+<tr>
+<td>Triggers por deployment group</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Deployment groups por servicio de ECS</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Duración máxima, EC2 in-place</td>
+<td>12 h</td>
+</tr>
+<tr>
+<td>Duración máxima, EC2 blue/green</td>
+<td>109 h</td>
+</tr>
+<tr>
+<td>Duración máxima, Lambda</td>
+<td>50 h</td>
+</tr>
+<tr>
+<td>Tiempo máximo entre el primer y el último desplazamiento, canary/linear</td>
+<td>2.880 min</td>
+</tr>
+<tr>
+<td>Inicio de un lifecycle event</td>
+<td>5 min</td>
+</tr>
+<tr>
+<td>Duración de un lifecycle event</td>
+<td>3.600 s</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-tablas-de-decision">16. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Actualizar servidores on-premises</td>
+<td>In-place con agente e instancias registradas</td>
+<td>Blue/green solo admite EC2</td>
+</tr>
+<tr>
+<td>Rollback inmediato en EC2 y capacidad completa</td>
+<td>Blue/green, conservando las originales un tiempo</td>
+<td>In-place necesita redesplegar</td>
+</tr>
+<tr>
+<td>Pruebas antes de recibir tráfico de producción en ECS</td>
+<td>Test listener y <code>AfterAllowTestTraffic</code></td>
+<td><code>AfterInstall</code> corre antes del tráfico de prueba</td>
+</tr>
+<tr>
+<td>10 % de tráfico y luego el resto en Lambda</td>
+<td><code>LambdaCanary10Percent...</code></td>
+<td>Linear reparte en incrementos iguales</td>
+</tr>
+<tr>
+<td>Ritmo no predefinido (por ejemplo, 5 % y 30 min)</td>
+<td>Deployment configuration personalizada</td>
+<td>Editar las predefinidas no es posible</td>
+</tr>
+<tr>
+<td>La misma revisión con distinta configuración por entorno</td>
+<td><code>DEPLOYMENT_GROUP_NAME</code> en un hook</td>
+<td>Una revisión por entorno rompe &quot;build once&quot;</td>
+</tr>
+<tr>
+<td>Falla <code>ApplicationStop</code> por un script antiguo</td>
+<td><code>--ignore-application-stop-failures</code></td>
+<td>Arreglar el script nuevo no afecta: corre el anterior</td>
+</tr>
+<tr>
+<td>Limpieza al reducir capacidad</td>
+<td>Termination hook de CodeDeploy</td>
+<td>User data no se ejecuta al terminar</td>
+</tr>
+<tr>
+<td>Mantener el 75 % de capacidad</td>
+<td><code>FLEET_PERCENT</code> 75</td>
+<td><code>HalfAtATime</code> deja solo el 50 %</td>
+</tr>
+<tr>
+<td>Limitar el impacto a una AZ</td>
+<td>Configuración zonal</td>
+<td><code>OneAtATime</code> no controla la zona</td>
+</tr>
+<tr>
+<td>Canary en ECS con NLB</td>
+<td>Cambiar a ALB o usar all-at-once</td>
+<td>NLB no reparte pesos con CodeDeploy</td>
+</tr>
+<tr>
+<td>Detener y revertir ante errores 5xx</td>
+<td>Alarma + <code>DEPLOYMENT_STOP_ON_ALARM</code></td>
+<td>La alarma sola únicamente detiene</td>
+</tr>
+</tbody></table></div>
+<h2 id="17-trampas-y-distractores-tipicos">17. Trampas y distractores típicos</h2>
+<ol>
+<li>Hooks inexistentes o reservados como respuesta: <code>DownloadBundle</code>, <code>Install</code>, <code>BlockTraffic</code> y <code>AllowTraffic</code> no aceptan scripts.</li>
+<li>Mezclar hooks: <code>ValidateService</code> y <code>ApplicationStart</code> son solo de EC2; <code>AfterAllowTestTraffic</code>, solo de ECS.</li>
+<li>Pensar que un hook de Lambda acaba bien porque la función termina sin error.</li>
+<li>Atribuir la descarga del bundle al service role.</li>
+<li>Creer que <code>AllAtOnce</code> falla si falla una instancia.</li>
+<li>Olvidar que los porcentajes de mínimo sano se redondean hacia arriba.</li>
+<li>Suponer que el rollback restaura la base de datos.</li>
+<li>Usar CLB con ECS, o canary con NLB.</li>
+<li>Abrir puertos de entrada para el agente.</li>
+<li>Asociar el mismo ASG a varios deployment groups.</li>
+<li><code>appspec.yml</code> dentro de un subdirectorio del zip. Suele ocurrir al comprimir la carpeta en vez de su contenido.</li>
+<li><code>buildspec.yml</code> (CodeBuild) frente a <code>appspec.yml</code> (CodeDeploy): intercambiados en las opciones.</li>
+</ol>
+<h2 id="18-troubleshooting">18. Troubleshooting</h2>
+<h3 id="18-1-tabla">18.1 Tabla</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Todos los eventos en <code>Skipped</code>, error <code>HEALTH_CONSTRAINTS</code></td>
+<td>Agente no instalado o parado, sin salida 443, sin instance profile, proxy</td>
+<td>Revisar el estado del agente, la ruta a CodeDeploy y el rol</td>
+</tr>
+<tr>
+<td><code>Missing credentials</code> en el log del agente</td>
+<td>Instance profile ausente, o añadido después de arrancar el agente</td>
+<td>Asociar el rol y <strong>reiniciar el agente</strong></td>
+</tr>
+<tr>
+<td><code>InvalidSignatureException - Signature expired</code></td>
+<td>Reloj desincronizado</td>
+<td>Configurar NTP o Amazon Time Sync</td>
+</tr>
+<tr>
+<td><code>The overall deployment failed because too many individual instances failed...</code></td>
+<td>Se rompió el mínimo de hosts sanos</td>
+<td>Mirar el primer fallo individual; revisar la configuración</td>
+</tr>
+<tr>
+<td><code>specified file already exists at this location</code></td>
+<td>Fichero previo ajeno, o deployment group recreado con otro ID</td>
+<td><code>OVERWRITE</code>/<code>RETAIN</code>, o limpiar en <code>BeforeInstall</code></td>
+</tr>
+<tr>
+<td>Falla <code>ApplicationStop</code> repetidamente</td>
+<td>Script defectuoso de la revisión anterior</td>
+<td><code>--ignore-application-stop-failures</code></td>
+</tr>
+<tr>
+<td><code>DownloadBundle</code> falla con 403</td>
+<td>Instance profile sin <code>s3:Get*</code> o sin <code>kms:Decrypt</code></td>
+<td>Corregir permisos</td>
+</tr>
+<tr>
+<td><code>UnknownError: not opened for reading</code></td>
+<td>Permisos de S3 o bucket en otra Región</td>
+<td>Bucket en la misma Región y permisos</td>
+</tr>
+<tr>
+<td><code>AllowTraffic</code> falla sin logs</td>
+<td>Health check del target group</td>
+<td>Corregir ruta, puerto, códigos y SG</td>
+</tr>
+<tr>
+<td><code>BlockTraffic</code> tarda 5 minutos por instancia</td>
+<td>Deregistration delay de 300 s</td>
+<td>Reducirlo</td>
+</tr>
+<tr>
+<td>Un script termina, pero el evento espera hasta el timeout</td>
+<td>Proceso en segundo plano que mantiene abiertas las salidas</td>
+<td><code>cmd &gt; /dev/null 2&gt; /dev/null &lt; /dev/null &amp;</code></td>
+</tr>
+<tr>
+<td>El script no encuentra ficheros con ruta relativa</td>
+<td>El directorio de trabajo no es el del bundle</td>
+<td>Rutas absolutas o basadas en <code>dirname &quot;$0&quot;</code></td>
+</tr>
+<tr>
+<td>Disco lleno en <code>/opt/codedeploy-agent</code></td>
+<td>Demasiadas revisiones archivadas</td>
+<td>Reducir <code>:max_revisions:</code></td>
+</tr>
+<tr>
+<td>ASG en bucle de lanzar y terminar</td>
+<td>Falla el despliegue de lanzamiento</td>
+<td>Corregir la revisión; suspender <code>Launch</code> mientras se investiga</td>
+</tr>
+<tr>
+<td>Instancias con versión antigua tras un scale-out</td>
+<td>Lanzadas durante el despliegue</td>
+<td>Despliegue de seguimiento (<code>UPDATE</code>) o volver a desplegar</td>
+</tr>
+<tr>
+<td>Hook de Lambda o ECS parado una hora</td>
+<td>Falta <code>PutLifecycleEventHookExecutionStatus</code></td>
+<td>Añadir la llamada y el permiso</td>
+</tr>
+<tr>
+<td>Despliegue de ECS falla: la función hook no se encuentra</td>
+<td>Nombre erróneo o el rol no puede invocarla</td>
+<td>Corregir el nombre o el rol. <code>AWSCodeDeployRoleForECS</code> permite invocar cualquier función; <code>AWSCodeDeployRoleForECSLimited</code> y <code>AWSCodeDeployRoleForLambda</code> solo las que empiezan por <code>CodeDeployHook_</code></td>
+</tr>
+<tr>
+<td><code>DeploymentLimitExceededException</code></td>
+<td>Ya hay un despliegue activo en el grupo</td>
+<td>Esperar o detener el anterior</td>
+</tr>
+</tbody></table></div>
+<h3 id="18-2-orden-de-diagnostico">18.2 Orden de diagnóstico</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  Q[&quot;Consola o get-deployment:&lt;br/&gt;¿qué evento falló&lt;br/&gt;y en qué instancia?&quot;]:::key
+  Q --&gt; A[&quot;Todos Skipped&quot;] --&gt; A1[&quot;Agente, red,&lt;br/&gt;instance profile&quot;]
+  Q --&gt; B[&quot;DownloadBundle&quot;] --&gt; B1[&quot;S3, KMS, Región&quot;]
+  Q --&gt; C[&quot;Install&quot;] --&gt; C1[&quot;file_exists_behavior,&lt;br/&gt;rutas, disco&quot;]
+  Q --&gt; D[&quot;Un hook con script&quot;] --&gt; D1[&quot;scripts.log de&lt;br/&gt;ese despliegue&quot;]
+  Q --&gt; E[&quot;AllowTraffic&quot;] --&gt; E1[&quot;Health check del&lt;br/&gt;target group&quot;]
+  Q --&gt; F[&quot;Hook de ECS&lt;br/&gt;o Lambda&quot;] --&gt; F1[&quot;CloudWatch Logs de&lt;br/&gt;la función hook&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<pre><code class="hljs">aws deploy get-deployment <span class="hljs-attr">--deployment-id</span> d-EXAMPLE111 \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;deploymentInfo.[status,errorInformation]&#x27;</span>
+aws deploy get-deployment-target <span class="hljs-attr">--deployment-id</span> d-EXAMPLE111 <span class="hljs-attr">--target-id</span> i-0123456789abcdef0 \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;deploymentTarget.instanceTarget.lifecycleEvents[?status==`Failed`]&#x27;</span>
+
+<span class="hljs-comment"># En la instancia</span>
+<span class="hljs-built_in">sudo</span> systemctl status codedeploy-agent
+<span class="hljs-built_in">sudo</span> <span class="hljs-built_in">tail</span> <span class="hljs-attr">-100</span> /var/log/aws/codedeploy-agent/codedeploy-agent.log
+<span class="hljs-built_in">sudo</span> <span class="hljs-built_in">tail</span> <span class="hljs-attr">-100</span> /opt/codedeploy-agent/deployment-root/*/d-EXAMPLE111/logs/scripts.log</code></pre>
+<p>También existe el runbook de Systems Manager Automation <code>AWSSupport-TroubleshootCodeDeploy</code>.</p>
+<h2 id="19-laboratorio-opcional">19. Laboratorio opcional</h2>
+<p>Coste: tres instancias <code>t3.micro</code>, un ALB y un bucket. Cuesta poco si se borra el mismo día; el ALB se factura por hora.</p>
+<ol>
+<li>Crea un ASG de 3 instancias con Amazon Linux 2023, un ALB, un instance profile con lectura del bucket y <code>AmazonSSMManagedInstanceCore</code>.</li>
+<li>Instala el agente con la asociación de State Manager del apartado 13.1.</li>
+<li>Crea la application y el deployment group con el ALB y <code>OneAtATime</code>.</li>
+<li>Empaqueta y despliega:</li>
+</ol>
+<pre><code class="hljs">aws deploy push <span class="hljs-attr">--application-name</span> shop <span class="hljs-attr">--s3-location</span> s3://my-artifacts/shop.zip <span class="hljs-attr">--source</span> ./src
+aws deploy create-deployment <span class="hljs-attr">--application-name</span> shop <span class="hljs-attr">--deployment-group-name</span> production \
+  <span class="hljs-attr">--s3-location</span> bucket=my-artifacts,key=shop.zip,bundleType=zip</code></pre>
+<ol start="5">
+<li>Observa el orden de los eventos en una instancia.</li>
+<li>Rompe <code>ValidateService</code> (<code>exit 1</code>) y despliega con rollback automático. Comprueba que el rollback tiene otro deployment ID.</li>
+<li>Publica una versión correcta cuyo <code>ApplicationStop</code> devuelva 1, y después otra más. La segunda falla por el script de la primera; resuélvelo con <code>--ignore-application-stop-failures</code>.</li>
+<li>Inicia un despliegue y aumenta la capacidad del ASG a mitad. Observa el despliegue de seguimiento.</li>
+</ol>
+<p>Limpieza: application de CodeDeploy, ASG, launch template, ALB, target group, asociación de SSM, bucket y roles.</p>
+<h2 id="20-repaso-rapido">20. Repaso rápido</h2>
+<ul>
+<li>Agente solo en EC2/On-Premises; polling saliente por 443.</li>
+<li>Lambda y ECS: siempre blue/green. On-premises: siempre in-place.</li>
+<li>In-place sin LB: ApplicationStop, DownloadBundle, BeforeInstall, Install, AfterInstall, ApplicationStart, ValidateService.</li>
+<li>Con LB: los tres Block al principio y los tres Allow al final.</li>
+<li>Sin scripts: DownloadBundle, Install, BlockTraffic, AllowTraffic.</li>
+<li><code>ApplicationStop</code> usa la revisión anterior.</li>
+<li>ECS: pruebas en <code>AfterAllowTestTraffic</code>.</li>
+<li>Hooks de Lambda y ECS: <code>PutLifecycleEventHookExecutionStatus</code> en menos de una hora.</li>
+<li>Por defecto <code>OneAtATime</code>. <code>AllAtOnce</code> es correcto con una sola instancia buena.</li>
+<li>Mínimo sano en porcentaje: redondeo hacia arriba.</li>
+<li>NLB con ECS: solo all-at-once.</li>
+<li><code>file_exists_behavior</code>: DISALLOW por defecto.</li>
+<li>Rollback = despliegue nuevo de la última revisión correcta.</li>
+<li>Instance profile descarga; service role orquesta.</li>
+<li>Bucket de la revisión en la misma Región que las instancias.</li>
+<li>Logs: <code>scripts.log</code> por despliegue y <code>codedeploy-agent.log</code>.</li>
+</ul>
+<h2 id="21-fuentes">21. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/welcome.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/welcome.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCodeDeployRoleForECS.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCodeDeployRoleForECS.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCodeDeployRoleForECSLimited.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCodeDeployRoleForECSLimited.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCodeDeployRoleForLambda.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCodeDeployRoleForLambda.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-resources.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-resources.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-files.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-files.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-permissions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-permissions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-health.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-health.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling-suspend-processes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling-suspend-processes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-elastic-load-balancing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-elastic-load-balancing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-create-prerequisites.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-create-prerequisites.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-rollback-and-redeploy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-rollback-and-redeploy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-configure-advanced-options.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-configure-advanced-options.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-create-blue-green.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-create-blue-green.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-steps-ecs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-steps-ecs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-tagging.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-tagging.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/vpc-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/vpc-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/monitoring-cloudwatch-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/monitoring-cloudwatch-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/codedeploy_IAM_role.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/codedeploy_IAM_role.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/codedeploy-agent.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/codedeploy-agent.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/codedeploy-agent-operations-install-ssm.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/codedeploy-agent-operations-install-ssm.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-agent-configuration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-agent-configuration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/getting-started-create-iam-instance-profile.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/getting-started-create-iam-instance-profile.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/on-premises-instances-register.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/on-premises-instances-register.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/monitoring-sns-event-notifications-create-trigger.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/monitoring-sns-event-notifications-create-trigger.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-bluegreen.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-bluegreen.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="04a-sdlc-codedeploy"> Capítulo estudiado</label><div class="pn"><a href="03-sdlc-artefactos.html">Anterior: Dominio 1.3: construir y gestionar artefactos</a><a href="04b-sdlc-estrategias-despliegue.html">Siguiente: Dominio 1.4 (parte B): estrategias de despliegue</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</a><a class="d2" href="#2-conceptos-y-plataformas">2. Conceptos y plataformas</a><a class="d2" href="#3-appspec-para-ec2-on-premises">3. AppSpec para EC2/On-Premises</a><a class="d3" href="#3-1-file-exists-behavior">3.1 file_exists_behavior</a><a class="d3" href="#3-2-variables-de-entorno-de-los-scripts">3.2 Variables de entorno de los scripts</a><a class="d2" href="#4-hooks-de-ec2-on-premises-orden-exacto">4. Hooks de EC2/On-Premises: orden exacto</a><a class="d3" href="#4-1-in-place">4.1 In-place</a><a class="d3" href="#4-2-particularidades-de-applicationstop">4.2 Particularidades de ApplicationStop</a><a class="d3" href="#4-3-blue-green-en-ec2">4.3 Blue/green en EC2</a><a class="d3" href="#4-4-lanzamiento-y-terminacion-por-auto-scaling">4.4 Lanzamiento y terminación por Auto Scaling</a><a class="d2" href="#5-appspec-y-hooks-para-ecs">5. AppSpec y hooks para ECS</a><a class="d2" href="#6-appspec-y-hooks-para-lambda">6. AppSpec y hooks para Lambda</a><a class="d3" href="#6-1-la-funcion-hook">6.1 La función hook</a><a class="d2" href="#7-deployment-configurations">7. Deployment configurations</a><a class="d3" href="#7-1-ec2-on-premises">7.1 EC2/On-Premises</a><a class="d3" href="#7-2-minimum-healthy-hosts">7.2 Minimum healthy hosts</a><a class="d3" href="#7-3-ecs">7.3 ECS</a><a class="d3" href="#7-4-lambda">7.4 Lambda</a><a class="d2" href="#8-deployment-groups">8. Deployment groups</a><a class="d3" href="#8-1-tag-groups-or-dentro-and-entre-grupos">8.1 Tag groups: OR dentro, AND entre grupos</a><a class="d3" href="#8-2-creacion-completa">8.2 Creación completa</a><a class="d3" href="#8-3-permisos">8.3 Permisos</a><a class="d2" href="#9-integracion-con-elastic-load-balancing">9. Integración con Elastic Load Balancing</a><a class="d2" href="#10-integracion-con-auto-scaling">10. Integración con Auto Scaling</a><a class="d3" href="#10-1-como-funciona">10.1 Cómo funciona</a><a class="d3" href="#10-2-instancias-lanzadas-durante-un-despliegue">10.2 Instancias lanzadas durante un despliegue</a><a class="d3" href="#10-3-blue-green-con-asg">10.3 Blue/green con ASG</a><a class="d2" href="#11-rollback">11. Rollback</a><a class="d3" href="#11-1-que-es">11.1 Qué es</a><a class="d3" href="#11-2-que-se-revierte-y-que-no">11.2 Qué se revierte y qué no</a><a class="d3" href="#11-3-rollback-por-plataforma">11.3 Rollback por plataforma</a><a class="d3" href="#11-4-alarmas">11.4 Alarmas</a><a class="d2" href="#12-notificaciones">12. Notificaciones</a><a class="d2" href="#13-el-agente-de-codedeploy">13. El agente de CodeDeploy</a><a class="d3" href="#13-1-instalacion">13.1 Instalación</a><a class="d3" href="#13-2-ficheros-importantes">13.2 Ficheros importantes</a><a class="d3" href="#13-3-vpc-privada">13.3 VPC privada</a><a class="d3" href="#13-4-instancias-on-premises">13.4 Instancias on-premises</a><a class="d2" href="#14-codedeploy-con-cloudformation-y-multi-cuenta">14. CodeDeploy con CloudFormation y multi-cuenta</a><a class="d2" href="#15-cuotas">15. Cuotas</a><a class="d2" href="#16-tablas-de-decision">16. Tablas de decisión</a><a class="d2" href="#17-trampas-y-distractores-tipicos">17. Trampas y distractores típicos</a><a class="d2" href="#18-troubleshooting">18. Troubleshooting</a><a class="d3" href="#18-1-tabla">18.1 Tabla</a><a class="d3" href="#18-2-orden-de-diagnostico">18.2 Orden de diagnóstico</a><a class="d2" href="#19-laboratorio-opcional">19. Laboratorio opcional</a><a class="d2" href="#20-repaso-rapido">20. Repaso rápido</a><a class="d2" href="#21-fuentes">21. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

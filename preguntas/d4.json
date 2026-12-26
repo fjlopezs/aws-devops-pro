@@ -1,0 +1,1050 @@
+[
+ {
+  "id": "D4-001",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A company runs a memory-bound application on Amazon EC2 instances in an Auto Scaling group. Instances are replaced several times a day. The operations team needs one alarm on the average memory utilization of the whole group, and the alarm must keep working as instances come and go. Detailed monitoring is already enabled. Which solution meets these requirements with the LEAST operational overhead?",
+  "options": {
+   "A": "Create an alarm on the MemoryUtilization metric in the AWS/EC2 namespace, using the AutoScalingGroupName dimension that detailed monitoring adds.",
+   "B": "Install the CloudWatch agent, and set aggregation_dimensions to AutoScalingGroupName for the memory metric. Alarm on the aggregated metric.",
+   "C": "Install the CloudWatch agent with its default configuration, and use an EventBridge rule and a Lambda function to create an alarm for each instance at launch.",
+   "D": "Install the CloudWatch agent with the InstanceId dimension, and create an alarm on a SEARCH expression that returns the memory metric of every instance in the group."
+  },
+  "answer": [
+   "B"
+  ],
+  "explanation": "La memoria solo se obtiene con el CloudWatch agent. Como CloudWatch no agrega métricas personalizadas entre dimensiones, `aggregation_dimensions` hace que el agente publique además una serie por `AutoScalingGroupName`. Esa serie es estable aunque cambien los `InstanceId`.",
+  "why_not": {
+   "A": "EC2 no publica memoria, con o sin detailed monitoring: el hipervisor no ve el uso interno del sistema operativo.",
+   "C": "Funciona a nivel de instancia, pero no mide el promedio del grupo y agrega código y alarmas que hay que limpiar.",
+   "D": "`SEARCH` devuelve varias series y no se admite como expresión de una alarma."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html"
+  ]
+ },
+ {
+  "id": "D4-002",
+  "domain": 4,
+  "task": "4.1",
+  "type": "multiple",
+  "question": "A company uses AWS Organizations and has 60 application accounts. Security requires that selected CloudWatch Logs log groups from every account be streamed in near real time to an Amazon Kinesis data stream in a central logging account. New accounts are added every month, and onboarding must not require policy changes in the central account. The stream and all log groups are in the same Region. Which combination of steps meets these requirements? (Choose two.)",
+  "options": {
+   "A": "In the central account, create a CloudWatch Logs destination for the stream, with an access policy that allows logs:PutSubscriptionFilter for the organization ID.",
+   "B": "In each application account, create a subscription filter that specifies the ARN of the central Kinesis data stream and an IAM role that the central account trusts.",
+   "C": "In the central account, attach a resource policy to the stream that lists each application account ID, and update the list when an account is created.",
+   "D": "In each application account, create a subscription filter that specifies the ARN of the central CloudWatch Logs destination.",
+   "E": "In each application account, schedule a Lambda function that runs CreateExportTask every five minutes and writes the exported objects to the central stream."
+  },
+  "answer": [
+   "A",
+   "D"
+  ],
+  "explanation": "El patrón entre cuentas usa un CloudWatch Logs destination en la cuenta receptora, con un rol que escribe en el stream y una access policy. Con `aws:PrincipalOrgID` la política cubre las cuentas futuras. Cada cuenta de origen crea su subscription filter hacia el ARN del destination.",
+  "why_not": {
+   "B": "Un subscription filter solo puede apuntar directamente a un stream de la misma cuenta. Entre cuentas hace falta un destination.",
+   "C": "Obliga a cambiar la política con cada cuenta nueva y no sustituye al destination de CloudWatch Logs.",
+   "E": "`CreateExportTask` exporta por lotes a S3, no a Kinesis, y los datos pueden tardar hasta 12 horas en estar disponibles."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CrossAccountSubscriptions.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateDestination.html"
+  ]
+ },
+ {
+  "id": "D4-003",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A DevOps engineer must encrypt an existing CloudWatch Logs log group with a customer managed KMS key. The engineer runs the associate-kms-key command and receives an error stating that the key does not exist or is not allowed to be used with the log group. The engineer's IAM role has full kms and logs permissions, and the symmetric key is enabled in the same Region and account. What should the engineer do?",
+  "options": {
+   "A": "Create an asymmetric RSA key in the same Region, grant the IAM role kms:Encrypt on it, and associate that key with the log group instead.",
+   "B": "Add a grant on the key for the IAM role of each application that writes to the log group, and then run the command again.",
+   "C": "Allow the logs service principal of the Region to use the key in its key policy, scoped with a log group encryption context condition.",
+   "D": "Delete the log group and create it again with the KMS key, because a key can be associated only when a log group is created."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "CloudWatch Logs llama a KMS como `logs.REGION.amazonaws.com`, de modo que la key policy debe autorizar a ese principal. Los permisos de IAM del operador no lo sustituyen. La condición sobre `kms:EncryptionContext:aws:logs:arn` limita el uso a los log groups previstos.",
+  "why_not": {
+   "A": "CloudWatch Logs solo admite claves simétricas.",
+   "B": "Quien cifra es el servicio CloudWatch Logs, no la aplicación que escribe los eventos.",
+   "D": "La clave se puede asociar a un log group existente con la CLI o la API. El problema es la key policy."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html"
+  ]
+ },
+ {
+  "id": "D4-004",
+  "domain": 4,
+  "task": "4.1",
+  "type": "multiple",
+  "question": "A company must keep application logs in Amazon S3 for analytics. A CloudWatch Logs log group already contains 18 months of data that must be copied once. From now on, new events must arrive in S3 within minutes, without servers to manage and without custom code. Which combination of steps meets these requirements? (Choose two.)",
+  "options": {
+   "A": "Create a subscription filter with an empty filter pattern, and set its start time to 18 months ago so that Firehose also delivers the existing events.",
+   "B": "Create a subscription filter on the log group that delivers to an Amazon Data Firehose stream with the S3 bucket as its destination.",
+   "C": "Use Amazon EventBridge Scheduler to start a CreateExportTask operation every minute for the most recent minute of log events.",
+   "D": "Change the log group class to Infrequent Access so that CloudWatch Logs moves older events to the S3 bucket automatically.",
+   "E": "Run a CreateExportTask operation that covers the existing time range and targets the S3 bucket."
+  },
+  "answer": [
+   "B",
+   "E"
+  ],
+  "explanation": "Son dos necesidades distintas. La tarea de exportación copia el histórico en un lote. El subscription filter con Firehose cubre el flujo continuo sin código ni servidores.",
+  "why_not": {
+   "A": "Los subscription filters no son retroactivos: solo entregan eventos nuevos y no tienen una fecha de inicio.",
+   "C": "Los datos pueden tardar hasta 12 horas en estar listos para exportar y solo hay una tarea activa por cuenta.",
+   "D": "La clase no se puede cambiar después de crear el log group y no mueve datos a tu bucket."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/S3Export.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html"
+  ]
+ },
+ {
+  "id": "D4-005",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A team created a metric filter that counts lines containing the word ERROR in a busy application log group and publishes the value 1 for each match. An alarm watches the Sum of the metric. The application logs constantly but errors are rare, so the alarm spends most of its time in INSUFFICIENT_DATA and nobody trusts it. The team wants the alarm to show OK while the application is logging without errors. What is the SIMPLEST change?",
+  "options": {
+   "A": "Add a dimension for the log stream name to the metric transformation so that each stream reports its own data points.",
+   "B": "Set the default value of the metric transformation to 0, so that log events without a match also produce data points.",
+   "C": "Publish the metric at high resolution, and reduce the alarm period to 10 seconds so that missing periods are shorter.",
+   "D": "Replace the metric filter with a scheduled Lambda function that runs a Logs Insights query each minute and calls PutMetricData with the count."
+  },
+  "answer": [
+   "B"
+  ],
+  "explanation": "El default value se publica cuando llegan eventos y ninguno coincide con el patrón. Como la aplicación escribe de forma constante, la métrica tendrá datos con valor 0 y la alarma quedará en `OK`.",
+  "why_not": {
+   "A": "Las dimensiones multiplican las métricas, no crean datos sin coincidencias, y además son incompatibles con un default value.",
+   "C": "Una resolución mayor produce aún más períodos vacíos.",
+   "D": "Funciona, pero añade código, costo de consultas y mantenimiento a algo que el metric filter ya resuelve."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html"
+  ]
+ },
+ {
+  "id": "D4-006",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A Lambda function processes payments at very high concurrency. The team needs custom metrics for processing time by payment provider, and must also be able to search individual events by transaction ID. The current code calls PutMetricData synchronously, which adds latency and is throttled at peak. Which solution meets these requirements?",
+  "options": {
+   "A": "Write events in embedded metric format, with the provider as a dimension and the transaction ID as a property that is not a dimension.",
+   "B": "Write events in embedded metric format, with both the provider and the transaction ID as dimensions so that both are searchable.",
+   "C": "Keep PutMetricData, but call it from an asynchronous Lambda extension with one statistic set per transaction ID.",
+   "D": "Enable Lambda Insights on the function, and add the provider and the transaction ID to its performance log events as custom fields."
+  },
+  "answer": [
+   "A"
+  ],
+  "explanation": "Con EMF la función solo escribe un log y CloudWatch extrae las métricas de forma asíncrona, sin latencia por llamadas. Las dimensiones deben ser de baja cardinalidad. El resto de campos permanece en el evento y se busca con Logs Insights.",
+  "why_not": {
+   "B": "Cada transaction ID crearía una métrica personalizada distinta, con un costo muy alto.",
+   "C": "Conserva las llamadas a la API y su throttling, y usa el identificador de alta cardinalidad como métrica.",
+   "D": "Lambda Insights publica métricas del entorno de ejecución, no métricas de negocio por proveedor."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html"
+  ]
+ },
+ {
+  "id": "D4-007",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A company sends CloudWatch metrics to a third-party observability platform. The platform currently polls the CloudWatch API from its own account. Metrics arrive up to ten minutes late, and the polling causes API throttling as the number of resources grows. The company needs lower latency and wants to send only the AWS/EC2, AWS/RDS, and AWS/ApplicationELB namespaces. Which solution should a DevOps engineer implement?",
+  "options": {
+   "A": "Request a quota increase for GetMetricData, and configure the platform to poll the three namespaces every 30 seconds from several IAM roles.",
+   "B": "Install the CloudWatch agent on all instances, and configure it to forward the three namespaces to the platform endpoint.",
+   "C": "Create an EventBridge rule for metric updates in the three namespaces, with an API destination that targets the platform.",
+   "D": "Create a metric stream with include filters for the three namespaces, and deliver it through Amazon Data Firehose to the platform."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "Los metric streams envían las métricas de forma continua a Firehose, que entrega a endpoints HTTP de proveedores. Los filtros de inclusión limitan los namespaces y el costo.",
+  "why_not": {
+   "A": "Mantiene el modelo de polling, que es la causa del retraso y del throttling.",
+   "B": "El agente recolecta datos del sistema operativo. No reenvía métricas que publican los servicios de AWS.",
+   "C": "CloudWatch no emite un evento por cada datapoint; solo por cambios de estado de alarmas."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Metric-Streams.html"
+  ]
+ },
+ {
+  "id": "D4-008",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "To reduce cost, a team created the log groups of a new service with the Infrequent Access log class. The service now runs in production, and the team must raise an alarm within minutes when a JSON log event contains a status of 500 or higher. Attempts to create a metric filter on the log groups fail. What should the team do?",
+  "options": {
+   "A": "Modify the existing log groups to use the Standard class, and then create the metric filter with a JSON pattern.",
+   "B": "Create a subscription filter on the existing log groups that invokes a Lambda function, which publishes the metric.",
+   "C": "Create new log groups with the Standard class, redirect the service to them, and create the metric filter there.",
+   "D": "Change the application to write embedded metric format events to the existing log groups, and alarm on the extracted metric."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "Infrequent Access, ahora llamada Essentials, no admite metric filters, subscription filters, Live Tail ni EMF. Como la clase es inmutable, hay que crear log groups Standard y dirigir allí los logs.",
+  "why_not": {
+   "A": "La clase de un log group no se puede cambiar después de crearlo.",
+   "B": "Los subscription filters tampoco están disponibles en esa clase.",
+   "D": "La extracción de métricas de EMF también requiere la clase Standard."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html"
+  ]
+ },
+ {
+  "id": "D4-009",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A company runs an Amazon ECS service on AWS Fargate. The task definition uses FireLens with a Fluent Bit sidecar to send application logs to an Amazon Data Firehose stream. The tasks start normally, but no logs arrive, and the Fluent Bit container logs show AccessDeniedException for firehose:PutRecordBatch. The task execution role already allows this action. What should a DevOps engineer do?",
+  "options": {
+   "A": "Add a policy that allows firehose:PutRecordBatch on the stream to the task role, and deploy the task definition with that role.",
+   "B": "Add the AmazonECSTaskExecutionRolePolicy managed policy to the task execution role, and force a new deployment of the service.",
+   "C": "Attach a resource policy to the Firehose stream that trusts the ecs-tasks.amazonaws.com service principal.",
+   "D": "Create an interface VPC endpoint for Firehose, and associate it with the subnets and the security group of the tasks."
+  },
+  "answer": [
+   "A"
+  ],
+  "explanation": "En FireLens, el sidecar es un contenedor de la tarea y usa las credenciales del task role. El execution role lo usa la plataforma ECS para descargar imágenes, leer secretos y el driver `awslogs`.",
+  "why_not": {
+   "B": "Esa política cubre la descarga de imágenes y `awslogs`. El execution role no se entrega a los contenedores.",
+   "C": "La llamada la hace el contenedor con las credenciales del task role, no el servicio ECS.",
+   "D": "Un problema de red daría un timeout. `AccessDeniedException` indica que la llamada llegó y fue denegada por permisos."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_firelens.html"
+  ]
+ },
+ {
+  "id": "D4-010",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "An Amazon Data Firehose stream delivers JSON events to Amazon S3 in the default date-based prefix. Analysts query the data in Amazon Athena, almost always filtering by the tenant_id field, and the scanned data is very expensive. The company wants objects organized by tenant and stored in a columnar format. The company wants to avoid custom code. Which solution meets these requirements?",
+  "options": {
+   "A": "Update the existing stream to enable dynamic partitioning on tenant_id, and add a Lambda transformation that converts records to Parquet.",
+   "B": "Create a new stream with dynamic partitioning through a jq expression for tenant_id and with record format conversion to Parquet.",
+   "C": "Keep the stream, and create an S3 Lifecycle rule that moves each object to a prefix named after its tenant and converts it to Parquet.",
+   "D": "Create a new stream for each tenant with record format conversion to Parquet, and change the producers to select the stream by tenant."
+  },
+  "answer": [
+   "B"
+  ],
+  "explanation": "El particionado dinámico solo se activa al crear el stream, así que se necesita uno nuevo. La expresión jq extrae `tenant_id` y la conversión integrada escribe Parquet con un esquema de Glue, sin código.",
+  "why_not": {
+   "A": "El particionado dinámico no se puede activar en un stream existente, y la Lambda es código innecesario.",
+   "C": "Lifecycle cambia la clase de almacenamiento o elimina objetos. No los reorganiza ni convierte su formato.",
+   "D": "Exige cambiar los productores y administrar un stream por cliente."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/firehose/latest/dev/dynamic-partitioning-enable.html",
+   "https://docs.aws.amazon.com/firehose/latest/dev/record-format-conversion.html"
+  ]
+ },
+ {
+  "id": "D4-011",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A company created an account-level subscription filter policy that sends all CloudWatch Logs log groups to an Amazon Data Firehose stream. Firehose writes to Amazon S3, and an S3 event invokes a Lambda function that indexes each object. Within an hour, log ingestion and Firehose costs grew sharply, although application traffic did not change. What should a DevOps engineer do to correct the problem while keeping new application log groups covered?",
+  "options": {
+   "A": "Set the retention of all log groups to one day, and increase the Firehose buffer size to 128 MB to reduce the number of S3 objects.",
+   "B": "Delete the account-level policy, and create an individual subscription filter on each application log group.",
+   "C": "Set reserved concurrency on the indexing function to 1 so that it produces fewer log events during delivery.",
+   "D": "Update the account-level policy with selection criteria that exclude the log group of the indexing function."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "Los logs de la función de indexación también se envían a Firehose, generan nuevos objetos y vuelven a invocar la función: es una recursión. `selection-criteria` excluye los log groups que participan en la entrega y conserva la cobertura automática del resto.",
+  "why_not": {
+   "A": "Reduce almacenamiento y objetos, pero el bucle continúa generando ingesta.",
+   "B": "Rompe el bucle, pero los log groups nuevos quedarían sin cubrir.",
+   "C": "Ralentiza el bucle y retrasa el procesamiento, sin eliminar la causa."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions-recursion-prevention.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters-AccountLevel.html"
+  ]
+ },
+ {
+  "id": "D4-012",
+  "domain": 4,
+  "task": "4.1",
+  "type": "multiple",
+  "question": "A company has several hundred Amazon EC2 Linux instances that are managed by AWS Systems Manager. The company must collect memory metrics and application log files with one shared configuration. Tagged instances launched in the future must be configured automatically, and configuration updates must not require new AMIs. Which combination of steps meets these requirements? (Choose three.)",
+  "options": {
+   "A": "Store the CloudWatch agent configuration in a Parameter Store parameter whose name starts with AmazonCloudWatch-.",
+   "B": "Attach the CloudWatchAgentAdminPolicy managed policy to the instance role so that every instance can write its own configuration.",
+   "C": "Attach the CloudWatchAgentServerPolicy managed policy to the instance role.",
+   "D": "Use Run Command one time to install and configure the agent on all instances that currently have the tag.",
+   "E": "Enable detailed monitoring on the instances, and configure the SSM Agent to forward memory metrics and log files.",
+   "F": "Create State Manager associations that target the tag and run AWS-ConfigureAWSPackage and AmazonCloudWatch-ManageAgent."
+  },
+  "answer": [
+   "A",
+   "C",
+   "F"
+  ],
+  "explanation": "Parameter Store centraliza la configuración y el prefijo `AmazonCloudWatch-` coincide con lo que permite `CloudWatchAgentServerPolicy`. State Manager mantiene las asociaciones sobre instancias actuales y futuras con el tag.",
+  "why_not": {
+   "B": "Permite escribir en Parameter Store y excede lo que necesita un servidor. Solo hace falta donde se genera la configuración.",
+   "D": "Una ejecución única no alcanza a las instancias que se lancen después.",
+   "E": "Detailed monitoring no incluye memoria, y SSM Agent no recolecta esas métricas."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/prerequisites.html",
+   "https://aws.amazon.com/blogs/mt/getting-started-with-cloudwatch-agent-and-collectd/",
+   "https://repost.aws/knowledge-center/unified-cloudwatch-agent"
+  ]
+ },
+ {
+  "id": "D4-013",
+  "domain": 4,
+  "task": "4.1",
+  "type": "single",
+  "question": "A DevOps engineer enables classic access logging to Amazon S3 for an Application Load Balancer. The bucket is in the same Region, and its policy allows the Elastic Load Balancing log delivery service principal to put objects in the correct prefix. The bucket's default encryption is SSE-KMS with a customer managed key. Enabling access logs fails with an access denied error. What should the engineer do?",
+  "options": {
+   "A": "Add the elasticloadbalancing service principal to the key policy, and enable S3 Bucket Keys on the bucket.",
+   "B": "Attach an IAM role to the load balancer that allows s3:PutObject on the bucket and kms:GenerateDataKey on the key.",
+   "C": "Change the default encryption of the bucket to SSE-S3, or deliver the logs to another bucket that uses SSE-S3.",
+   "D": "Move the bucket to a dedicated logging account, and grant the load balancer account access through the bucket ACL."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "Para la entrega clásica de access logs del ALB a S3, la única opción de cifrado del lado del servidor admitida es SSE-S3. El resto de la configuración descrita es correcta.",
+  "why_not": {
+   "A": "La entrega clásica de access logs del ALB a S3 no admite SSE-KMS, aunque la key policy sea amplia.",
+   "B": "Un ALB no usa un rol de IAM tuyo para entregar sus access logs.",
+   "D": "El bucket puede estar en otra cuenta, pero eso no cambia la limitación de cifrado."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/elasticloadbalancing/latest/application/enable-access-logging.html"
+  ]
+ },
+ {
+  "id": "D4-014",
+  "domain": 4,
+  "task": "4.1",
+  "type": "multiple",
+  "question": "A financial company centralizes audit logs in an Amazon S3 bucket. Regulations require that log objects cannot be deleted or altered by anyone, including administrators, for seven years. After the first 90 days the logs are almost never read, and a retrieval time of up to two days is acceptable. The company wants the lowest storage cost. Which combination of steps meets these requirements? (Choose two.)",
+  "options": {
+   "A": "Enable S3 Object Lock with a seven-year default retention period in governance mode, and restrict the bucket policy to administrators.",
+   "B": "Enable S3 Object Lock with a seven-year default retention period in compliance mode.",
+   "C": "Enable S3 Versioning with MFA delete, and configure CloudTrail log file validation to block changes to the objects.",
+   "D": "Create a lifecycle rule that transitions objects to S3 Glacier Deep Archive after 90 days.",
+   "E": "Create a lifecycle rule that transitions objects to S3 Glacier Instant Retrieval after 90 days and keeps them there for seven years."
+  },
+  "answer": [
+   "B",
+   "D"
+  ],
+  "explanation": "Compliance mode impide borrar o acortar la retención a cualquier usuario, incluido root. Deep Archive es la clase de menor costo y su recuperación, de hasta 48 horas, cabe en el margen aceptado. Las transiciones de clase son compatibles con Object Lock.",
+  "why_not": {
+   "A": "En governance mode, quien tenga `s3:BypassGovernanceRetention` puede borrar los objetos.",
+   "C": "MFA delete permite borrar a quien tenga el dispositivo, y la validación detecta cambios pero no los impide.",
+   "E": "Cumple con el acceso, pero cuesta más que Deep Archive y el escenario tolera hasta dos días de recuperación."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html",
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html"
+  ]
+ },
+ {
+  "id": "D4-015",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "An application has separate CloudWatch alarms for latency, error rate, and unhealthy hosts, and each one pages the on-call engineer. A single incident produces several pages, and every deployment triggers false pages for a few minutes. An alarm named DeploymentInProgress is in ALARM state during deployments. The team wants one page only when errors and latency are both high, and none during deployments. Which solution requires the LEAST effort?",
+  "options": {
+   "A": "Send the existing alarms to an SQS queue, and write a Lambda function that correlates them, checks the deployment state, and pages through Amazon SNS.",
+   "B": "Increase the evaluation periods of every alarm to more than the longest deployment duration, and keep the paging action on each alarm.",
+   "C": "Create a metric math alarm that adds the latency and error metrics, and disable its actions manually before each deployment.",
+   "D": "Move the paging action to a composite alarm that combines both conditions and uses DeploymentInProgress as its actions suppressor."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "Una composite alarm con `ALARM(errores) AND ALARM(latencia)` genera un solo aviso. El actions suppressor silencia sus acciones mientras la alarma de despliegue está activa, sin código.",
+  "why_not": {
+   "A": "Reproduce con código propio lo que una composite alarm hace de forma nativa.",
+   "B": "Retrasa la detección de incidentes reales y mantiene varios avisos por incidente.",
+   "C": "Sumar latencia y errores no expresa que ambos estén altos, y el paso manual es propenso a olvidos."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-combining.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarm-suppression.html"
+  ]
+ },
+ {
+  "id": "D4-016",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "A nightly batch job publishes a custom metric named JobCompleted with a value of 1 when it finishes. The job is expected once every 24 hours. Last week the scheduler failed, the job never started, and nobody was notified, because the alarm remained in INSUFFICIENT_DATA. Which change ensures that the team is notified when the job does not run?",
+  "options": {
+   "A": "Configure the alarm to treat missing data as breaching, so that a day without a data point changes it to the ALARM state.",
+   "B": "Configure the alarm to treat missing data as notBreaching, and add a second notification action for the OK state.",
+   "C": "Create a metric filter that counts ERROR entries in the log group of the job, and alarm when the count is greater than zero.",
+   "D": "Replace the static threshold with an anomaly detection band so that CloudWatch learns the normal completion time of the job."
+  },
+  "answer": [
+   "A"
+  ],
+  "explanation": "Cuando la ausencia del dato es el problema, como en un heartbeat, `TreatMissingData=breaching` hace que los períodos vacíos cuenten como incumplimiento y la alarma pase a `ALARM`.",
+  "why_not": {
+   "B": "Con `notBreaching`, la ausencia de datos se interpreta como normal y oculta el fallo.",
+   "C": "Si el job no arranca, no escribe logs y no hay errores que contar.",
+   "D": "El modelo analiza valores publicados. No es la forma directa de detectar que falta un heartbeat."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/alarms-and-missing-data.html"
+  ]
+ },
+ {
+  "id": "D4-017",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "An online store has request volumes that vary by hour and by day of the week. A static alarm on low request count fires every night, and when the threshold is lowered it misses daytime outages. The operations team wants to detect unusual drops and spikes at any hour without maintaining thresholds or code. Which solution should a DevOps engineer implement?",
+  "options": {
+   "A": "Create two static alarms, and use EventBridge Scheduler to enable the daytime alarm in the morning and the nighttime alarm in the evening.",
+   "B": "Create an alarm with a period of one day so that hourly differences in the request count are averaged out.",
+   "C": "Create an alarm that uses an anomaly detection band on the request count, and evaluate values above and below the band.",
+   "D": "Create a Contributor Insights rule on the access logs, and alarm when the number of unique contributors changes."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "Anomaly detection aprende patrones por hora, día y semana y calcula una banda esperada. Con la comparación por encima y por debajo de la banda se detectan picos y caídas sin umbrales manuales.",
+  "why_not": {
+   "A": "Hay que mantener umbrales y horarios, y no contempla las diferencias entre días de la semana.",
+   "B": "Suaviza la variación, pero una caída de una hora pasaría inadvertida o se detectaría muy tarde.",
+   "D": "Identifica los principales contribuyentes. No modela la estacionalidad del tráfico."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Anomaly_Detection.html"
+  ]
+ },
+ {
+  "id": "D4-018",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "Developers instrumented a microservices application with AWS X-Ray and store the customer ID in each segment. When support reports a problem for one customer, the developers cannot find that customer's traces with a filter expression, although they can see the ID when they open an individual trace. Sampling is confirmed to include the affected requests. What should the developers do?",
+  "options": {
+   "A": "Create an X-Ray group for each customer, with a filter expression that matches the customer ID in the metadata.",
+   "B": "Change the instrumentation to record the customer ID as an annotation, and use that key in the filter expression.",
+   "C": "Increase the fixed rate of the sampling rule to 100 percent so that all traces are indexed by their metadata.",
+   "D": "Move the customer ID to a separate metadata namespace, and enable active tracing on every downstream service."
+  },
+  "answer": [
+   "B"
+  ],
+  "explanation": "X-Ray indexa las annotations para usarlas en expresiones de filtro. La metadata admite cualquier objeto, pero solo se ve al abrir la traza, que es justo el síntoma descrito.",
+  "why_not": {
+   "A": "Las expresiones de filtro de los grupos tampoco pueden usar metadata, y un grupo por cliente no escala.",
+   "C": "El muestreo decide qué trazas se registran. La metadata no se indexa con ningún porcentaje.",
+   "D": "Cambiar el namespace de la metadata no la hace indexable."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/xray/latest/devguide/xray-concepts.html"
+  ]
+ },
+ {
+  "id": "D4-019",
+  "domain": 4,
+  "task": "4.2",
+  "type": "multiple",
+  "question": "A containerized application runs as an Amazon ECS service on AWS Fargate with the awsvpc network mode. The code is instrumented with the X-Ray SDK, but no traces appear in the console. The task definition contains only the application container, and the task role allows access only to a DynamoDB table. Which combination of changes will make the traces appear? (Choose two.)",
+  "options": {
+   "A": "Add the X-Ray write permissions to the task execution role, and enable ECS Exec on the service.",
+   "B": "Run the X-Ray daemon as an ECS daemon service, with one task on each container instance of the cluster.",
+   "C": "Add the X-Ray daemon to the task definition as a sidecar container that listens on UDP port 2000.",
+   "D": "Set TracingConfig to Active on the service so that the platform runs the daemon automatically.",
+   "E": "Add the X-Ray write permissions to the task role."
+  },
+  "answer": [
+   "C",
+   "E"
+  ],
+  "explanation": "El SDK envía segmentos por UDP a un daemon, que en Fargate debe ser un contenedor de la misma tarea. En `awsvpc` lo encuentra en localhost. El daemon necesita permisos de escritura de X-Ray en el task role. El SDK y el daemon están en modo de mantenimiento, pero el patrón sigue siendo válido.",
+  "why_not": {
+   "A": "El execution role lo usa la plataforma ECS. El daemon usa las credenciales del task role.",
+   "B": "En Fargate no hay instancias de contenedor que administrar, así que ese patrón corresponde a ECS sobre EC2.",
+   "D": "`TracingConfig: Active` es un ajuste de Lambda, no de ECS."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/xray/latest/devguide/xray-daemon-ecs.html"
+  ]
+ },
+ {
+  "id": "D4-020",
+  "domain": 4,
+  "task": "4.2",
+  "type": "multiple",
+  "question": "A company has 45 workload accounts in AWS Organizations, all operating in one Region. Site reliability engineers must view metrics, log groups, and X-Ray traces from all accounts in a single monitoring account while troubleshooting. Data must not be copied, and accounts created later must be included. Which combination of steps meets these requirements? (Choose two.)",
+  "options": {
+   "A": "Create a CloudWatch observability sink in the monitoring account, with a policy that allows links from the organization.",
+   "B": "Use a CloudFormation StackSet with automatic deployment to create an observability link in each workload account.",
+   "C": "Create an organization trail that delivers to an S3 bucket in the monitoring account, and query it with Amazon Athena.",
+   "D": "Create a metric stream and an account-level subscription filter in each workload account that deliver to the monitoring account.",
+   "E": "Create an IAM role in each workload account, and have the engineers switch roles in the console to inspect each account."
+  },
+  "answer": [
+   "A",
+   "B"
+  ],
+  "explanation": "Cross-account observability usa un sink en la monitoring account y un link en cada source account. Comparte métricas, logs y trazas sin copiarlos. La política con el ID de la organización y StackSets con despliegue automático cubren las cuentas nuevas.",
+  "why_not": {
+   "C": "CloudTrail registra llamadas de API. No ofrece métricas, logs de aplicación ni trazas.",
+   "D": "Copia los datos, no cubre las trazas y añade costo de entrega.",
+   "E": "Obliga a cambiar de cuenta y no da una vista única."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Unified-Cross-Account.html"
+  ]
+ },
+ {
+  "id": "D4-021",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "Several objects disappeared from an Amazon S3 bucket yesterday. A security engineer must identify which principal deletes objects in this bucket if it happens again. The account has one multi-Region trail with the default event configuration, and CloudTrail event history shows no DeleteObject calls. The solution must record calls reliably and minimize additional cost. What should the engineer do?",
+  "options": {
+   "A": "Enable CloudTrail Insights on the trail, and review the insights events for unusual write activity in the bucket.",
+   "B": "Extend the CloudTrail event history to one year, and filter it by the bucket name and by the DeleteObject event name.",
+   "C": "Enable S3 server access logging on every bucket in the account, and query the logs with Amazon Athena.",
+   "D": "Add an advanced event selector to the trail that logs S3 data events for deletions in this bucket."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "`DeleteObject` es un data event, que los trails no registran por defecto. Un advanced event selector permite limitarlo por bucket y por nombre de evento, lo que reduce el costo.",
+  "why_not": {
+   "A": "Insights señala volúmenes anómalos de API. No registra cada borrado de objetos por sí mismo.",
+   "B": "Event history guarda solo 90 días de management events, y no es ampliable.",
+   "C": "Se entregan en modo best effort, así que no son un registro fiable, y abarcar todos los buckets aumenta el costo."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html",
+   "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-concepts.html"
+  ]
+ },
+ {
+  "id": "D4-022",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "A company stores three years of Application Load Balancer access logs in Amazon S3 under date-based prefixes. Engineers run occasional SQL queries in Amazon Athena for a single day, but each query scans the entire data set. A previous attempt with a scheduled Glue crawler left new days unavailable until the crawler ran. Which solution reduces the scanned data and makes new days queryable immediately, with the LEAST maintenance?",
+  "options": {
+   "A": "Define the table with a date partition column that uses partition projection, and filter queries on that column.",
+   "B": "Run MSCK REPAIR TABLE from a Lambda function each time that a new log object is created in the bucket.",
+   "C": "Add a LIMIT clause to every query, and configure a workgroup that stops queries above a data scan limit.",
+   "D": "Load the logs into an Amazon OpenSearch Service domain, and keep three years of indexes in hot storage."
+  },
+  "answer": [
+   "A"
+  ],
+  "explanation": "Con partition projection, Athena calcula las particiones a partir de las propiedades de la tabla. No hay crawlers ni `ALTER TABLE ADD PARTITION`, y el filtro por fecha limita los datos leídos.",
+  "why_not": {
+   "B": "Añade código y ejecuciones constantes, y se vuelve lento cuando hay muchas particiones.",
+   "C": "El límite del workgroup cancela consultas. No reduce lo que necesitan leer, y `LIMIT` no actúa como filtro de partición.",
+   "D": "Un dominio permanente para consultas ocasionales es costoso y requiere administración."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/athena/latest/ug/create-alb-access-logs-table-partition-projection.html"
+  ]
+ },
+ {
+  "id": "D4-023",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "A Kinesis data stream with eight shards feeds five independent consumer applications that all use GetRecords. Write traffic is well below the shard limits. After the fifth consumer was added, GetRecords.IteratorAgeMilliseconds and ReadProvisionedThroughputExceeded increased for all consumers. Each consumer must process every record with low latency. What should a DevOps engineer do?",
+  "options": {
+   "A": "Increase the stream retention period to seven days so that the consumers have more time to read each record.",
+   "B": "Change the partition key to a random value so that records are distributed evenly across the eight shards.",
+   "C": "Register each application as an enhanced fan-out consumer, and read records with SubscribeToShard.",
+   "D": "Merge pairs of shards so that every GetRecords call returns more records and fewer calls are required."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "Los consumidores compartidos se reparten 2 MB/s y cinco llamadas `GetRecords` por segundo y shard. Enhanced fan-out da a cada consumidor registrado 2 MB/s por shard, con entrega push y menor latencia.",
+  "why_not": {
+   "A": "Evita perder datos, pero no reduce el retraso ni el throttling de lectura.",
+   "B": "La escritura no está saturada. El límite alcanzado es el de lectura compartida.",
+   "D": "Reduce el número de shards y, con ello, la capacidad total de lectura."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/streams/latest/dev/enhanced-consumers.html",
+   "https://docs.aws.amazon.com/streams/latest/dev/monitoring-with-cloudwatch.html"
+  ]
+ },
+ {
+  "id": "D4-024",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "Users report slow responses from an application that uses an Amazon RDS for PostgreSQL DB instance with gp3 storage. During the slow periods, CPUUtilization is about 25 percent, FreeableMemory is stable, and DatabaseConnections is far below the maximum. DiskQueueDepth and WriteLatency rise sharply, and the total of ReadIOPS and WriteIOPS stays flat at the provisioned value. What is the MOST appropriate action?",
+  "options": {
+   "A": "Change the DB instance to a class with twice the vCPUs, and keep the storage configuration.",
+   "B": "Modify the DB instance to increase the provisioned IOPS of its gp3 storage, and monitor the queue depth.",
+   "C": "Add Amazon RDS Proxy between the application and the database to pool and reuse connections.",
+   "D": "Enable RDS storage autoscaling with a maximum storage threshold that is twice the current size."
+  },
+  "answer": [
+   "B"
+  ],
+  "explanation": "Una cola de disco creciente con IOPS planas en el valor aprovisionado indica que el almacenamiento está saturado. En gp3 las IOPS se pueden aumentar de forma independiente del tamaño.",
+  "why_not": {
+   "A": "La CPU está al 25 %, así que el cómputo no es el cuello de botella.",
+   "C": "Las conexiones están lejos del máximo, y el proxy no aumenta las IOPS.",
+   "D": "Actúa cuando falta espacio libre, no cuando se agotan las IOPS."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/rds-metrics.html"
+  ]
+ },
+ {
+  "id": "D4-025",
+  "domain": 4,
+  "task": "4.2",
+  "type": "single",
+  "question": "A DevOps engineer encrypted an Amazon SNS topic with the AWS managed key alias/aws/sns to satisfy a security policy. Since then, CloudWatch alarms that notify the topic change to the ALARM state but no messages are delivered. The alarm history shows that the action failed because CloudWatch is not authorized to access the encryption key. The topic must remain encrypted. What should the engineer do?",
+  "options": {
+   "A": "Edit the key policy of alias/aws/sns to allow the cloudwatch.amazonaws.com service principal to decrypt and generate data keys.",
+   "B": "Add a statement to the SNS topic policy that allows cloudwatch.amazonaws.com to call kms:Decrypt on the topic.",
+   "C": "Attach an IAM role with kms:GenerateDataKey permissions to each alarm, and specify it as the alarm execution role.",
+   "D": "Encrypt the topic with a customer managed key whose policy grants CloudWatch kms:Decrypt and kms:GenerateDataKey*."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "CloudWatch necesita usar la clave para publicar en un topic cifrado. Eso exige una customer managed key cuya key policy autorice al principal `cloudwatch.amazonaws.com`.",
+  "why_not": {
+   "A": "Las políticas de las claves administradas por AWS no se pueden editar.",
+   "B": "Los permisos sobre una clave se dan en su key policy, no en la política del topic.",
+   "C": "Las acciones de SNS de una alarma no usan un rol de ejecución configurable."
+  },
+  "refs": [
+   "https://repost.aws/knowledge-center/cloudwatch-configure-alarm-sns"
+  ]
+ },
+ {
+  "id": "D4-026",
+  "domain": 4,
+  "task": "4.2",
+  "type": "multiple",
+  "question": "A company wants to detect software vulnerabilities in all Amazon EC2 instances and Amazon ECR images across its AWS organization. Scans must run continuously, without schedules or templates to maintain. The security team must receive a notification for each new critical finding. Which combination of steps meets these requirements with the LEAST operational overhead? (Choose two.)",
+  "options": {
+   "A": "Create assessment templates with the CVE rules package in every account, and start assessment runs with an hourly EventBridge schedule.",
+   "B": "Enable Amazon GuardDuty for the organization, and configure it to scan the software packages of instances and images for CVEs.",
+   "C": "Create an AWS Config rule that marks an instance as noncompliant when any of its installed packages has a known vulnerability.",
+   "D": "Designate a delegated administrator for Amazon Inspector, and enable scanning for all member accounts, including new ones.",
+   "E": "Create an EventBridge rule that matches critical Amazon Inspector findings and targets an Amazon SNS topic."
+  },
+  "answer": [
+   "D",
+   "E"
+  ],
+  "explanation": "El Inspector actual escanea EC2 y ECR de forma continua, sin plantillas. Un delegated administrator lo activa en toda la organización. Los hallazgos se publican en EventBridge, donde un patrón filtra por severidad y notifica con SNS.",
+  "why_not": {
+   "A": "Las assessment templates son de Inspector Classic, ya retirado, y requieren programar ejecuciones.",
+   "B": "GuardDuty detecta amenazas y comportamiento malicioso. No es un inventario de CVE en paquetes.",
+   "C": "Config evalúa la configuración de recursos. No contrasta paquetes con una base de datos de CVE."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/inspector/latest/user/what-is-inspector.html",
+   "https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html"
+  ]
+ },
+ {
+  "id": "D4-027",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "Worker instances in an Auto Scaling group process messages from an Amazon SQS queue. Each message takes about 2 seconds, and messages must be processed within 60 seconds of arrival. A target tracking policy on average CPU does not scale out when the queue grows, because the workers mostly wait on external APIs. Which scaling configuration should a DevOps engineer use?",
+  "options": {
+   "A": "A target tracking policy on ApproximateNumberOfMessagesVisible with a target of 30 messages for the whole queue.",
+   "B": "A target tracking policy on average CPU utilization with the target reduced from 60 percent to 10 percent.",
+   "C": "A target tracking policy on visible messages divided by in-service instances, with a target of 30.",
+   "D": "A scheduled scaling action that sets the desired capacity to the maximum during the hours when the queue usually grows."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "Backlog por instancia = mensajes visibles / instancias en servicio. El valor aceptable es la latencia tolerada entre el tiempo por mensaje: 60 / 2 = 30. Esta métrica sí es proporcional a la capacidad y se puede calcular con metric math.",
+  "why_not": {
+   "A": "El total de mensajes no varía en proporción a la capacidad del grupo, así que no es apto para target tracking.",
+   "B": "La CPU no refleja el trabajo pendiente en procesos que esperan a otros servicios.",
+   "D": "No responde a la carga real y mantiene capacidad ociosa."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-using-sqs-queue.html",
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html"
+  ]
+ },
+ {
+  "id": "D4-028",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "A web application runs in an Auto Scaling group behind an Application Load Balancer. The application process hung on two instances. The target group marked both as unhealthy and stopped sending them traffic, but the instances stayed in the group for hours, and the remaining instances were overloaded. New instances need four minutes to become ready. What should a DevOps engineer change?",
+  "options": {
+   "A": "Set the health check type of the Auto Scaling group to ELB, with a health check grace period of at least four minutes.",
+   "B": "Reduce the unhealthy threshold and the interval of the target group so that the load balancer replaces the instances sooner.",
+   "C": "Create an alarm on StatusCheckFailed_System for each instance, with the EC2 recover action.",
+   "D": "Enable cross-zone load balancing, and increase the deregistration delay of the target group to four minutes."
+  },
+  "answer": [
+   "A"
+  ],
+  "explanation": "Por defecto, el Auto Scaling group solo considera los status checks de EC2, que no ven la aplicación. Con el tipo ELB reemplaza también los targets unhealthy. El grace period evita terminar instancias que aún arrancan.",
+  "why_not": {
+   "B": "El balanceador solo deja de enviar tráfico. No reemplaza instancias, por rápido que las detecte.",
+   "C": "El fallo está en la aplicación. El status check del sistema sigue siendo correcto.",
+   "D": "Afecta al reparto y al drenado de conexiones, no al reemplazo de instancias."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/ec2-auto-scaling-health-checks.html"
+  ]
+ },
+ {
+  "id": "D4-029",
+  "domain": 4,
+  "task": "4.3",
+  "type": "multiple",
+  "question": "A company must ensure that no security group allows SSH from 0.0.0.0/0. Existing violations must be corrected, and future ones must be corrected automatically within minutes. The compliance status of every security group must be visible at any time. The company wants to avoid custom code. Which combination of steps meets these requirements? (Choose two.)",
+  "options": {
+   "A": "Create an EventBridge rule for AuthorizeSecurityGroupIngress events, with a Lambda function that revokes the offending rule.",
+   "B": "Deploy the restricted-ssh AWS Config managed rule, and associate an automatic remediation action that uses an AWS managed SSM Automation document.",
+   "C": "Create an IAM role that Systems Manager can assume to modify security groups, and pass it to the remediation as AutomationAssumeRole.",
+   "D": "Attach a service control policy that denies ec2:AuthorizeSecurityGroupIngress in all accounts of the organization.",
+   "E": "Enable VPC Flow Logs, and create a metric filter that raises an alarm when traffic to port 22 is accepted."
+  },
+  "answer": [
+   "B",
+   "C"
+  ],
+  "explanation": "Config evalúa los security groups existentes y los nuevos, muestra su cumplimiento y ejecuta la remediación con SSM Automation sin código. La automatización necesita un rol asumible por Systems Manager con permisos para modificar los grupos.",
+  "why_not": {
+   "A": "Requiere código, no corrige las infracciones existentes y no muestra el estado de cumplimiento.",
+   "D": "Bloquea todas las reglas de entrada, incluidas las legítimas, y no corrige las existentes.",
+   "E": "Detecta tráfico, no configuración, y no corrige nada."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/config/latest/developerguide/remediation.html",
+   "https://docs.aws.amazon.com/config/latest/developerguide/restricted-ssh.html",
+   "https://docs.aws.amazon.com/systems-manager-automation-runbooks/latest/userguide/automation-aws-disablepublicaccessforsecuritygroup.html"
+  ]
+ },
+ {
+  "id": "D4-030",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "A security team wants an email within minutes whenever someone deletes a CloudTrail trail or stops its logging. The email must be a readable sentence that includes the user ARN and the trail name, not raw JSON. A multi-Region trail already records management events. Which solution meets these requirements with the LEAST operational overhead?",
+  "options": {
+   "A": "Create a CloudWatch Logs metric filter for both API calls and an alarm that publishes to an Amazon SNS topic with an email subscription.",
+   "B": "Create an EventBridge rule for both API calls that invokes a Lambda function, which formats the message and publishes it to Amazon SNS.",
+   "C": "Schedule an Amazon Athena query over the CloudTrail bucket every five minutes, and send the results to an Amazon SNS topic.",
+   "D": "Create an EventBridge rule for both API calls that targets an Amazon SNS topic through an input transformer."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "EventBridge recibe las llamadas de API que registra CloudTrail. El input transformer extrae campos como el ARN y el nombre del trail y compone la frase, sin Lambda.",
+  "why_not": {
+   "A": "El mensaje de la alarma informa del umbral. No incluye el ARN del usuario ni el nombre del trail.",
+   "B": "Funciona, pero añade una función que mantener cuando EventBridge ya puede dar formato al mensaje.",
+   "C": "Depende del retraso de entrega a S3 y exige una programación y consultas continuas."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html"
+  ]
+ },
+ {
+  "id": "D4-031",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "A media company stores uploads in one Amazon S3 bucket. When an object larger than 100 MB is created under any prefix that matches uploads/*/raw/, three things must happen independently: a Step Functions workflow starts, a message goes to an SQS FIFO queue, and a copy of the event is retained so that it can be replayed later. Which solution meets these requirements with the LEAST custom code?",
+  "options": {
+   "A": "Configure three S3 event notifications for object creation with the same prefix, each with one of the required destinations.",
+   "B": "Enable EventBridge notifications on the bucket, create a rule that matches key and size with the required targets, and create an archive.",
+   "C": "Configure an S3 event notification to an SNS topic, and subscribe the workflow, the FIFO queue, and a DynamoDB table to the topic.",
+   "D": "Configure an S3 event notification to a Lambda function that checks the size, starts the workflow, sends the message, and stores the event."
+  },
+  "answer": [
+   "B"
+  ],
+  "explanation": "Con EventBridge activado en el bucket, el patrón filtra por comodines en la clave y por tamaño numérico. Una regla admite varios targets, incluidos Step Functions y SQS FIFO, y el archive permite reproducir eventos.",
+  "why_not": {
+   "A": "S3 no notifica directamente a Step Functions ni a SQS FIFO, y rechaza configuraciones solapadas para el mismo evento.",
+   "C": "Un topic estándar no entrega a SQS FIFO, y ni Step Functions ni DynamoDB son suscriptores de SNS.",
+   "D": "Funciona, pero concentra en código el filtrado, la distribución y el almacenamiento."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html",
+   "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-create-pattern-operators.html"
+  ]
+ },
+ {
+  "id": "D4-032",
+  "domain": 4,
+  "task": "4.3",
+  "type": "multiple",
+  "question": "An Amazon ECS cluster runs on EC2 instances in an Auto Scaling group with a fixed size. Service Auto Scaling increases the desired task count under load, but new tasks fail to be placed because of insufficient memory. In an earlier test, instances that were still running tasks were terminated during scale-in. The company wants the number of instances to follow the needs of the tasks. Which combination of steps meets these requirements? (Choose two.)",
+  "options": {
+   "A": "Associate the Auto Scaling group with the cluster through a capacity provider that has managed scaling enabled.",
+   "B": "Add a target tracking policy on the average CPU of the Auto Scaling group, in addition to the policy that Amazon ECS manages.",
+   "C": "Increase the maximum task count in Service Auto Scaling, and lower its target utilization to 30 percent.",
+   "D": "Configure a task placement strategy of spread across Availability Zones for the service.",
+   "E": "Enable managed termination protection on the capacity provider, and instance scale-in protection on the Auto Scaling group."
+  },
+  "answer": [
+   "A",
+   "E"
+  ],
+  "explanation": "El capacity provider con managed scaling ajusta el Auto Scaling group según `CapacityProviderReservation`. La protección administrada de terminación, que requiere scale-in protection en el grupo, evita terminar instancias con tareas.",
+  "why_not": {
+   "B": "Otra política sobre el mismo grupo entra en conflicto con la que administra ECS.",
+   "C": "Pide todavía más tareas, sin añadir instancias donde colocarlas.",
+   "D": "Cambia la distribución de las tareas. No crea capacidad."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/cluster-auto-scaling.html"
+  ]
+ },
+ {
+  "id": "D4-033",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "A DynamoDB table in provisioned mode has auto scaling enabled for reads and writes, and its consumed write capacity is well below the provisioned value. The table has one global secondary index with fixed provisioned capacity. Since a new feature was launched, writes to the table are throttled, and WriteThrottleEvents is greater than zero only for the index. What should a DevOps engineer do to resolve the problem?",
+  "options": {
+   "A": "Raise the minimum write capacity of the table's auto scaling policy to twice the current consumption.",
+   "B": "Create a DynamoDB Accelerator (DAX) cluster, and direct the application's writes through it.",
+   "C": "Configure auto scaling for the write capacity of the global secondary index, separately from the table.",
+   "D": "Change the queries of the application to use strongly consistent reads against the index."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "Un GSI tiene su propia capacidad. Si no puede absorber las escrituras que se le propagan, DynamoDB limita las escrituras de la tabla base. El auto scaling se configura por separado para cada índice.",
+  "why_not": {
+   "A": "La tabla tiene capacidad de sobra. El límite está en el índice.",
+   "B": "DAX acelera lecturas. Las escrituras siguen consumiendo la capacidad de la tabla y del índice.",
+   "D": "Los GSI no admiten lecturas con consistencia fuerte, y el problema es de escritura."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/AutoScaling.html",
+   "https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/metrics-dimensions.html"
+  ]
+ },
+ {
+  "id": "D4-034",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "A company uses Amazon Route 53 failover routing between two Regions. The primary endpoint depends on an internal service that runs on instances with only private IP addresses. The service publishes a standard-resolution CloudWatch metric named HealthyWorkers. Failover must occur when this metric falls below 2, and the service must not be exposed to the internet. Which solution meets these requirements?",
+  "options": {
+   "A": "Create a Route 53 HTTP health check that targets the private IP addresses, and allow the Route 53 health checker IP ranges in the security group.",
+   "B": "Create a Lambda function that runs on a schedule, reads the metric, and edits the failover records when the value is below 2.",
+   "C": "Create a high-resolution alarm with a metric math expression, and associate it with a Route 53 calculated health check.",
+   "D": "Create a CloudWatch alarm on the metric, and a Route 53 health check that monitors the alarm. Associate it with the primary record."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "Un health check basado en una alarma permite vigilar recursos privados mediante sus métricas. Route 53 evalúa el flujo de datos de la alarma, que debe usar una métrica de resolución estándar y una estadística simple.",
+  "why_not": {
+   "A": "Los health checkers públicos de Route 53 no alcanzan direcciones IP privadas, aunque el security group lo permita.",
+   "B": "Depende de código y de la API de Route 53 durante un fallo, y no usa el failover nativo.",
+   "C": "Un calculated health check combina otros health checks, no alarmas. Route 53 tampoco admite alarmas de alta resolución ni metric math."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/health-checks-types.html",
+   "https://docs.aws.amazon.com/Route53/latest/APIReference/API_AlarmIdentifier.html"
+  ]
+ },
+ {
+  "id": "D4-035",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "A legacy application runs on a single Amazon EC2 instance with an EBS root volume. Its license is tied to the instance ID and to the private IP address. If the underlying AWS hardware fails, the application must return to service automatically with the same identifiers. The company wants a native solution without custom code. Which solution meets these requirements?",
+  "options": {
+   "A": "Create a CloudWatch alarm on StatusCheckFailed_System for the instance, and configure the EC2 recover action on it.",
+   "B": "Create a CloudWatch alarm on StatusCheckFailed_Instance with the EC2 recover action.",
+   "C": "Place the instance in an Auto Scaling group with a minimum, maximum, and desired capacity of 1.",
+   "D": "Create an AMI every hour with AWS Backup, and launch a replacement from the latest AMI when an alarm fires."
+  },
+  "answer": [
+   "A"
+  ],
+  "explanation": "Recover traslada la instancia a otro host y conserva instance ID, direcciones IP, volúmenes EBS y metadatos. Se aplica a fallos del sistema subyacente, que refleja `StatusCheckFailed_System`.",
+  "why_not": {
+   "B": "La acción recover no se admite sobre `StatusCheckFailed_Instance`, que además indica un problema del sistema operativo.",
+   "C": "Reemplaza la instancia por otra, con un instance ID distinto.",
+   "D": "La instancia restaurada tendría otro ID, y el lanzamiento necesitaría automatización propia."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-instance-recover.html",
+   "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/UsingAlarmActions.html"
+  ]
+ },
+ {
+  "id": "D4-036",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "An Amazon RDS for MySQL DB instance ran out of storage twice in the last quarter and stopped accepting writes. Growth is irregular and hard to predict. The company wants storage to grow without human intervention, with a limit on the maximum size, and with the LEAST operational effort. Which solution meets these requirements?",
+  "options": {
+   "A": "Create an alarm on FreeStorageSpace that invokes a Lambda function, which calls ModifyDBInstance with a larger allocated storage value.",
+   "B": "Enable storage autoscaling on the DB instance, and set the maximum storage threshold to the largest size that the company accepts.",
+   "C": "Allocate storage for the expected growth of three years, and schedule a yearly reduction of the unused space.",
+   "D": "Register the DB instance with Application Auto Scaling, and create a target tracking policy on FreeStorageSpace."
+  },
+  "answer": [
+   "B"
+  ],
+  "explanation": "RDS storage autoscaling amplía el volumen cuando el espacio libre es del 10 % o menos durante al menos cinco minutos, hasta el máximo configurado. Es nativo y no requiere código.",
+  "why_not": {
+   "A": "Resuelve el problema, pero con código que hay que mantener y proteger de modificaciones repetidas.",
+   "C": "Se paga capacidad ociosa, y RDS no permite reducir el almacenamiento asignado.",
+   "D": "Application Auto Scaling no administra el almacenamiento de instancias RDS."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_PIOPS.Autoscaling.html"
+  ]
+ },
+ {
+  "id": "D4-037",
+  "domain": 4,
+  "task": "4.3",
+  "type": "multiple",
+  "question": "An EventBridge rule sends order events to an API destination, which calls the HTTPS endpoint of a partner. During a two-day partner outage, some events exceeded the retry limits and were lost. In a separate incident, the endpoint returned success but a bug on the partner side discarded the orders, and the team could not send them again. Which combination of changes prevents both types of loss? (Choose two.)",
+  "options": {
+   "A": "Set the maximum event age of the target's retry policy to seven days, and the maximum retry attempts to 1,000.",
+   "B": "Add a second rule with the same event pattern and the same API destination so that each event is delivered twice.",
+   "C": "Configure an Amazon SQS dead-letter queue on the rule target.",
+   "D": "Create an archive on the event bus, and replay the events when they must be sent again.",
+   "E": "Increase the invocation rate limit of the API destination so that it can absorb the retries after an outage."
+  },
+  "answer": [
+   "C",
+   "D"
+  ],
+  "explanation": "La DLQ conserva los eventos que agotan los reintentos, 24 horas o 185 intentos por defecto. El archive guarda todos los eventos que coinciden, incluidos los entregados con éxito, y replay los reenvía tras corregir el error.",
+  "why_not": {
+   "A": "El máximo es de 24 horas y 185 reintentos, menos de lo que duró la interrupción.",
+   "B": "Duplica el procesamiento, y ambas entregas fallarían durante la misma interrupción.",
+   "E": "No evita que los eventos caduquen ni permite reenviar los ya entregados."
+  },
+  "refs": [
+   "https://aws.amazon.com/blogs/compute/improved-failure-recovery-for-amazon-eventbridge/",
+   "https://repost.aws/knowledge-center/eventbridge-resolve-failedinvocation-errors"
+  ]
+ },
+ {
+  "id": "D4-038",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "An Amazon EKS cluster runs workloads with very different CPU and memory requests. The Horizontal Pod Autoscaler works correctly, but during peaks many pods remain in the Pending state with insufficient resources. The cluster uses a single managed node group with a fixed size and one instance type. The company wants nodes to be added quickly and sized to fit the pending pods. Which solution meets these requirements?",
+  "options": {
+   "A": "Lower the CPU target of the Horizontal Pod Autoscaler so that new pods are created earlier in the peak.",
+   "B": "Deploy the Vertical Pod Autoscaler to increase the resource requests of the pending pods.",
+   "C": "Deploy Karpenter with a node pool that allows several instance types, so that it launches nodes for pending pods.",
+   "D": "Add a target tracking policy on average CPU to the Auto Scaling group of the managed node group."
+  },
+  "answer": [
+   "C"
+  ],
+  "explanation": "Karpenter observa los pods que no se pueden programar y lanza directamente instancias EC2 con el tipo y tamaño adecuados a sus peticiones, normalmente en menos de un minuto.",
+  "why_not": {
+   "A": "Crea más pods, que también quedarán pendientes por falta de nodos.",
+   "B": "Peticiones mayores hacen que los pods sean todavía más difíciles de colocar.",
+   "D": "La CPU media no refleja los pods pendientes, y el grupo solo añade nodos de un mismo tipo."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/eks/latest/userguide/autoscaling.html"
+  ]
+ },
+ {
+  "id": "D4-039",
+  "domain": 4,
+  "task": "4.3",
+  "type": "multiple",
+  "question": "Application Load Balancer access logs arrive in an Amazon S3 bucket and must be indexed in Amazon OpenSearch Service within minutes. An S3 event currently invokes a Lambda function directly. During traffic peaks, the domain rejects some requests, invocations fail, and log files are lost. Files that index correctly must not be processed again because another file failed. Which combination of changes meets these requirements? (Choose two.)",
+  "options": {
+   "A": "Send the S3 event notifications to an SQS queue that is the event source of the function, and limit the maximum concurrency of the mapping.",
+   "B": "Increase the memory and the timeout of the function so that each invocation can index larger files during traffic peaks.",
+   "C": "Replace the S3 event with an hourly schedule that lists the bucket and indexes every object that it finds.",
+   "D": "Return partial batch responses from the function, and configure a dead-letter queue on the source queue.",
+   "E": "Send the S3 event notifications to an SNS topic, and subscribe three copies of the function to index each file in parallel."
+  },
+  "answer": [
+   "A",
+   "D"
+  ],
+  "explanation": "SQS almacena los eventos y la concurrencia máxima limita la carga sobre OpenSearch. Con `ReportBatchItemFailures` solo se reintentan los mensajes fallidos, y la DLQ conserva los que fallan de forma repetida.",
+  "why_not": {
+   "B": "No reduce la presión sobre el dominio ni conserva los archivos cuando la invocación falla.",
+   "C": "No cumple el plazo de minutos y volvería a procesar archivos ya indexados.",
+   "E": "Triplica la carga sobre un dominio ya saturado y duplica documentos."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html",
+   "https://aws.amazon.com/blogs/compute/introducing-maximum-concurrency-of-aws-lambda-functions-when-using-amazon-sqs-as-an-event-source/",
+   "https://repost.aws/knowledge-center/lambda-retrying-valid-sqs-messages"
+  ]
+ },
+ {
+  "id": "D4-040",
+  "domain": 4,
+  "task": "4.3",
+  "type": "single",
+  "question": "An Auto Scaling group scales in every evening. Diagnostic files stored on the local disks of the instances are lost when the instances terminate, and developers need them to investigate errors. The files take about five minutes to upload to Amazon S3. The solution must also cover instances that are terminated because they failed a health check. What should a DevOps engineer do?",
+  "options": {
+   "A": "Enable instance scale-in protection on the group, and have developers remove it after they copy the files from each instance.",
+   "B": "Increase the deregistration delay of the target group to 10 minutes so that a cron job can upload the files.",
+   "C": "Create an alarm on GroupTerminatingInstances that invokes a Lambda function to copy the files from the instance.",
+   "D": "Add a termination lifecycle hook, and run an SSM Automation document that uploads the files and then completes the lifecycle action."
+  },
+  "answer": [
+   "D"
+  ],
+  "explanation": "Un lifecycle hook de terminación mantiene la instancia en `Terminating:Wait`, una hora por defecto. EventBridge puede iniciar la automatización que sube los archivos y llama a `CompleteLifecycleAction`. Se aplica a toda terminación iniciada por el grupo.",
+  "why_not": {
+   "A": "Es manual, bloquea la reducción del grupo y no protege frente al reemplazo por un health check fallido.",
+   "B": "Da tiempo a cerrar conexiones, pero nada asegura que la subida se ejecute y termine.",
+   "C": "La alarma llega tarde y no detiene la terminación."
+  },
+  "refs": [
+   "https://docs.aws.amazon.com/autoscaling/ec2/userguide/lifecycle-hooks.html"
+  ]
+ }
+]

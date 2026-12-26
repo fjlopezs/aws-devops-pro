@@ -1,0 +1,1338 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>18. Protección de red y de datos | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html" class="on" aria-current="page">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="18-proteccion-de-red-y-de-datos">18. Protección de red y de datos</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p>Task statement <strong>6.2: Apply automation for security controls and data protection</strong> (dominio 6, 17 %).</p>
+<p>Conocimientos: componentes de seguridad de red (security groups, NACLs, routing, AWS Network Firewall, AWS WAF, AWS Shield), certificados y PKI, y gestión de datos (clasificación, cifrado, gestión de keys, control de acceso).</p>
+<p>Skills: automatizar controles en entornos multi-account y multi-Region (Security Hub, Organizations, Control Tower, Systems Manager), combinar controles en defensa en profundidad, automatizar el descubrimiento de datos sensibles con Macie, y cifrar en tránsito y en reposo (KMS, CloudHSM, ACM).</p>
+<p>La palabra clave es <strong>automation</strong>. Entre dos opciones que protegen lo mismo, el examen prefiere la que se aplica sola a cuentas nuevas y corrige desviaciones: Firewall Manager antes que un script por cuenta, un SCP antes que una guía, Config con remediación antes que una revisión mensual.</p>
+<h2 id="2-seguridad-de-red-en-la-vpc">2. Seguridad de red en la VPC</h2>
+<h3 id="2-1-security-groups-y-nacls">2.1 Security groups y NACLs</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Security group (SG)</th>
+<th>Network ACL (NACL)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Se aplica a</td>
+<td>ENI</td>
+<td>Subnet</td>
+</tr>
+<tr>
+<td>Estado</td>
+<td><strong>Stateful</strong>: la respuesta pasa sola</td>
+<td><strong>Stateless</strong>: hay que permitir la vuelta</td>
+</tr>
+<tr>
+<td>Reglas</td>
+<td>Solo Allow</td>
+<td>Allow y <strong>Deny</strong></td>
+</tr>
+<tr>
+<td>Evaluación</td>
+<td>Se evalúan todas</td>
+<td>Por número, de menor a mayor; gana la primera que coincide</td>
+</tr>
+<tr>
+<td>Referencia</td>
+<td>CIDR, prefix list, <strong>otro SG</strong></td>
+<td>Solo CIDR</td>
+</tr>
+<tr>
+<td>Por defecto</td>
+<td>SG nuevo: sin inbound, todo outbound</td>
+<td>La default permite todo; una custom deniega todo</td>
+</tr>
+</tbody></table></div>
+<p>Consecuencias que se preguntan:</p>
+<ul>
+<li><strong>Bloquear una IP concreta</strong>: el SG no puede (no tiene Deny). Se hace con NACL, WAF (si es HTTP) o Network Firewall.</li>
+<li><strong>NACL y puertos efímeros</strong>: si permites entrada a 443, debes permitir salida a 1024-65535 hacia el cliente. &quot;Conecta desde la misma subnet pero no desde otra&quot; suele ser esto.</li>
+<li>La NACL <strong>no</strong> filtra tráfico entre instancias de la misma subnet. El SG sí.</li>
+<li><strong>Cambiar un SG no corta conexiones ya rastreadas</strong> (tracked connections). Importa al aislar una instancia comprometida: complementa con una regla Deny en la NACL.</li>
+<li>Ni SG ni NACL filtran el tráfico al resolver DNS de Amazon (<code>VPC+2</code>), a IMDS ni al Time Sync. Para DNS usas Route 53 Resolver DNS Firewall.</li>
+<li>Encadenar SGs (el SG de la app acepta solo del SG del ALB) es mejor que CIDRs: sobrevive al auto scaling.</li>
+</ul>
+<div class="dg"><pre class="mermaid">flowchart TB
+  I[&quot;Internet&quot;] --&gt;|&quot;443 desde 0.0.0.0/0&quot;| A[&quot;ALB&lt;br/&gt;sg-alb&quot;] --&gt;|&quot;8080 solo desde sg-alb&quot;| P[&quot;App&lt;br/&gt;sg-app&quot;] --&gt;|&quot;5432 solo desde sg-app&quot;| D[(&quot;DB, sg-db&lt;br/&gt;subnet sin ruta&lt;br/&gt;a Internet&quot;)]:::key
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<h3 id="2-2-routing-como-control-de-seguridad">2.2 Routing como control de seguridad</h3>
+<ul>
+<li><strong>Subnet pública</strong>: su route table tiene <code>0.0.0.0/0</code> al internet gateway. <strong>Privada</strong>: sale por NAT gateway. <strong>Aislada</strong>: sin ruta a Internet.</li>
+<li><strong>Gateway route tables (ingress routing)</strong>: una route table asociada al IGW o VGW que manda el tráfico entrante a un endpoint de firewall antes de llegar a la subnet.</li>
+<li><strong>Transit Gateway route tables</strong>: separan prod y dev. Sin ruta (o con ruta blackhole) no hay comunicación, sea cual sea el SG.</li>
+<li><strong>VPC Block Public Access (BPA)</strong>: interruptor por cuenta y Región que bloquea el tráfico de los internet gateways aunque exista la ruta. Modos <code>block-bidirectional</code> y <code>block-ingress</code>; en ingress-only siguen funcionando NAT gateways y egress-only internet gateways. Admite <em>exclusions</em> por VPC o subnet y se puede imponer con una <strong>declarative policy</strong> de Organizations.</li>
+</ul>
+<h3 id="2-3-vpc-endpoints-y-sus-politicas">2.3 VPC endpoints y sus políticas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Gateway endpoint</th>
+<th>Interface endpoint (PrivateLink)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Servicios</td>
+<td>S3 y DynamoDB</td>
+<td>La mayoría de servicios AWS, SaaS y servicios propios</td>
+</tr>
+<tr>
+<td>Mecanismo</td>
+<td>Entrada en la route table (prefix list)</td>
+<td>ENI con IP privada y DNS privado</td>
+</tr>
+<tr>
+<td>Coste</td>
+<td>Sin cargo</td>
+<td>Por hora y AZ, más datos</td>
+</tr>
+<tr>
+<td>Security group</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Desde on-premises, peering o TGW</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Endpoint policy</td>
+<td>Sí</td>
+<td>Sí, en la mayoría</td>
+</tr>
+</tbody></table></div>
+<p>La <strong>endpoint policy</strong> limita qué se puede hacer <em>a través</em> del endpoint. Evita la exfiltración a un bucket ajeno: aunque un atacante dentro de la VPC tenga sus propias credenciales, el endpoint solo deja llegar a buckets de tu organización.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;OnlyOrgPrincipalsAndOrgResources&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;aws:ResourceOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Cuidado: las capas de imágenes de ECR y los repositorios de Amazon Linux salen de buckets S3 <strong>de AWS</strong>, fuera de tu organización. Una política como la anterior los rompe; añade un statement que permita <code>s3:GetObject</code> en esos buckets concretos.</p>
+<p>En el sentido contrario, la <strong>bucket policy</strong> puede exigir el endpoint:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyUnlessFromEndpoint&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;s3:GetObject&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-bucket/*&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringNotEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SourceVpce&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;vpce-0123456789abcdef0&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Efecto secundario: nadie lee desde la consola, ni un servicio de AWS que acceda por su cuenta.</p>
+<p>Para tener ECS o EKS en subnets privadas <strong>sin NAT</strong> hacen falta como mínimo: <code>ecr.api</code>, <code>ecr.dkr</code>, S3 gateway, <code>logs</code>, y según el caso <code>sts</code>, <code>secretsmanager</code>, <code>ssm</code>. Session Manager necesita <code>ssm</code> y <code>ssmmessages</code> (<code>ec2messages</code> según versión y Región).</p>
+<h2 id="3-aws-network-firewall-y-dns-firewall">3. AWS Network Firewall y DNS Firewall</h2>
+<h3 id="3-1-aws-network-firewall">3.1 AWS Network Firewall</h3>
+<p>Firewall gestionado, stateful, con IDS/IPS, para tráfico de VPC en capas 3 a 7.</p>
+<p><strong>Componentes</strong>: <em>firewall</em> (endpoints en una subnet dedicada por AZ), <em>firewall policy</em> y <em>rule groups</em>.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  P[&quot;Paquete&quot;] --&gt; S[&quot;&lt;b&gt;Motor STATELESS&lt;/b&gt;&lt;br/&gt;reglas por prioridad, 5-tupla&quot;]
+  S --&gt;|&quot;pass&quot;| O[&quot;Sale&quot;]:::ok
+  S --&gt;|&quot;drop&quot;| X[&quot;Descartado&quot;]:::bad
+  S --&gt;|&quot;forward to stateful&quot;| F[&quot;&lt;b&gt;Motor STATEFUL (Suricata)&lt;/b&gt;&lt;br/&gt;5-tupla con estado&lt;br/&gt;domain list (Host en HTTP, SNI en TLS)&lt;br/&gt;reglas Suricata (IDS/IPS)&lt;br/&gt;managed rule groups&quot;]:::key
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p><strong>Orden stateful</strong>:</p>
+<ul>
+<li><em>Action order</em> (por defecto): primero <code>pass</code>, luego <code>drop</code>/<code>reject</code>, después <code>alert</code>, sin importar cómo las escribiste.</li>
+<li><em>Strict order</em>: por prioridad de grupo y orden de regla, con default actions elegibles (<code>drop all</code>, <code>drop established</code>, <code>alert all</code>, <code>alert established</code>). Es el recomendado para un allowlist.</li>
+</ul>
+<p>Regla Suricata que solo permite TLS hacia un dominio (con strict order y <code>drop established</code>):</p>
+<pre><code class="hljs">pass tls $HOME_NET any -&gt; $EXTERNAL_NET 443 (tls.sni; dotprefix; content:&quot;.example.com&quot;; endswith; msg:&quot;permitido example.com&quot;; flow:to_server, established; sid:1000001; rev:1;)</code></pre>
+<p><strong>Despliegues</strong>:</p>
+<ol>
+<li><em>Distribuido</em>: endpoints en cada VPC.</li>
+<li><em>Centralizado con inspection VPC</em>: los spokes van por Transit Gateway a una VPC de inspección. Hay que activar <strong>appliance mode</strong> en el attachment de esa VPC, o el tráfico de ida y vuelta puede cruzar AZs distintas y el motor stateful lo descarta por ver solo la mitad del flujo.</li>
+<li><em>Transit gateway-attached firewall</em>: el firewall se adjunta directamente al TGW y AWS gestiona la VPC. Menos piezas; sigues configurando rutas estáticas en el TGW.</li>
+</ol>
+<p><strong>Logs</strong>: alert, flow y TLS, a S3, CloudWatch Logs o Firehose. Solo los genera el motor stateful. Con <strong>TLS inspection</strong> descifra usando certificados de ACM; sin ella solo ve el SNI.</p>
+<h3 id="3-2-route-53-resolver-dns-firewall">3.2 Route 53 Resolver DNS Firewall</h3>
+<p>Filtra las consultas DNS que pasan por el Resolver de la VPC. Rule groups con domain lists propias o gestionadas por AWS (malware, botnet, GuardDuty threat list).</p>
+<ul>
+<li>Acciones: <code>ALLOW</code>, <code>ALERT</code> (deja pasar y registra), <code>BLOCK</code> con respuesta <code>NODATA</code>, <code>NXDOMAIN</code> u <code>OVERRIDE</code> (CNAME a un sinkhole).</li>
+<li><strong>DNS Firewall Advanced</strong> detecta DNS tunneling y dominios generados por algoritmo (DGA) por comportamiento, con un umbral de confianza. En estas reglas no existe <code>ALLOW</code>.</li>
+<li><strong>Fail open</strong> configurable por VPC: si el firewall no responde, ¿dejas resolver o no? Disponibilidad frente a seguridad.</li>
+<li>Solo ve lo que pasa por el Resolver. Si una instancia pregunta a <code>8.8.8.8</code> o usa DNS over HTTPS, lo evita. Se complementa bloqueando el puerto 53 saliente y con Network Firewall.</li>
+<li>Los resultados se ven en <strong>Resolver query logs</strong> (<code>firewall_rule_action</code>).</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Servicio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bloquear resolución de dominios maliciosos en 100 VPCs</td>
+<td>DNS Firewall + Firewall Manager</td>
+</tr>
+<tr>
+<td>Evitar exfiltración por DNS tunneling</td>
+<td>DNS Firewall Advanced</td>
+</tr>
+<tr>
+<td>Permitir egress solo a ciertos dominios, también inspeccionando protocolo</td>
+<td>Network Firewall (stateful domain list)</td>
+</tr>
+<tr>
+<td>IPS con firmas para tráfico este-oeste</td>
+<td>Network Firewall centralizado</td>
+</tr>
+<tr>
+<td>Bloquear SQL injection en un ALB</td>
+<td>WAF, no Network Firewall</td>
+</tr>
+</tbody></table></div>
+<h2 id="4-aws-waf-shield-y-firewall-manager">4. AWS WAF, Shield y Firewall Manager</h2>
+<h3 id="4-1-aws-waf">4.1 AWS WAF</h3>
+<p>Firewall de capa 7. Se asocia a CloudFront, Application Load Balancer, API Gateway <strong>REST</strong> APIs y AppSync, y también a Cognito user pools, App Runner, Verified Access y Amplify. <strong>No</strong> se asocia a un Network Load Balancer, a una instancia EC2 ni directamente a una HTTP API de API Gateway (para esa, pon CloudFront delante).</p>
+<p><strong>Scope</strong>: <code>REGIONAL</code> (misma Región que el recurso) o <code>CLOUDFRONT</code>, que se crea <strong>siempre en us-east-1</strong>. &quot;Terraform falla al asociar la web ACL a la distribución&quot; casi siempre es esto.</p>
+<p><strong>Nombres actuales</strong>: la consola nueva llama <em>protection pack</em> a la web ACL; la API sigue usando web ACL. <strong>AWS WAF Classic</strong> llegó al final de su vida el 7 de octubre de 2026.</p>
+<p><strong>Evaluación</strong>: reglas por prioridad ascendente. Acciones terminantes: <code>Allow</code>, <code>Block</code>. No terminante: <code>Count</code>. <code>CAPTCHA</code> y <code>Challenge</code> terminan o no según si el cliente presenta un token válido. Si nada coincide, se aplica la default action.</p>
+<p><strong>Tipos de reglas</strong>:</p>
+<ul>
+<li>Condiciones propias: IP set, geo match, string/regex, size, SQLi, XSS, labels.</li>
+<li><strong>AWS Managed Rules</strong>: Core rule set (<code>AWSManagedRulesCommonRuleSet</code>), Known bad inputs, SQL database, IP reputation, Anonymous IP. Con cargo extra: Bot Control, Account Takeover Prevention (ATP) y Account Creation Fraud Prevention (ACFP).</li>
+<li>Rule groups propios o de Marketplace.</li>
+<li><strong>Rate-based rules</strong>: cuentan peticiones por clave de agregación en una ventana de 60, 120, 300 o 600 segundos; límite mínimo actual de 10 (100 en material antiguo). El valor es aproximado: se reevalúa cada unos 10 segundos. Agrupan por IP, IP reenviada (<code>X-Forwarded-For</code>), header, cookie, query, etc. Con <em>scope-down statement</em> limitas a <code>/login</code>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">WebAcl:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::WAFv2::WebACL</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">app-acl</span>
+      <span class="hljs-attr">Scope:</span> <span class="hljs-string">REGIONAL</span>            <span class="hljs-comment"># CLOUDFRONT solo en us-east-1</span>
+      <span class="hljs-attr">DefaultAction:</span> { <span class="hljs-attr">Allow:</span> {} }
+      <span class="hljs-attr">VisibilityConfig:</span>
+        <span class="hljs-attr">SampledRequestsEnabled:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">CloudWatchMetricsEnabled:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">MetricName:</span> <span class="hljs-string">app-acl</span>
+      <span class="hljs-attr">Rules:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">login-rate-limit</span>
+          <span class="hljs-attr">Priority:</span> <span class="hljs-number">0</span>
+          <span class="hljs-attr">Action:</span> { <span class="hljs-attr">Block:</span> {} }
+          <span class="hljs-attr">Statement:</span>
+            <span class="hljs-attr">RateBasedStatement:</span>
+              <span class="hljs-attr">Limit:</span> <span class="hljs-number">100</span>
+              <span class="hljs-attr">EvaluationWindowSec:</span> <span class="hljs-number">300</span>
+              <span class="hljs-attr">AggregateKeyType:</span> <span class="hljs-string">IP</span>
+              <span class="hljs-attr">ScopeDownStatement:</span>
+                <span class="hljs-attr">ByteMatchStatement:</span>
+                  <span class="hljs-attr">FieldToMatch:</span> { <span class="hljs-attr">UriPath:</span> {} }
+                  <span class="hljs-attr">PositionalConstraint:</span> <span class="hljs-string">STARTS_WITH</span>
+                  <span class="hljs-attr">SearchString:</span> <span class="hljs-string">/login</span>
+                  <span class="hljs-attr">TextTransformations:</span> [{ <span class="hljs-attr">Priority:</span> <span class="hljs-number">0</span>, <span class="hljs-attr">Type:</span> <span class="hljs-string">LOWERCASE</span> }]
+          <span class="hljs-attr">VisibilityConfig:</span>
+            <span class="hljs-attr">SampledRequestsEnabled:</span> <span class="hljs-literal">true</span>
+            <span class="hljs-attr">CloudWatchMetricsEnabled:</span> <span class="hljs-literal">true</span>
+            <span class="hljs-attr">MetricName:</span> <span class="hljs-string">login-rate-limit</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Name:</span> <span class="hljs-string">aws-common</span>
+          <span class="hljs-attr">Priority:</span> <span class="hljs-number">10</span>
+          <span class="hljs-attr">OverrideAction:</span> { <span class="hljs-attr">Count:</span> {} }   <span class="hljs-comment"># empezar en Count; luego None</span>
+          <span class="hljs-attr">Statement:</span>
+            <span class="hljs-attr">ManagedRuleGroupStatement:</span>
+              <span class="hljs-attr">VendorName:</span> <span class="hljs-string">AWS</span>
+              <span class="hljs-attr">Name:</span> <span class="hljs-string">AWSManagedRulesCommonRuleSet</span>
+          <span class="hljs-attr">VisibilityConfig:</span>
+            <span class="hljs-attr">SampledRequestsEnabled:</span> <span class="hljs-literal">true</span>
+            <span class="hljs-attr">CloudWatchMetricsEnabled:</span> <span class="hljs-literal">true</span>
+            <span class="hljs-attr">MetricName:</span> <span class="hljs-string">aws-common</span></code></pre>
+<p><code>OverrideAction</code> es para rule groups; <code>Action</code>, para reglas sueltas. Poner <code>Action</code> en un managed rule group es un error de template.</p>
+<p><strong>Desplegar sin bloquear clientes legítimos</strong>: <code>Count</code>, analizar logs y métricas, excluir las reglas con falsos positivos (rule action override), y pasar a <code>Block</code>.</p>
+<p><strong>Logging</strong>: un único destino por web ACL: CloudWatch Logs, S3 o Firehose, y su nombre <strong>debe empezar por <code>aws-waf-logs-</code></strong>. Para CloudFront, el log group debe estar en us-east-1. Permite redactar campos y filtrar. Security Lake puede recoger logs aparte.</p>
+<p><strong>Que nadie se salte CloudFront</strong>: el ALB acepta solo la managed prefix list de CloudFront más un header secreto verificado por WAF o el listener; o bien <strong>CloudFront VPC origins</strong>, que permite un ALB interno. Para S3, Origin Access Control (OAC).</p>
+<h3 id="4-2-aws-shield">4.2 AWS Shield</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Standard</th>
+<th>Advanced</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Coste</td>
+<td>Incluido, automático</td>
+<td>Suscripción con compromiso anual, cubre toda la familia de facturación consolidada</td>
+</tr>
+<tr>
+<td>Capas</td>
+<td>3 y 4</td>
+<td>3, 4 y 7 (con WAF)</td>
+</tr>
+<tr>
+<td>Recursos</td>
+<td>Todos</td>
+<td>CloudFront, Route 53 hosted zones, Global Accelerator, ELB, Elastic IPs (EC2, NLB)</td>
+</tr>
+<tr>
+<td>Visibilidad</td>
+<td>Básica</td>
+<td>Métricas y diagnósticos (<code>DDoSDetected</code>)</td>
+</tr>
+<tr>
+<td>Soporte</td>
+<td>-</td>
+<td>Shield Response Team (SRT); requiere plan de soporte Business o Enterprise</td>
+</tr>
+<tr>
+<td>Coste por ataque</td>
+<td>-</td>
+<td>Cost protection: créditos por el escalado causado por DDoS</td>
+</tr>
+<tr>
+<td>WAF</td>
+<td>Aparte</td>
+<td>Incluye el coste estándar de WAF en recursos protegidos, hasta 1.500 WCU</td>
+</tr>
+<tr>
+<td>Automático en L7</td>
+<td>-</td>
+<td>Automatic application layer DDoS mitigation</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Proactive engagement</strong>: el SRT te contacta, pero exige <strong>health checks de Route 53</strong> asociados al recurso protegido. Dato clásico de examen.</li>
+<li>&quot;Protección de costes por DDoS&quot; o &quot;equipo 24/7 durante el ataque&quot; = Advanced. &quot;HTTP flood contra /search, presupuesto limitado&quot; = WAF rate-based rule.</li>
+</ul>
+<h3 id="4-3-aws-firewall-manager">4.3 AWS Firewall Manager</h3>
+<p>Aplica políticas de firewall a toda la organización y a <strong>recursos y cuentas futuras</strong>. Requisitos: Organizations con all features, cuenta administradora de Firewall Manager, <strong>AWS Config</strong> habilitado en cada cuenta y Región, y AWS RAM para políticas de Network Firewall y DNS Firewall.</p>
+<p>Tipos de política: AWS WAF, Shield Advanced, security groups, network ACLs, Network Firewall, Route 53 Resolver DNS Firewall y firewalls de terceros.</p>
+<ul>
+<li>En la política <strong>WAF</strong>, los <em>first rule groups</em> y <em>last rule groups</em> son tuyos; el equipo de la app añade reglas en medio.</li>
+<li>En <strong>security groups</strong>: <em>common</em> (replica un SG), <em>content audit</em> (detecta reglas prohibidas como 22 abierto a todo Internet) y <em>usage audit</em> (SGs redundantes o sin usar).</li>
+<li>Con <strong>auto remediation</strong>, asocia y corrige; sin ella, solo informa.</li>
+</ul>
+<p>&quot;Todas las cuentas, presentes y futuras, deben tener la misma web ACL en sus ALB&quot;: Firewall Manager, no StackSets (StackSets no detecta ALBs nuevos ni corrige cambios).</p>
+<h2 id="5-certificados-tls-y-pki">5. Certificados, TLS y PKI</h2>
+<h3 id="5-1-aws-certificate-manager-acm">5.1 AWS Certificate Manager (ACM)</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Público de ACM</th>
+<th>Exportable público</th>
+<th>Privado (AWS Private CA)</th>
+<th>Importado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Emisor</td>
+<td>Amazon Trust Services</td>
+<td>Amazon Trust Services</td>
+<td>Tu CA privada</td>
+<td>Tercero</td>
+</tr>
+<tr>
+<td>Confianza</td>
+<td>Navegadores</td>
+<td>Navegadores</td>
+<td>Solo quien confíe en tu root</td>
+<td>Según emisor</td>
+</tr>
+<tr>
+<td>Private key</td>
+<td>No se obtiene</td>
+<td>Exportable</td>
+<td>Exportable</td>
+<td>La tienes tú</td>
+</tr>
+<tr>
+<td>Renovación</td>
+<td>Gestionada</td>
+<td>Gestionada, pero tú redespliegas</td>
+<td>Gestionada si se pidió con ACM</td>
+<td><strong>Manual</strong>: reimportar</td>
+</tr>
+<tr>
+<td>Uso</td>
+<td>Servicios integrados</td>
+<td>EC2, on-premises, contenedores</td>
+<td>mTLS, tráfico interno</td>
+<td>Servicios integrados</td>
+</tr>
+</tbody></table></div>
+<p><strong>Vigencia actual (verificada)</strong>: los certificados públicos de ACM duran <strong>198 días</strong> y se renuevan <strong>45 días</strong> antes de caducar. Los antiguos de 395 días se renuevan 60 días antes y pasan a 198. Responde al calendario del CA/Browser Forum: máximo 200 días desde marzo de 2026, 100 desde marzo de 2027 y 47 desde marzo de 2029. El examen puede seguir usando &quot;13 meses&quot; (395 días) y &quot;60 días&quot;. La lección práctica: con vidas cada vez más cortas, la renovación manual no es viable.</p>
+<p><strong>Validación</strong>:</p>
+<ul>
+<li><strong>DNS</strong>: un CNAME por dominio. Mientras el CNAME siga publicado y el certificado <strong>esté en uso</strong> por un servicio AWS, la renovación es automática. Es la respuesta preferida.</li>
+<li><strong>Email</strong>: alguien debe pulsar un enlace en <strong>cada</strong> renovación. Causa típica de caducidad.</li>
+<li><strong>HTTP</strong>: solo para CloudFront, con la característica de distribution tenants.</li>
+</ul>
+<p><strong>Regiones</strong>: ACM es regional. Para <strong>CloudFront</strong>, el certificado debe estar en <strong>us-east-1</strong>. Para un ALB, en la Región del ALB. Un despliegue en tres Regiones con CloudFront delante necesita cuatro certificados si us-east-1 no es una de ellas. Los certificados no se comparten entre cuentas: se solicita uno en cada una.</p>
+<p><strong>Eventos</strong> (EventBridge, <code>source: aws.acm</code>):</p>
+<ul>
+<li><code>ACM Certificate Approaching Expiration</code>: diario; desde 45 días antes para privados e importados y 30 días antes para públicos. Configurable con <code>PutAccountConfiguration</code>.</li>
+<li><code>ACM Certificate Renewal Action Required</code>, <code>ACM Certificate Available</code>, <code>ACM Certificate Expired</code> (este último no existe para importados), <code>ACM Certificate Revoked</code>.</li>
+<li>Además, métrica de CloudWatch <code>DaysToExpiry</code> y regla de Config <code>acm-certificate-expiration-check</code>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.acm&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ACM Certificate Approaching Expiration&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;DaysToExpiry&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;numeric&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;&lt;=&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">30</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="5-2-aws-private-ca">5.2 AWS Private CA</h3>
+<ul>
+<li>Jerarquía recomendada: root CA con uso mínimo y subordinate CAs para emitir.</li>
+<li>Modos: <strong>general-purpose</strong> (cualquier vigencia) y <strong>short-lived</strong> (hasta 7 días, CA más barata). El modo no se cambia después.</li>
+<li>Se comparte entre cuentas con <strong>AWS RAM</strong>: una CA central, y cada cuenta pide certificados con ACM.</li>
+<li>ACM renueva solo los certificados pedidos a través de ACM (<code>RequestCertificate</code>), <strong>no</strong> los emitidos directamente con <code>IssueCertificate</code>.</li>
+<li>Usos: mTLS, IAM Roles Anywhere, ECS Service Connect TLS, Kubernetes con cert-manager, VPN.</li>
+</ul>
+<h3 id="5-3-tls-en-elastic-load-balancing-y-cloudfront">5.3 TLS en Elastic Load Balancing y CloudFront</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Diseño</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Terminar TLS y enrutar por path</td>
+<td>ALB con HTTPS listener</td>
+</tr>
+<tr>
+<td>Cifrado hasta la instancia</td>
+<td>ALB HTTPS + target group HTTPS (descifra y vuelve a cifrar). El ALB <strong>no valida</strong> el certificado del target, así que uno autofirmado sirve</td>
+</tr>
+<tr>
+<td>Que el balanceador <strong>nunca</strong> vea texto claro</td>
+<td>NLB con listener <strong>TCP</strong> 443 (passthrough); el certificado vive en el target</td>
+</tr>
+<tr>
+<td>Descargar TLS en capa 4 con IP fija</td>
+<td>NLB con listener <strong>TLS</strong></td>
+</tr>
+<tr>
+<td>Varios dominios en un listener</td>
+<td>SNI con varios certificados</td>
+</tr>
+<tr>
+<td>Autenticar clientes con certificado</td>
+<td>mTLS en ALB (verify con trust store, o passthrough) o en API Gateway</td>
+</tr>
+<tr>
+<td>Obligar a TLS 1.2 o superior</td>
+<td>Security policy del listener; minimum protocol version en CloudFront</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Redirección HTTP a HTTPS: acción <code>redirect</code> 301 en el listener 80, o <em>viewer protocol policy</em> <code>redirect-to-https</code> en CloudFront.</li>
+<li>En CloudFront hay dos tramos: viewer y origin. &quot;End-to-end encryption&quot; exige configurar ambos (<em>origin protocol policy</em> <code>https-only</code>), y el certificado del origen debe ser de una CA de confianza.</li>
+</ul>
+<h2 id="6-aws-kms-a-fondo">6. AWS KMS a fondo</h2>
+<h3 id="6-1-tipos-de-keys">6.1 Tipos de keys</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>AWS owned</th>
+<th>AWS managed (<code>aws/servicio</code>)</th>
+<th>Customer managed</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Visible en tu cuenta</td>
+<td>No</td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Editar key policy</td>
+<td>No</td>
+<td><strong>No</strong></td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Uso cross-account</td>
+<td>No</td>
+<td><strong>No</strong></td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Rotación</td>
+<td>La decide el servicio</td>
+<td>Automática cada año</td>
+<td>Opcional: 90 a 2.560 días; default 365</td>
+</tr>
+<tr>
+<td>Borrado</td>
+<td>No</td>
+<td>No</td>
+<td>Sí, 7 a 30 días</td>
+</tr>
+<tr>
+<td>Coste mensual</td>
+<td>No</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+</tbody></table></div>
+<p>Por tipo criptográfico: simétrica (AES-256-GCM, la que usan los servicios AWS), asimétrica (RSA, ECC y otras, para cifrar o firmar fuera de AWS) y HMAC. Por origen: <code>AWS_KMS</code>, <code>EXTERNAL</code> (material importado), <code>AWS_CLOUDHSM</code> y <code>EXTERNAL_KEY_STORE</code>.</p>
+<h3 id="6-2-envelope-encryption">6.2 Envelope encryption</h3>
+<p>KMS cifra directamente hasta <strong>4 KB</strong>. Para más, usa una <strong>data key</strong>:</p>
+<div class="dg"><pre class="mermaid">sequenceDiagram
+  participant A as Aplicación
+  participant K as KMS
+  rect rgba(128,128,128,0.12)
+  Note over A,K: Cifrar
+  A-&gt;&gt;K: GenerateDataKey(KeyId)
+  K--&gt;&gt;A: Plaintext DK + CiphertextBlob DK
+  Note over A: Cifra los datos con&lt;br/&gt;la Plaintext DK (AES local)
+  Note over A: Borra la Plaintext DK y guarda&lt;br/&gt;datos cifrados + DK cifrada
+  end
+  rect rgba(128,128,128,0.12)
+  Note over A,K: Descifrar
+  A-&gt;&gt;K: Decrypt(DK cifrada)
+  K--&gt;&gt;A: Plaintext DK
+  Note over A: Descifra los datos&lt;br/&gt;(AES local)
+  end</pre></div>
+<p>Los datos nunca viajan a KMS. Permisos: quien <strong>escribe</strong> necesita <code>kms:GenerateDataKey</code>; quien <strong>lee</strong>, <code>kms:Decrypt</code>. En S3, un multipart upload con SSE-KMS necesita <strong>ambos</strong>. Si solo <code>PutObject</code> grande falla, es esto.</p>
+<p><strong>Encryption context</strong>: pares clave-valor no secretos, autenticados (AAD). Hay que presentar los mismos al descifrar; aparecen en CloudTrail y sirven como condición (<code>kms:EncryptionContext:clave</code>). S3 usa el ARN del objeto o, con bucket key, el del bucket.</p>
+<h3 id="6-3-key-policy-iam-y-grants">6.3 Key policy, IAM y grants</h3>
+<p>La <strong>key policy</strong> es la autoridad. El statement por defecto:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Enable IAM User Permissions&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;kms:*&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>No da acceso a nadie por sí mismo: <strong>habilita</strong> que las políticas IAM de la cuenta funcionen sobre la key. Si lo quitas y te equivocas con los administradores, la key queda inmanejable y hay que recurrir a AWS Support.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Úsalo para</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Key policy</td>
+<td>Administradores, usuarios principales, otras cuentas, servicios</td>
+</tr>
+<tr>
+<td>IAM policy</td>
+<td>Permisos por equipo, si la key policy delega en la cuenta</td>
+</tr>
+<tr>
+<td><strong>Grant</strong></td>
+<td>Permisos temporales y programáticos, normalmente los crean servicios (EBS, RDS, Auto Scaling). Solo conceden; se revocan o retiran</td>
+</tr>
+</tbody></table></div>
+<p>Los grants son eventualmente consistentes: si usas uno recién creado, pasa el <strong>grant token</strong> o reintenta.</p>
+<p>Key policy con separación de funciones, uso solo a través de un servicio y cross-account:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EnableIAM&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;kms:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;UseOnlyThroughS3&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/app&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;kms:Decrypt&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:GenerateDataKey&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;kms:ViaService&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3.us-east-1.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ConsumerAccountUse&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::444455556666:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;kms:Encrypt&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:Decrypt&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:ReEncrypt*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:GenerateDataKey*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:DescribeKey&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ConsumerAccountGrantsForAwsResources&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::444455556666:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;kms:CreateGrant&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Bool&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;kms:GrantIsForAWSResource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;true&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li><code>kms:ViaService</code>: la key solo se usa cuando la petición llega por ese servicio. Impide llamar a <code>Decrypt</code> directamente.</li>
+<li><strong>Cross-account</strong>: key policy en la cuenta dueña <strong>y</strong> IAM policy en la otra, referenciando el <strong>ARN completo</strong> de la key. Los alias no sirven como resource en otra cuenta.</li>
+</ul>
+<p><strong>Caso AMI compartida con Auto Scaling</strong>: la cuenta destino lanza instancias desde una AMI cifrada con la key de otra cuenta y fallan con <code>Client.InternalError</code>. El service-linked role de Auto Scaling necesita un <strong>grant</strong> creado desde la cuenta del ASG (aquí la condición <code>GrantIsForAWSResource</code> estorbaría, porque lo creas tú con la CLI):</p>
+<pre><code class="hljs">aws kms create-grant \
+  <span class="hljs-attr">--key-id</span> arn:aws:kms:us-west-2:444455556666:key/1a2b3c4d-5e6f-1a2b-3c4d-5e6f1a2b3c4d \
+  <span class="hljs-attr">--grantee-principal</span> arn:aws:iam::111122223333:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling \
+  <span class="hljs-attr">--operations</span> Decrypt Encrypt GenerateDataKey GenerateDataKeyWithoutPlaintext \
+    ReEncryptFrom ReEncryptTo CreateGrant DescribeKey</code></pre>
+<h3 id="6-4-rotacion">6.4 Rotación</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Automática</th>
+<th>On-demand</th>
+<th>Manual</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Qué cambia</td>
+<td>Material nuevo, <strong>misma key</strong> (ID, ARN, alias)</td>
+<td>Igual, al instante</td>
+<td><strong>Key nueva</strong>; mueves el alias</td>
+</tr>
+<tr>
+<td>Soporta</td>
+<td>Simétricas con origen <code>AWS_KMS</code></td>
+<td>Simétricas <code>AWS_KMS</code> y también <code>EXTERNAL</code> (importando antes el material nuevo)</td>
+<td>Todo: asimétricas, HMAC, custom key stores</td>
+</tr>
+<tr>
+<td>Frecuencia</td>
+<td>90 a 2.560 días</td>
+<td>Máximo 25 veces por key</td>
+<td>La que quieras</td>
+</tr>
+<tr>
+<td>Datos antiguos</td>
+<td>Se descifran solos</td>
+<td>Igual</td>
+<td>Conserva la key antigua</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>La rotación <strong>no</strong> vuelve a cifrar datos ni data keys existentes. Ante compromiso de una data key hay que recifrar.</li>
+<li>La FAQ de KMS aún menciona 10 rotaciones on-demand; la referencia de la API indica <strong>25</strong>.</li>
+<li>La rotación manual funciona porque el ciphertext simétrico lleva dentro el ID de la key: <code>Decrypt</code> encuentra la antigua mientras exista. Las apps usan un <strong>alias</strong>.</li>
+</ul>
+<h3 id="6-5-multi-region-keys">6.5 Multi-Region keys</h3>
+<p>Keys con el mismo ID (<code>mrk-...</code>) y el mismo material en varias Regiones: cifras en una y descifras en otra sin llamada cross-Region.</p>
+<ul>
+<li><strong>Compartido</strong>: ID, material, spec, uso y rotación (se configura en la primaria).</li>
+<li><strong>Independiente</strong>: key policy, alias, grants, tags, estado. Hay que replicar la política tú mismo.</li>
+<li>No se convierte una single-Region en multi-Region: se crea nueva.</li>
+<li>Úsalas para client-side encryption global, DynamoDB global tables con cifrado en cliente, DR con datos cifrados por la app o Identity Center multi-Region.</li>
+<li><strong>No</strong> son necesarias para copiar snapshots o replicar S3 entre Regiones: esos servicios descifran y recifran con una key del destino. S3 replication trata las multi-Region keys como si fueran keys independientes.</li>
+</ul>
+<h3 id="6-6-throttling-y-s3-bucket-keys">6.6 Throttling y S3 Bucket Keys</h3>
+<p>Cada cuenta y Región tiene cuota de operaciones criptográficas por segundo. Una carga con millones de objetos SSE-KMS recibe <code>ThrottlingException</code>.</p>
+<ol>
+<li><strong>S3 Bucket Keys</strong>: S3 usa una key intermedia por bucket y reduce mucho las llamadas y el coste. Afecta a objetos nuevos; el encryption context pasa a ser el ARN del <strong>bucket</strong> (revisa políticas que comparen el ARN del objeto) y verás menos eventos en CloudTrail.</li>
+<li>Caché de data keys con el AWS Encryption SDK.</li>
+<li>Backoff exponencial con jitter.</li>
+<li>Aumentar la cuota en Service Quotas.</li>
+</ol>
+<p>En cross-account, las llamadas cuentan contra la cuenta que hace la petición.</p>
+<h3 id="6-7-deshabilitar-y-borrar">6.7 Deshabilitar y borrar</h3>
+<ul>
+<li><code>ScheduleKeyDeletion</code>: espera de <strong>7 a 30 días</strong> (default 30). En <code>PendingDeletion</code> no se puede usar; <code>CancelKeyDeletion</code> la recupera (queda deshabilitada). Tras el plazo, los datos son <strong>irrecuperables</strong>.</li>
+<li>Antes de borrar: <strong>deshabilita</strong>, busca usos en CloudTrail, y crea una alarma sobre intentos de uso (metric filter de <code>is pending deletion</code>).</li>
+<li>El <strong>material importado</strong> sí se borra al instante con <code>DeleteImportedKeyMaterial</code>, y puede tener fecha de expiración.</li>
+<li>Detección y prevención: EventBridge sobre <code>ScheduleKeyDeletion</code> y <code>DisableKey</code>; SCP que los niegue salvo a un role de seguridad.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.kms&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS API Call via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;eventSource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;kms.amazonaws.com&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ScheduleKeyDeletion&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;DisableKey&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;PutKeyPolicy&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="6-8-cloudhsm-y-custom-key-stores">6.8 CloudHSM y custom key stores</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Elige</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cifrado integrado, control de políticas, auditoría</td>
+<td>KMS</td>
+</tr>
+<tr>
+<td>HSM <strong>single-tenant</strong> bajo tu control, PKCS#11, JCE, Oracle TDE, SSL offload</td>
+<td><strong>AWS CloudHSM</strong></td>
+</tr>
+<tr>
+<td>Material en HSM propio <strong>e</strong> integración con EBS, S3, RDS</td>
+<td>KMS <strong>custom key store</strong> con CloudHSM</td>
+</tr>
+<tr>
+<td>Material <strong>fuera de AWS</strong> por regulación</td>
+<td>KMS external key store (XKS)</td>
+</tr>
+<tr>
+<td>Traer tu propio material, sin operar HSM</td>
+<td>KMS con imported key material</td>
+</tr>
+</tbody></table></div>
+<p>En CloudHSM, AWS no tiene acceso a las keys: si pierdes las credenciales de los usuarios del HSM, se pierden. HA: al menos dos HSM en AZs distintas. Los custom key stores tienen más latencia, menos TPS, no soportan rotación automática y no cubren cargas intensivas. Los HSM de KMS también están validados con FIPS 140-3 nivel 3 (nivel concreto por Región sin verificar), así que &quot;necesito FIPS&quot; por sí solo no obliga a CloudHSM; &quot;single-tenant&quot; o &quot;control exclusivo&quot; sí.</p>
+<h2 id="7-cifrado-por-servicio-y-como-cifrar-lo-existente">7. Cifrado por servicio y cómo cifrar lo existente</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio</th>
+<th>¿Se puede activar en un recurso existente?</th>
+<th>Cómo cifrar lo existente</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>EBS</strong></td>
+<td>No</td>
+<td>Snapshot, crear volumen cifrado (o copiar el snapshot cifrándolo) y sustituir</td>
+</tr>
+<tr>
+<td><strong>RDS</strong></td>
+<td>No</td>
+<td>Blue/green con <code>TargetKmsKeyId</code>, read replica cifrada y promover, o restaurar snapshot con <code>KmsKeyId</code></td>
+</tr>
+<tr>
+<td><strong>Aurora</strong></td>
+<td>No</td>
+<td>Restaurar el snapshot en un cluster cifrado</td>
+</tr>
+<tr>
+<td><strong>EFS</strong></td>
+<td>No (se elige al crear)</td>
+<td>Crear otro file system cifrado y copiar con AWS DataSync o AWS Backup</td>
+</tr>
+<tr>
+<td><strong>S3</strong></td>
+<td>Sí, para objetos nuevos</td>
+<td>Cambiar default encryption y recifrar los antiguos con S3 Batch Operations (Copy) o <code>CopyObject</code></td>
+</tr>
+<tr>
+<td><strong>DynamoDB</strong></td>
+<td>Siempre cifrada; se puede cambiar el tipo de key</td>
+<td><code>UpdateTable</code></td>
+</tr>
+<tr>
+<td><strong>SQS / SNS</strong></td>
+<td>Sí</td>
+<td>Cambiar el atributo; mensajes ya encolados no se recifran</td>
+</tr>
+<tr>
+<td><strong>CloudWatch Logs</strong></td>
+<td>Sí</td>
+<td><code>associate-kms-key</code>; solo eventos nuevos</td>
+</tr>
+<tr>
+<td><strong>Redshift</strong></td>
+<td>Sí, migra en segundo plano</td>
+<td><code>modify-cluster</code></td>
+</tr>
+<tr>
+<td><strong>ElastiCache (Redis/Valkey)</strong></td>
+<td>At-rest solo al crear</td>
+<td>Restaurar un backup en un cluster nuevo</td>
+</tr>
+</tbody></table></div>
+<h3 id="7-1-ebs">7.1 EBS</h3>
+<pre><code class="hljs">aws ec2 enable-ebs-encryption-by-default <span class="hljs-attr">--region</span> us-east-1
+aws ec2 modify-ebs-default-kms-key-id <span class="hljs-attr">--kms-key-id</span> <span class="hljs-built_in">alias</span>/ebs-cmk <span class="hljs-attr">--region</span> us-east-1</code></pre>
+<ul>
+<li>Es un ajuste <strong>por cuenta y Región</strong>: hay que activarlo en todas (StackSets, declarative policy, Control Tower). No afecta a lo existente.</li>
+<li>Un snapshot cifrado con <code>aws/ebs</code> <strong>no se puede compartir</strong> con otra cuenta: cópialo con una customer managed key.</li>
+<li>La detección continua: Config <code>encrypted-volumes</code> y <code>ec2-ebs-encryption-by-default</code>.</li>
+</ul>
+<h3 id="7-2-rds-lo-que-cambio">7.2 RDS: lo que cambió</h3>
+<p>La respuesta clásica: snapshot sin cifrar, <strong>copiar</strong> el snapshot habilitando cifrado, restaurar y redirigir. Sigue siendo válida, pero hoy la documentación de RDS admite además:</p>
+<ul>
+<li><strong>Blue/green deployment</strong> con una key de destino: green cifrado y sincronizado, switchover breve. Es el de menor downtime.</li>
+<li><strong>Read replica cifrada</strong> de una instancia sin cifrar, en la misma Región; luego se promueve.</li>
+<li><strong>Restaurar directamente</strong> un snapshot sin cifrar especificando <code>KmsKeyId</code>, sin el paso de copia.</li>
+</ul>
+<p>Estos métodos aplican a DB instances Single-AZ y Multi-AZ, no a Multi-AZ DB clusters. Material antiguo, incluidos artículos de AWS todavía publicados, afirma que no se puede crear una réplica cifrada de una instancia sin cifrar. En el examen: si solo aparece &quot;copiar el snapshot cifrado y restaurar&quot;, es correcta; &quot;modificar la instancia para habilitar cifrado&quot; <strong>siempre</strong> es falsa.</p>
+<p>TLS a RDS: <code>rds.force_ssl=1</code> en PostgreSQL y SQL Server, <code>require_secure_transport=ON</code> en MySQL, y el bundle de CA de RDS en el cliente.</p>
+<h3 id="7-3-efs">7.3 EFS</h3>
+<p>En reposo: solo al crear. En tránsito: montar con el mount helper y la opción <code>tls</code>; se impone con una file system policy que deniegue <code>aws:SecureTransport=false</code>.</p>
+<h2 id="8-amazon-s3">8. Amazon S3</h2>
+<h3 id="8-1-cifrado-por-defecto">8.1 Cifrado por defecto</h3>
+<ul>
+<li>Desde enero de 2023 todo objeto nuevo se cifra al menos con <strong>SSE-S3</strong>, sin coste.</li>
+<li><strong>SSE-KMS</strong>: control de acceso y auditoría por key. <strong>DSSE-KMS</strong>: doble capa para requisitos específicos.</li>
+<li><strong>SSE-C</strong>: desde abril de 2026 está <strong>deshabilitado por defecto</strong> en buckets nuevos (y en buckets existentes de cuentas sin objetos SSE-C). Las escrituras con SSE-C dan 403 salvo que lo habilites con <code>PutBucketEncryption</code>.</li>
+<li>Pedir &quot;obligar el cifrado&quot; con un <code>Deny</code> cuando falta el header <code>x-amz-server-side-encryption</code> ya es innecesario para SSE-S3 y <strong>rompe</strong> clientes que confían en el default. Úsalo para exigir una <strong>key concreta</strong>.</li>
+</ul>
+<h3 id="8-2-bucket-policy-tls-y-kms-obligatorios">8.2 Bucket policy: TLS y KMS obligatorios</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyInsecureTransport&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-bucket&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-bucket/*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Bool&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SecureTransport&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyOldTls&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-bucket&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-bucket/*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;NumericLessThan&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;s3:TlsVersion&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1.2&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyExplicitNonKms&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-bucket/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringNotEqualsIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;s3:x-amz-server-side-encryption&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;aws:kms&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyWrongKey&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-bucket/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;ArnNotEqualsIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;s3:x-amz-server-side-encryption-aws-kms-key-id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:kms:us-east-1:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>En un <code>Deny</code>, un operador negado con <code>IfExists</code> también coincide cuando la clave falta, así que esas dos últimas reglas obligan a enviar los headers. Si quieres aceptar clientes sin header que caen en el default del bucket (configurado con esa misma key), añade <code>&quot;Null&quot;: {&quot;s3:x-amz-server-side-encryption&quot;: &quot;false&quot;}</code> y su equivalente para el key ID.</p>
+<p>El recurso debe incluir el bucket <strong>y</strong> <code>/*</code>: el error más común es poner solo uno.</p>
+<h3 id="8-3-block-public-access">8.3 Block Public Access</h3>
+<p>Cuatro ajustes: <code>BlockPublicAcls</code>, <code>IgnorePublicAcls</code>, <code>BlockPublicPolicy</code>, <code>RestrictPublicBuckets</code>. Se aplican a nivel de bucket, access point, <strong>cuenta</strong> y organización; gana el más restrictivo. Activado por defecto en buckets nuevos, junto con ACLs deshabilitadas.</p>
+<ul>
+<li>Prevenir: BPA a nivel de cuenta + SCP que niegue <code>s3:PutAccountPublicAccessBlock</code> y <code>s3:PutBucketPublicAccessBlock</code> a todos salvo un role.</li>
+<li>Detectar: Config <code>s3-bucket-level-public-access-prohibited</code>, <code>s3-bucket-public-read-prohibited</code>; Access Analyzer; Macie.</li>
+<li>Corregir: remediación de Config con <code>AWS-DisableS3BucketPublicReadWrite</code>.</li>
+</ul>
+<h3 id="8-4-object-lock-versioning-y-replicacion">8.4 Object Lock, versioning y replicación</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Governance</th>
+<th>Compliance</th>
+<th>Legal hold</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Duración</td>
+<td>Período de retención</td>
+<td>Período de retención</td>
+<td>Hasta que se quite</td>
+</tr>
+<tr>
+<td>¿Se puede saltar?</td>
+<td>Con <code>s3:BypassGovernanceRetention</code> y el header</td>
+<td><strong>Nadie, ni root</strong></td>
+<td>Quien tenga <code>s3:PutObjectLegalHold</code></td>
+</tr>
+<tr>
+<td>¿Acortar?</td>
+<td>Con el permiso</td>
+<td>No</td>
+<td>-</td>
+</tr>
+</tbody></table></div>
+<p>Requiere versioning. &quot;WORM para auditores, nadie puede borrar durante 7 años&quot;: compliance mode. &quot;Protección contra borrado accidental, con excepción de un admin&quot;: governance. Object Lock protege <strong>versiones</strong>: un <code>DELETE</code> normal sigue creando un delete marker.</p>
+<p>Contra ransomware: versioning + Object Lock + replicación a otra cuenta (con cambio de owner) o AWS Backup con Vault Lock.</p>
+<h3 id="8-5-access-points-y-acceso-compartido">8.5 Access points y acceso compartido</h3>
+<ul>
+<li><strong>Access points</strong>: endpoints con su propia política. &quot;Un bucket compartido por 30 equipos y una bucket policy ilegible&quot; apunta aquí. Pueden restringirse a una VPC (<code>NetworkOrigin: VPC</code>). La bucket policy delega con <code>s3:DataAccessPointAccount</code>.</li>
+<li><strong>Multi-Region access points</strong>: un endpoint global para varios buckets, con failover.</li>
+<li><strong>S3 Object Lambda</strong>: transformaba en lectura; está en maintenance y cerrado a clientes nuevos desde noviembre de 2025.</li>
+<li><strong>Presigned URLs</strong>: acceso temporal con los permisos de quien firma. Si firmaste con una sesión de role, la URL muere con la sesión.</li>
+<li><strong>Object Ownership <code>BucketOwnerEnforced</code></strong>: deshabilita ACLs y resuelve el &quot;la otra cuenta subió objetos que no puedo leer&quot;.</li>
+</ul>
+<h2 id="9-macie-y-clasificacion-de-datos">9. Macie y clasificación de datos</h2>
+<p><strong>Clasificar</strong> es decidir niveles (público, interno, confidencial, restringido) y aplicarlos con tags, cuentas separadas y keys por nivel. La clasificación determina controles: una tag <code>data-classification=restricted</code> puede activar reglas de Config, condiciones ABAC y backups distintos.</p>
+<p><strong>Amazon Macie</strong> descubre datos sensibles <strong>solo en S3</strong>.</p>
+<ul>
+<li><strong>Automated sensitive data discovery</strong>: muestreo continuo de todos los buckets, con mapa de sensibilidad. Visibilidad amplia, bajo esfuerzo.</li>
+<li><strong>Sensitive data discovery jobs</strong>: análisis profundo, puntual o programado, de buckets concretos.</li>
+<li><strong>Managed data identifiers</strong> (PII, credenciales, tarjetas) y <strong>custom data identifiers</strong> (regex + keywords + proximidad); <em>allow lists</em> para excepciones.</li>
+<li><strong>Policy findings</strong> (<code>Policy:IAMUser/S3BucketPublic</code>...) sobre configuración, y <strong>sensitive data findings</strong> (<code>SensitiveData:S3Object/Personal</code>...). Nunca incluyen el dato en sí.</li>
+<li>Findings a <strong>EventBridge</strong> y Security Hub. Se guardan 90 días.</li>
+<li>Los <strong>discovery results</strong> (registro de cada objeto analizado) también duran 90 días si no configuras un bucket con KMS; AWS pide hacerlo en los primeros 30 días.</li>
+<li><strong>Multi-cuenta</strong>: delegated administrator por Región, con auto-enable.</li>
+<li>Para leer objetos SSE-KMS con CMK, el service-linked role de Macie necesita <code>kms:Decrypt</code> en la key policy. Si no, esos objetos aparecen como no analizables.</li>
+</ul>
+<p>Automatización típica: Macie, EventBridge, Lambda o Step Functions que etiqueta el objeto, lo mueve a un bucket de cuarentena y avisa.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.macie&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Macie Finding&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;prefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SensitiveData:&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;severity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;description&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;High&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Para datos en RDS o DynamoDB, Macie no sirve directamente: se exporta a S3. Para <strong>logs</strong>, CloudWatch Logs data protection policies enmascaran PII; la función similar de SNS está en maintenance.</p>
+<h2 id="10-controles-automatizados-multi-cuenta">10. Controles automatizados multi-cuenta</h2>
+<h3 id="10-1-preventivo-detectivo-proactivo-y-correctivo">10.1 Preventivo, detectivo, proactivo y correctivo</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Actúa</th>
+<th>Herramientas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Preventivo</strong></td>
+<td>Antes: la llamada falla</td>
+<td>SCP, RCP, declarative policies, BPA, boundaries, controles preventivos de Control Tower</td>
+</tr>
+<tr>
+<td><strong>Proactivo</strong></td>
+<td>Antes del despliegue</td>
+<td>CloudFormation Hooks, controles proactivos de Control Tower, cfn-guard, Config proactive evaluation</td>
+</tr>
+<tr>
+<td><strong>Detectivo</strong></td>
+<td>Después</td>
+<td>Config, Security Hub CSPM, GuardDuty, Access Analyzer, Macie</td>
+</tr>
+<tr>
+<td><strong>Correctivo</strong></td>
+<td>Tras detectar</td>
+<td>Config remediation con SSM Automation, EventBridge + Lambda, Firewall Manager</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Impedir&quot; = preventivo. &quot;Detectar y corregir automáticamente&quot; = Config + SSM. Un enunciado con &quot;must not be possible&quot; no se resuelve con Config.</p>
+<h3 id="10-2-security-hub-evolucion-y-nombres">10.2 Security Hub: evolución y nombres</h3>
+<p><strong>Estado actual</strong>: hay <strong>dos productos</strong> y el nombre importa.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th><strong>AWS Security Hub CSPM</strong></th>
+<th><strong>AWS Security Hub</strong> (nuevo)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Qué es</td>
+<td>El Security Hub de siempre, renombrado</td>
+<td>Solución unificada que correlaciona señales</td>
+</tr>
+<tr>
+<td>Función</td>
+<td>Comprueba estándares, agrega findings</td>
+<td>Prioriza riesgos, <em>exposure findings</em>, attack paths, tickets a Jira y ServiceNow</td>
+</tr>
+<tr>
+<td>Formato</td>
+<td><strong>ASFF</strong></td>
+<td><strong>OCSF</strong></td>
+</tr>
+<tr>
+<td>EventBridge</td>
+<td><code>Security Hub Findings - Imported</code></td>
+<td><code>Findings Imported V2</code></td>
+</tr>
+<tr>
+<td>Coste</td>
+<td>Por checks y findings</td>
+<td>Base sin cargo adicional con CSPM, GuardDuty o Inspector; plan de pago <strong>Essentials</strong> para exposure findings, attack paths, inventario, etc.</td>
+</tr>
+</tbody></table></div>
+<p>En el examen, &quot;Security Hub&quot; suele describir lo que hoy es Security Hub CSPM: estándares, ASFF, agregación. Ambos usan <code>source: aws.securityhub</code>, así que filtra siempre por <code>detail-type</code> para no duplicar avisos.</p>
+<p><strong>Security Hub CSPM</strong>:</p>
+<ul>
+<li><strong>Estándares</strong>: AWS Foundational Security Best Practices (FSBP), CIS AWS Foundations Benchmark, PCI DSS, NIST SP 800-53, entre otros. Cada control genera findings <code>PASSED</code>/<code>FAILED</code>.</li>
+<li><strong>Depende de AWS Config</strong> para evaluar recursos: habilítalo con los tipos de recurso adecuados antes de activar estándares. Síntoma de que falta: controles sin datos. Matiz actual: con Security Hub nuevo y CSPM habilitados se usa un service-linked configuration recorder.</li>
+<li><strong>Consolidated control findings</strong>: un solo finding por check aunque pertenezca a varios estándares.</li>
+<li><strong>Multi-cuenta</strong>: delegated administrator. <strong>Central configuration</strong>: <em>configuration policies</em> desde una <strong>home Region</strong> hacia cuentas, OUs y linked Regions. La home Region agrega los findings.</li>
+<li><strong>Automation rules</strong>: modifican findings al entrar (severidad, workflow <code>SUPPRESSED</code>, notas). Solo las crea el administrador, hasta 100, y son <strong>por Región</strong>. <strong>No</strong> ejecutan remediación: para eso, EventBridge.</li>
+<li><strong>Custom actions</strong>: un analista selecciona hasta 20 findings y los envía a EventBridge.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.securityhub&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Security Hub Findings - Imported&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;findings&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Severity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Label&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CRITICAL&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;HIGH&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Workflow&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;NEW&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;RecordState&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ACTIVE&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Compliance&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;FAILED&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La solución <strong>Automated Security Response on AWS</strong> trae runbooks listos para controles habituales.</p>
+<h3 id="10-3-config-y-systems-manager">10.3 Config y Systems Manager</h3>
+<p>Regla de Config con remediación automática en CloudFormation:</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">NoPublicBuckets:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::ConfigRule</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-string">s3-bucket-public-read-prohibited</span>
+      <span class="hljs-attr">Source:</span>
+        <span class="hljs-attr">Owner:</span> <span class="hljs-string">AWS</span>
+        <span class="hljs-attr">SourceIdentifier:</span> <span class="hljs-string">S3_BUCKET_PUBLIC_READ_PROHIBITED</span>
+  <span class="hljs-attr">Remediate:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Config::RemediationConfiguration</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ConfigRuleName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">NoPublicBuckets</span>
+      <span class="hljs-attr">TargetType:</span> <span class="hljs-string">SSM_DOCUMENT</span>
+      <span class="hljs-attr">TargetId:</span> <span class="hljs-string">AWS-DisableS3BucketPublicReadWrite</span>
+      <span class="hljs-attr">Automatic:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">MaximumAutomaticAttempts:</span> <span class="hljs-number">3</span>
+      <span class="hljs-attr">RetryAttemptSeconds:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">AutomationAssumeRole:</span>
+          <span class="hljs-attr">StaticValue:</span> { <span class="hljs-attr">Values:</span> [<span class="hljs-type">!GetAtt</span> <span class="hljs-string">RemediationRole.Arn</span>] }   <span class="hljs-comment"># role que confía en ssm.amazonaws.com</span>
+        <span class="hljs-attr">S3BucketName:</span>
+          <span class="hljs-attr">ResourceValue:</span> { <span class="hljs-attr">Value:</span> <span class="hljs-string">RESOURCE_ID</span> }</code></pre>
+<ul>
+<li>A escala: <strong>organization conformance packs</strong>, que despliegan reglas y remediaciones en todas las cuentas; las cuentas miembro no pueden modificarlas. Los despliega la management account o un delegated administrator (hasta tres por organización).</li>
+<li>El <strong>aggregator</strong> solo da visibilidad multi-cuenta; no despliega ni corrige.</li>
+<li><strong>SSM Automation</strong> multi-cuenta y multi-Región con <code>AWS-SystemsManager-AutomationAdministrationRole</code> y <code>...ExecutionRole</code>. <strong>State Manager</strong> mantiene agentes instalados. <strong>Patch Manager</strong> cubre parches.</li>
+</ul>
+<h3 id="10-4-control-tower">10.4 Control Tower</h3>
+<p>Landing zone con cuentas <em>Log Archive</em> y <em>Audit</em>, controles preventivos (SCP), detectivos (Config) y proactivos (Hooks), y cuentas nuevas vía Account Factory ya cubiertas. Detecta <em>drift</em> en su propia configuración, por ejemplo si alguien edita sus SCPs o mueve una cuenta de OU.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Servicio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Cuentas nuevas con baseline de seguridad</td>
+<td>Control Tower</td>
+</tr>
+<tr>
+<td>Mostrar cumplimiento CIS/PCI en 100 cuentas</td>
+<td>Security Hub CSPM</td>
+</tr>
+<tr>
+<td>Desplegar 30 reglas de Config en toda la organización</td>
+<td>Organization conformance pack</td>
+</tr>
+<tr>
+<td>WAF, SG y firewall uniformes</td>
+<td>Firewall Manager</td>
+</tr>
+<tr>
+<td>Impedir EBS sin cifrar</td>
+<td>SCP con <code>ec2:Encrypted</code> = false o cifrado por defecto con declarative policy</td>
+</tr>
+</tbody></table></div>
+<p>SCP que impide crear volúmenes sin cifrar:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyUnencryptedVolumes&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ec2:CreateVolume&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ec2:RunInstances&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:volume/*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Bool&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ec2:Encrypted&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h2 id="11-defensa-en-profundidad-diseno-de-referencia">11. Defensa en profundidad: diseño de referencia</h2>
+<div class="dg"><pre class="mermaid">flowchart TB
+  U[&quot;Usuarios&quot;] --&gt; E[&quot;&lt;b&gt;Borde&lt;/b&gt;&lt;br/&gt;Route 53, CloudFront + ACM us-east-1,&lt;br/&gt;WAF, Shield&quot;]:::key
+  subgraph V[&quot;VPC&quot;]
+    ALB[&quot;&lt;b&gt;Subnets de entrada: ALB&lt;/b&gt;&lt;br/&gt;ACM regional, TLS 1.2+, sg-alb&quot;]
+    APP[&quot;&lt;b&gt;Subnets privadas: ECS / EKS / EC2&lt;/b&gt;&lt;br/&gt;sg-app, IMDSv2, role por servicio&quot;]
+    VPE[&quot;VPC endpoints&lt;br/&gt;+ policies&quot;]
+    DB[(&quot;&lt;b&gt;Subnets aisladas: RDS cifrada&lt;/b&gt;&lt;br/&gt;sg-db, force_ssl,&lt;br/&gt;secreto rotado&quot;)]
+    NF[&quot;Network Firewall&lt;br/&gt;+ DNS Firewall&quot;]
+    NAT[&quot;NAT&quot;]
+    ALB --&gt; APP
+    APP --&gt; VPE
+    APP --&gt; DB
+    APP --&gt; NF --&gt; NAT
+  end
+  E --&gt;|&quot;HTTPS, VPC origin&quot;| ALB
+  VPE --&gt; S3[(&quot;&lt;b&gt;S3&lt;/b&gt;&lt;br/&gt;BPA, SSE-KMS, TLS&lt;br/&gt;obligatorio, Object Lock&quot;)]
+  E --&gt;|&quot;OAC&quot;| S3
+  S3 -.- KM[&quot;KMS CMKs cifran,&lt;br/&gt;Macie analiza&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Alrededor de esa arquitectura, a nivel de organización:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Capa</th>
+<th>Servicios</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Preventivo</td>
+<td>SCP, RCP, declarative policies, Control Tower</td>
+</tr>
+<tr>
+<td>Detección</td>
+<td>CloudTrail org, Config, GuardDuty, Inspector, Access Analyzer</td>
+</tr>
+<tr>
+<td>Agregación</td>
+<td>Security Hub en la cuenta de seguridad (delegated admin)</td>
+</tr>
+<tr>
+<td>Respuesta</td>
+<td>EventBridge, que lanza SSM Automation, Lambda o Step Functions, y SNS</td>
+</tr>
+</tbody></table></div>
+<p>Cómo leerlo en una pregunta &quot;choose two/three&quot;: cada capa resuelve una amenaza distinta. SQL injection = WAF; exfiltración a dominios = DNS/Network Firewall; bucket abierto = BPA; credenciales de instancia robadas = IMDSv2 y GuardDuty; dato sensible en el bucket equivocado = Macie.</p>
+<h2 id="12-tabla-de-decision">12. Tabla de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la otra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Bloquear una IP que ataca una app detrás de ALB</td>
+<td>WAF IP set</td>
+<td>El SG no tiene Deny; la NACL no ve la IP original si hay CDN o proxy</td>
+</tr>
+<tr>
+<td>Bloquear una IP hacia un NLB o EC2</td>
+<td>NACL o Network Firewall</td>
+<td>WAF no se asocia a NLB</td>
+</tr>
+<tr>
+<td>1.000 intentos de login por minuto desde una IP</td>
+<td>WAF rate-based con scope-down</td>
+<td>Shield Standard no cubre capa 7</td>
+</tr>
+<tr>
+<td>Acceso privado a S3 desde EC2, sin coste</td>
+<td>Gateway endpoint</td>
+<td>El interface endpoint cobra por hora</td>
+</tr>
+<tr>
+<td>Acceso privado a S3 desde on-premises</td>
+<td>Interface endpoint</td>
+<td>El gateway endpoint no es alcanzable desde fuera de la VPC</td>
+</tr>
+<tr>
+<td>Auditoría de uso de la key y separación de funciones</td>
+<td>SSE-KMS con CMK</td>
+<td>SSE-S3 no tiene key policy propia</td>
+</tr>
+<tr>
+<td>Certificado para CloudFront</td>
+<td>ACM en us-east-1</td>
+<td>Otra Región no aparece</td>
+</tr>
+<tr>
+<td>El certificado caduca pese a ACM</td>
+<td>Pasar a validación DNS</td>
+<td>Email necesita acción humana</td>
+</tr>
+<tr>
+<td>mTLS interno con muchas cuentas</td>
+<td>Private CA compartida con RAM</td>
+<td>Los públicos no sirven para nombres internos</td>
+</tr>
+<tr>
+<td>Cifrar RDS existente con mínimo downtime</td>
+<td>Blue/green cifrado o réplica cifrada</td>
+<td>No se puede modificar en sitio</td>
+</tr>
+<tr>
+<td>Compartir AMI cifrada</td>
+<td>CMK + key policy + grants</td>
+<td><code>aws/ebs</code> no se comparte</td>
+</tr>
+<tr>
+<td>Descubrir PII en S3 de toda la organización</td>
+<td>Macie con delegated admin</td>
+<td>GuardDuty detecta amenazas, no contenido</td>
+</tr>
+</tbody></table></div>
+<h2 id="13-trampas-tipicas">13. Trampas típicas</h2>
+<ul>
+<li>Web ACL para CloudFront en la Región de la app: debe ser us-east-1.</li>
+<li>&quot;Habilita cifrado en el volumen/instancia existente&quot;: imposible en EBS y RDS.</li>
+<li>&quot;Habilita default encryption para cifrar los objetos existentes&quot;: solo afecta a los nuevos.</li>
+<li>&quot;Importa el certificado para que ACM lo renueve&quot;: los importados no se renuevan.</li>
+<li>&quot;Rota la key y los datos se recifran&quot;: no.</li>
+<li>&quot;Usa la key <code>aws/s3</code> para acceso cross-account&quot;: no se puede editar su política.</li>
+<li>&quot;Activa Shield Advanced para bloquear SQL injection&quot;: eso es WAF.</li>
+<li>&quot;Security Hub remedia los findings&quot;: no por sí mismo; EventBridge + acción.</li>
+<li>&quot;Firewall Manager funciona sin Config&quot;: no.</li>
+<li>&quot;Config impide crear el recurso&quot;: solo detecta (salvo evaluación proactiva invocada antes del despliegue).</li>
+<li>&quot;NACL que permite 443 de entrada es suficiente&quot;: falta la salida a puertos efímeros.</li>
+</ul>
+<h2 id="14-troubleshooting">14. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AccessDenied</code> de KMS en <code>PutObject</code> multipart</td>
+<td>Falta <code>kms:Decrypt</code></td>
+<td>Añadir junto a <code>GenerateDataKey</code></td>
+</tr>
+<tr>
+<td>Instancias de un ASG terminan al lanzar con AMI cifrada</td>
+<td>El service-linked role no puede usar la CMK</td>
+<td>Key policy o <code>create-grant</code></td>
+</tr>
+<tr>
+<td><code>KMSInvalidStateException</code></td>
+<td>Key deshabilitada o <code>PendingDeletion</code></td>
+<td><code>enable-key</code> / <code>cancel-key-deletion</code> y <code>enable-key</code></td>
+</tr>
+<tr>
+<td>Certificado ACM en <code>Pending validation</code></td>
+<td>CNAME ausente o en la hosted zone equivocada, registro CAA</td>
+<td>Publicar el CNAME, permitir <code>amazon.com</code> en CAA</td>
+</tr>
+<tr>
+<td>Renovación ACM falla</td>
+<td>CNAME borrado, certificado sin uso o validación email</td>
+<td>Restaurar CNAME; asociarlo; migrar a DNS</td>
+</tr>
+<tr>
+<td>502 en CloudFront al origen HTTPS</td>
+<td>Certificado del origen no coincide o es autofirmado</td>
+<td>Certificado válido con el nombre correcto</td>
+</tr>
+<tr>
+<td>Pull de ECR falla tras añadir endpoint policy de S3</td>
+<td>Se bloquea el bucket de capas de ECR</td>
+<td>Permitirlo en la política</td>
+</tr>
+<tr>
+<td>WAF bloquea subidas legítimas</td>
+<td>Regla de tamaño del Common rule set</td>
+<td>Override a Count de esa regla o excepción por path</td>
+</tr>
+<tr>
+<td>Tráfico roto por Network Firewall entre AZs</td>
+<td>Routing asimétrico</td>
+<td>Appliance mode o rutas por AZ</td>
+</tr>
+<tr>
+<td>Lambda en VPC no llega a Secrets Manager</td>
+<td>Sin NAT ni endpoint</td>
+<td>Interface endpoint y SG con 443</td>
+</tr>
+<tr>
+<td>Security Hub CSPM sin datos en controles</td>
+<td>Config no graba esos tipos</td>
+<td>Corregir el recorder</td>
+</tr>
+</tbody></table></div>
+<h2 id="15-laboratorio-opcional">15. Laboratorio opcional</h2>
+<p>Coste: una CMK cuesta alrededor de un dólar al mes prorrateado (precio sin verificar aquí); al programar su borrado deja de cobrarse. S3 mínimo.</p>
+<pre><code class="hljs">ACC=$(aws sts get-caller-identity <span class="hljs-attr">--query</span> Account <span class="hljs-attr">--output</span> text); B=lab-datos-<span class="hljs-variable">$ACC</span>
+KEY=$(aws kms create-key <span class="hljs-attr">--description</span> lab <span class="hljs-attr">--query</span> KeyMetadata.KeyId <span class="hljs-attr">--output</span> text)
+aws kms enable-key-rotation <span class="hljs-attr">--key-id</span> <span class="hljs-variable">$KEY</span> <span class="hljs-attr">--rotation-period-in-days</span> 180
+aws s3api create-bucket <span class="hljs-attr">--bucket</span> <span class="hljs-variable">$B</span> <span class="hljs-attr">--region</span> us-east-1
+aws s3api put-bucket-encryption <span class="hljs-attr">--bucket</span> <span class="hljs-variable">$B</span> <span class="hljs-attr">--server-side-encryption-configuration</span> \
+ <span class="hljs-string">&quot;{\&quot;Rules\&quot;:[{\&quot;ApplyServerSideEncryptionByDefault\&quot;:{\&quot;SSEAlgorithm\&quot;:\&quot;aws:kms\&quot;,\&quot;KMSMasterKeyID\&quot;:\&quot;<span class="hljs-variable">$KEY</span>\&quot;},\&quot;BucketKeyEnabled\&quot;:true}]}&quot;</span>
+<span class="hljs-built_in">echo</span> hola &gt; f.txt &amp;&amp; aws s3 <span class="hljs-built_in">cp</span> f.txt s3://<span class="hljs-variable">$B</span>/
+aws s3api head-object <span class="hljs-attr">--bucket</span> <span class="hljs-variable">$B</span> <span class="hljs-attr">--key</span> f.txt      <span class="hljs-comment"># SSEKMSKeyId y BucketKeyEnabled</span></code></pre>
+<ol>
+<li>Aplica la política <code>DenyInsecureTransport</code> y prueba <code>aws s3 ls s3://$B --endpoint-url http://s3.us-east-1.amazonaws.com</code>: debe dar <code>AccessDenied</code>.</li>
+<li>Deshabilita la key (<code>aws kms disable-key --key-id $KEY</code>) e intenta leer. Puede tardar algo por la caché de bucket keys. Vuelve a habilitarla.</li>
+<li>Envelope encryption manual: <code>aws kms generate-data-key --key-id $KEY --key-spec AES_256</code>.</li>
+</ol>
+<p>Limpieza:</p>
+<pre><code class="hljs">aws s3 rb s3://<span class="hljs-variable">$B</span> <span class="hljs-attr">--force</span>
+aws kms schedule-key-deletion <span class="hljs-attr">--key-id</span> <span class="hljs-variable">$KEY</span> <span class="hljs-attr">--pending-window-in-days</span> 7</code></pre>
+<h2 id="16-repaso-rapido">16. Repaso rápido</h2>
+<ul>
+<li>SG: stateful, solo Allow, por ENI. NACL: stateless, Allow/Deny, por subnet, en orden.</li>
+<li>Gateway endpoint: S3 y DynamoDB, gratis, no desde on-premises.</li>
+<li>Network Firewall centralizado con TGW: appliance mode. DNS Firewall: <code>ALLOW</code>, <code>ALERT</code>, <code>BLOCK</code>.</li>
+<li>WAF: CLOUDFRONT scope en us-east-1; logs <code>aws-waf-logs-</code>; un destino; empezar en Count.</li>
+<li>Shield Advanced: SRT, cost protection, health checks para proactive engagement.</li>
+<li>Firewall Manager: Organizations all features + Config + cuenta admin.</li>
+<li>ACM público: 198 días, renovación a 45; DNS automático; importados, manual; CloudFront en us-east-1.</li>
+<li>Private CA: RAM para compartir; short-lived hasta 7 días.</li>
+<li>KMS: 4 KB directo; <code>GenerateDataKey</code> escribe, <code>Decrypt</code> lee; multipart necesita ambos.</li>
+<li>Rotación automática 90 a 2.560 días; on-demand hasta 25; no recifra datos.</li>
+<li>Borrado 7 a 30 días. AWS managed keys: ni política editable ni cross-account.</li>
+<li>Multi-Region keys: mismo ID y material, política independiente, no convertibles.</li>
+<li>EBS, RDS, EFS: no se cifran en sitio. S3: solo objetos nuevos.</li>
+<li>Object Lock compliance: ni root. Governance: con bypass.</li>
+<li>Macie: solo S3; resultados 90 días.</li>
+<li>Security Hub CSPM = estándares y ASFF. Security Hub nuevo = OCSF y exposure findings.</li>
+</ul>
+<h2 id="17-fuentes">17. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/security-vpc-bpa.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/vpc/latest/userguide/security-vpc-bpa.html</a></li>
+<li><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/suricata-rule-evaluation-order.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/network-firewall/latest/developerguide/suricata-rule-evaluation-order.html</a></li>
+<li><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/vpc-config-tgw-multi-az.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/network-firewall/latest/developerguide/vpc-config-tgw-multi-az.html</a></li>
+<li><a href="https://docs.aws.amazon.com/network-firewall/latest/developerguide/tgw-firewall.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/network-firewall/latest/developerguide/tgw-firewall.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_FirewallRule.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_FirewallRule.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/networking-and-content-delivery/secure-your-amazon-vpc-dns-resolution-with-amazon-route-53-resolver-dns-firewall/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/networking-and-content-delivery/secure-your-amazon-vpc-dns-resolution-with-amazon-route-53-resolver-dns-firewall/</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/waf-rate-based-custom-key-not-blocking" target="_blank" rel="noopener">https://repost.aws/knowledge-center/waf-rate-based-custom-key-not-blocking</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/APIReference/API_LoggingConfiguration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/APIReference/API_LoggingConfiguration.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/waf-turn-on-logging" target="_blank" rel="noopener">https://repost.aws/knowledge-center/waf-turn-on-logging</a></li>
+<li><a href="https://aws.amazon.com/waf/faqs/" target="_blank" rel="noopener">https://aws.amazon.com/waf/faqs/</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/ddos-advanced-summary.html</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/ddos-get-started-health-checks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/ddos-get-started-health-checks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/working-with-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/working-with-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/acm/latest/userguide/acm-certificate-characteristics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/acm/latest/userguide/acm-certificate-characteristics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/acm/latest/userguide/dns-renewal-validation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/acm/latest/userguide/dns-renewal-validation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/acm/latest/userguide/email-validation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/acm/latest/userguide/email-validation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/acm/latest/userguide/supported-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/acm/latest/userguide/acm-exportable-certificates.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/acm/latest/userguide/acm-exportable-certificates.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/aws-certificate-manager-now-supports-exporting-public-certificates/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/aws-certificate-manager-now-supports-exporting-public-certificates/</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/how-to-use-aws-private-certificate-authority-short-lived-certificate-mode/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/how-to-use-aws-private-certificate-authority-short-lived-certificate-mode/</a></li>
+<li><a href="https://repost.aws/knowledge-center/acm-share-pca-with-another-account" target="_blank" rel="noopener">https://repost.aws/knowledge-center/acm-share-pca-with-another-account</a></li>
+<li><a href="https://docs.aws.amazon.com/botocore/latest/reference/services/kms/client/rotate_key_on_demand.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/botocore/latest/reference/services/kms/client/rotate_key_on_demand.html</a></li>
+<li><a href="https://aws.amazon.com/kms/faqs/" target="_blank" rel="noopener">https://aws.amazon.com/kms/faqs/</a></li>
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/kms/latest/developerguide/multi-region-keys-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/kms/latest/developerguide/deleting-keys.html</a></li>
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html</a></li>
+<li><a href="https://docs.aws.amazon.com/kms/latest/developerguide/key-store-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/kms/latest/developerguide/key-store-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/key-policy-requirements-EBS-encryption.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/key-policy-requirements-EBS-encryption.html</a></li>
+<li><a href="https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_RestoreFromSnapshot.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_RestoreFromSnapshot.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/serv-side-encryption.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/serv-side-encryption.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-s3-c-encryption-setting-faq.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/default-s3-c-encryption-setting-faq.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-managing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-managing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/macie/latest/user/discovery-results-repository-s3.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/macie/latest/user/discovery-results-repository-s3.html</a></li>
+<li><a href="https://docs.aws.amazon.com/macie/latest/user/discovery-asdd-results-s3-findings.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/macie/latest/user/discovery-asdd-results-s3-findings.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub-v2.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub-v2.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/central-configuration-intro.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/enable-standards.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/enable-standards.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-v2-cwe-event-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-v2-cwe-event-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/aws-config-auto-remediation-s3-compliance/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/aws-config-auto-remediation-s3-compliance/</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="18-proteccion-datos-red"> Capítulo estudiado</label><div class="pn"><a href="17-iam-identidad-a-escala.html">Anterior: 17. IAM e identidad a escala</a><a href="19-auditoria-deteccion.html">Siguiente: 19. Auditoría, detección y respuesta de seguridad</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-seguridad-de-red-en-la-vpc">2. Seguridad de red en la VPC</a><a class="d3" href="#2-1-security-groups-y-nacls">2.1 Security groups y NACLs</a><a class="d3" href="#2-2-routing-como-control-de-seguridad">2.2 Routing como control de seguridad</a><a class="d3" href="#2-3-vpc-endpoints-y-sus-politicas">2.3 VPC endpoints y sus políticas</a><a class="d2" href="#3-aws-network-firewall-y-dns-firewall">3. AWS Network Firewall y DNS Firewall</a><a class="d3" href="#3-1-aws-network-firewall">3.1 AWS Network Firewall</a><a class="d3" href="#3-2-route-53-resolver-dns-firewall">3.2 Route 53 Resolver DNS Firewall</a><a class="d2" href="#4-aws-waf-shield-y-firewall-manager">4. AWS WAF, Shield y Firewall Manager</a><a class="d3" href="#4-1-aws-waf">4.1 AWS WAF</a><a class="d3" href="#4-2-aws-shield">4.2 AWS Shield</a><a class="d3" href="#4-3-aws-firewall-manager">4.3 AWS Firewall Manager</a><a class="d2" href="#5-certificados-tls-y-pki">5. Certificados, TLS y PKI</a><a class="d3" href="#5-1-aws-certificate-manager-acm">5.1 AWS Certificate Manager (ACM)</a><a class="d3" href="#5-2-aws-private-ca">5.2 AWS Private CA</a><a class="d3" href="#5-3-tls-en-elastic-load-balancing-y-cloudfront">5.3 TLS en Elastic Load Balancing y CloudFront</a><a class="d2" href="#6-aws-kms-a-fondo">6. AWS KMS a fondo</a><a class="d3" href="#6-1-tipos-de-keys">6.1 Tipos de keys</a><a class="d3" href="#6-2-envelope-encryption">6.2 Envelope encryption</a><a class="d3" href="#6-3-key-policy-iam-y-grants">6.3 Key policy, IAM y grants</a><a class="d3" href="#6-4-rotacion">6.4 Rotación</a><a class="d3" href="#6-5-multi-region-keys">6.5 Multi-Region keys</a><a class="d3" href="#6-6-throttling-y-s3-bucket-keys">6.6 Throttling y S3 Bucket Keys</a><a class="d3" href="#6-7-deshabilitar-y-borrar">6.7 Deshabilitar y borrar</a><a class="d3" href="#6-8-cloudhsm-y-custom-key-stores">6.8 CloudHSM y custom key stores</a><a class="d2" href="#7-cifrado-por-servicio-y-como-cifrar-lo-existente">7. Cifrado por servicio y cómo cifrar lo existente</a><a class="d3" href="#7-1-ebs">7.1 EBS</a><a class="d3" href="#7-2-rds-lo-que-cambio">7.2 RDS: lo que cambió</a><a class="d3" href="#7-3-efs">7.3 EFS</a><a class="d2" href="#8-amazon-s3">8. Amazon S3</a><a class="d3" href="#8-1-cifrado-por-defecto">8.1 Cifrado por defecto</a><a class="d3" href="#8-2-bucket-policy-tls-y-kms-obligatorios">8.2 Bucket policy: TLS y KMS obligatorios</a><a class="d3" href="#8-3-block-public-access">8.3 Block Public Access</a><a class="d3" href="#8-4-object-lock-versioning-y-replicacion">8.4 Object Lock, versioning y replicación</a><a class="d3" href="#8-5-access-points-y-acceso-compartido">8.5 Access points y acceso compartido</a><a class="d2" href="#9-macie-y-clasificacion-de-datos">9. Macie y clasificación de datos</a><a class="d2" href="#10-controles-automatizados-multi-cuenta">10. Controles automatizados multi-cuenta</a><a class="d3" href="#10-1-preventivo-detectivo-proactivo-y-correctivo">10.1 Preventivo, detectivo, proactivo y correctivo</a><a class="d3" href="#10-2-security-hub-evolucion-y-nombres">10.2 Security Hub: evolución y nombres</a><a class="d3" href="#10-3-config-y-systems-manager">10.3 Config y Systems Manager</a><a class="d3" href="#10-4-control-tower">10.4 Control Tower</a><a class="d2" href="#11-defensa-en-profundidad-diseno-de-referencia">11. Defensa en profundidad: diseño de referencia</a><a class="d2" href="#12-tabla-de-decision">12. Tabla de decisión</a><a class="d2" href="#13-trampas-tipicas">13. Trampas típicas</a><a class="d2" href="#14-troubleshooting">14. Troubleshooting</a><a class="d2" href="#15-laboratorio-opcional">15. Laboratorio opcional</a><a class="d2" href="#16-repaso-rapido">16. Repaso rápido</a><a class="d2" href="#17-fuentes">17. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

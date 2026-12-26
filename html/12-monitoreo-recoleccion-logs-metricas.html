@@ -1,0 +1,2141 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Monitoreo I: recolección, agregación y almacenamiento de logs y métricas | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html" class="on" aria-current="page">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="monitoreo-i-recoleccion-agregacion-y-almacenamiento-de-logs-y-metricas">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</h1>
+<h2 id="1-que-cubre-de-la-guia-del-examen-y-por-que-importa">1. Qué cubre de la guía del examen y por qué importa</h2>
+<p>Este capítulo desarrolla la <strong>task 4.1</strong> (&quot;Configure the collection, aggregation, and storage of logs and metrics&quot;) del dominio 4, <em>Monitoring and Logging</em>, que pesa un 15 % del examen DOP-C02.</p>
+<p>La guía pide saber:</p>
+<ul>
+<li>Monitorear aplicaciones e infraestructura.</li>
+<li>Entender las métricas de CloudWatch: namespaces, métricas, dimensiones y resolución.</li>
+<li>Ingerir logs en tiempo real.</li>
+<li>Cifrar logs y métricas en reposo y en tránsito, del lado del cliente y del servidor, con KMS.</li>
+<li>Definir la seguridad necesaria: roles y permisos de IAM para recolectar logs.</li>
+</ul>
+<p>Y pide poder hacer:</p>
+<ul>
+<li>Almacenar logs de forma segura y administrar su ciclo de vida (S3 lifecycle, retención de log groups).</li>
+<li>Crear métricas desde logs (metric filters) y métricas personalizadas (CloudWatch agent).</li>
+<li>Usar metric streams hacia S3 o Firehose.</li>
+<li>Procesar logs con subscriptions (Kinesis, Lambda, OpenSearch).</li>
+<li>Buscar con la sintaxis de filtros y patrones o con Logs Insights.</li>
+</ul>
+<p>El patrón típico de pregunta da un requisito (&quot;casi en tiempo real&quot;, &quot;sin administrar servidores&quot;, &quot;retener siete años al menor costo&quot;, &quot;sin modificar el código&quot;, &quot;desde 40 cuentas&quot;) y ofrece cuatro arquitecturas que funcionan a medias. Casi siempre la diferencia está en un detalle de este capítulo: qué métrica no existe por defecto, qué destino exige la misma cuenta, qué función no admite una clase de logs o qué servicio entrega solo a cierta Region.</p>
+<p>Si usas Datadog a diario, esta tabla te ahorra tiempo:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Datadog</th>
+<th>Equivalente en AWS</th>
+<th>Diferencia que importa en el examen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Datadog Agent</td>
+<td>CloudWatch agent</td>
+<td>El agente de CloudWatch no autodescubre integraciones; todo se declara en un JSON</td>
+</tr>
+<tr>
+<td>DogStatsD</td>
+<td>Sección <code>statsd</code> del agente</td>
+<td>Admite tags, que se convierten en dimensiones</td>
+</tr>
+<tr>
+<td>Tags de métricas</td>
+<td>Dimensiones</td>
+<td>CloudWatch no agrega métricas personalizadas entre dimensiones: cada combinación es otra métrica</td>
+</tr>
+<tr>
+<td>Log pipelines</td>
+<td>Log transformers, o Lambda en Firehose</td>
+<td>Los transformers actúan solo en la ingesta</td>
+</tr>
+<tr>
+<td>Logs sin indexar y archives</td>
+<td>Clase Essentials (Infrequent Access), o S3 vía Firehose</td>
+<td>La clase no se cambia después de crear el log group</td>
+</tr>
+<tr>
+<td>Generate metrics from logs</td>
+<td>Metric filters</td>
+<td>No son retroactivos</td>
+</tr>
+<tr>
+<td>Log Explorer</td>
+<td>Logs Insights</td>
+<td>Se cobra por datos escaneados, salvo que uses field indexes para reducirlos</td>
+</tr>
+<tr>
+<td>Integración de AWS por metric stream</td>
+<td>CloudWatch metric streams más Firehose</td>
+<td>Es el mismo mecanismo que usa Datadog para recibir métricas con baja latencia</td>
+</tr>
+</tbody></table></div>
+<h2 id="2-metricas-de-cloudwatch">2. Métricas de CloudWatch</h2>
+<h3 id="2-1-modelo-de-datos">2.1 Modelo de datos</h3>
+<p>Una métrica es una serie temporal identificada por tres cosas: <strong>namespace</strong>, <strong>nombre</strong> y <strong>conjunto de dimensiones</strong>.</p>
+<ul>
+<li><strong>Namespace</strong>: contenedor lógico. Los de AWS siguen el formato <code>AWS/servicio</code>, por ejemplo <code>AWS/EC2</code>. No hay namespace por defecto: al publicar debes indicarlo. Máximo 255 caracteres.</li>
+<li><strong>Dimensión</strong>: par nombre-valor que forma parte de la identidad. Hasta <strong>30 dimensiones</strong> por métrica.</li>
+<li><strong>Timestamp</strong>: puede estar hasta 2 semanas en el pasado y 2 horas en el futuro. Se recomienda UTC.</li>
+<li><strong>Unidad</strong>: <code>Seconds</code>, <code>Bytes</code>, <code>Count</code>, <code>Percent</code>, etc. Los datos con unidades distintas se agregan por separado.</li>
+<li>Las métricas son <strong>regionales</strong>. No se pueden borrar: expiran solas después de 15 meses sin datos nuevos.</li>
+</ul>
+<p>La consecuencia más preguntada: estas dos publicaciones crean <strong>dos métricas distintas</strong>.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Métrica 1: identidad = (MyApp, Latency, {Env=prod, Host=a})</span>
+aws cloudwatch put-metric-data <span class="hljs-attr">--namespace</span> MyApp <span class="hljs-attr">--metric-name</span> Latency \
+  <span class="hljs-attr">--dimensions</span> Env=prod,Host=a <span class="hljs-attr">--value</span> 120 <span class="hljs-attr">--unit</span> Milliseconds
+
+<span class="hljs-comment"># Métrica 2: identidad = (MyApp, Latency, {Env=prod, Host=b})</span>
+aws cloudwatch put-metric-data <span class="hljs-attr">--namespace</span> MyApp <span class="hljs-attr">--metric-name</span> Latency \
+  <span class="hljs-attr">--dimensions</span> Env=prod,Host=b <span class="hljs-attr">--value</span> 95 <span class="hljs-attr">--unit</span> Milliseconds</code></pre>
+<p>Si pides estadísticas de <code>{Env=prod}</code>, CloudWatch <strong>no devuelve nada</strong>: esa combinación nunca se publicó. CloudWatch no agrega métricas personalizadas entre dimensiones. Tienes tres salidas:</p>
+<ol>
+<li>Publicar también la métrica con solo <code>Env=prod</code>.</li>
+<li>En el CloudWatch agent, usar <code>aggregation_dimensions</code>.</li>
+<li>Consultar con <code>SEARCH</code> en metric math o con Metrics Insights (<code>GROUP BY</code>).</li>
+</ol>
+<p>Los servicios de AWS sí publican agregados propios. Por ejemplo, EC2 ofrece <code>CPUUtilization</code> por <code>InstanceId</code>, por <code>AutoScalingGroupName</code>, por <code>InstanceType</code> y por <code>ImageId</code>.</p>
+<h3 id="2-2-resolucion-y-retencion">2.2 Resolución y retención</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Granularidad</th>
+<th>Cómo se activa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Resolución estándar</td>
+<td>1 minuto</td>
+<td>Valor por defecto</td>
+</tr>
+<tr>
+<td>Alta resolución</td>
+<td>1 segundo</td>
+<td><code>StorageResolution=1</code> en <code>PutMetricData</code> o en EMF</td>
+</tr>
+</tbody></table></div>
+<p>Una métrica de alta resolución se puede leer con períodos de 1, 5, 10, 30 segundos o cualquier múltiplo de 60. No confundas <strong>alta resolución</strong> (métrica personalizada, por debajo del minuto) con <strong>detailed monitoring</strong> de EC2 (métricas de AWS cada minuto en vez de cada 5).</p>
+<p>La retención no se configura. Los datos se van agregando a períodos más gruesos:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Período del dato</th>
+<th>Disponible durante</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Menor de 60 s</td>
+<td>3 horas</td>
+</tr>
+<tr>
+<td>60 s</td>
+<td>15 días</td>
+</tr>
+<tr>
+<td>300 s (5 min)</td>
+<td>63 días</td>
+</tr>
+<tr>
+<td>3600 s (1 h)</td>
+<td>455 días (15 meses)</td>
+</tr>
+</tbody></table></div>
+<p>Implicaciones:</p>
+<ul>
+<li>Un dato de 1 segundo sigue disponible después de 3 horas, pero solo agregado a 1 minuto.</li>
+<li>Para conservar detalle durante años, exporta con <strong>metric streams</strong> a S3. No existe una opción de &quot;aumentar la retención&quot;.</li>
+<li>Una métrica sin datos en las últimas 2 semanas deja de aparecer en la consola y en <code>list-metrics</code>. Sus datos se siguen leyendo con <code>get-metric-data</code> si conoces su nombre y dimensiones.</li>
+</ul>
+<h3 id="2-3-estadisticas-y-percentiles">2.3 Estadísticas y percentiles</h3>
+<p>Estadísticas básicas: <code>SampleCount</code>, <code>Sum</code>, <code>Average</code>, <code>Minimum</code>, <code>Maximum</code>. Además hay percentiles (<code>p50</code>, <code>p99</code>, <code>p99.9</code>) y otras estadísticas extendidas, como la media recortada (<code>tm99</code>).</p>
+<ul>
+<li>Para <strong>latencia</strong>, usa percentiles. El promedio esconde la cola: con 1 % de peticiones a 10 s y el resto a 50 ms, el promedio parece razonable y <code>p99</code> no.</li>
+<li>Para <strong>contadores</strong> (errores, peticiones), usa <code>Sum</code>. Un <code>Average</code> de <code>HTTPCode_Target_5XX_Count</code> es una trampa frecuente.</li>
+<li>Para <strong>concurrencia o saturación</strong>, usa <code>Maximum</code>.</li>
+</ul>
+<p>Los percentiles necesitan datos sin resumir. Si publicas un <em>statistic set</em>, solo hay percentiles cuando <code>SampleCount</code> es 1 o cuando <code>Min</code> y <code>Max</code> son iguales. Tampoco hay percentiles si la métrica incluye valores negativos.</p>
+<h3 id="2-4-publicar-metricas-con-putmetricdata">2.4 Publicar métricas con PutMetricData</h3>
+<pre><code class="hljs"><span class="hljs-comment"># Valor individual en alta resolución</span>
+aws cloudwatch put-metric-data <span class="hljs-attr">--namespace</span> Checkout <span class="hljs-attr">--metric-name</span> QueueDepth \
+  <span class="hljs-attr">--value</span> 42 <span class="hljs-attr">--unit</span> Count <span class="hljs-attr">--storage-resolution</span> 1
+
+<span class="hljs-comment"># Statistic set: resumen precalculado para reducir llamadas</span>
+aws cloudwatch put-metric-data <span class="hljs-attr">--namespace</span> Checkout <span class="hljs-attr">--metric-name</span> OrderValue \
+  <span class="hljs-attr">--statistic-values</span> Sum=1100,Minimum=20,Maximum=500,SampleCount=3 \
+  <span class="hljs-attr">--dimensions</span> Environment=prod
+
+<span class="hljs-comment"># Lectura: get-metric-statistics usa la forma Name=...,Value=...</span>
+aws cloudwatch get-metric-statistics <span class="hljs-attr">--namespace</span> Checkout <span class="hljs-attr">--metric-name</span> OrderValue \
+  <span class="hljs-attr">--dimensions</span> Name=Environment,Value=prod \
+  <span class="hljs-attr">--start-time</span> 2026-12-01T00:00:00Z <span class="hljs-attr">--end-time</span> 2026-12-01T01:00:00Z \
+  <span class="hljs-attr">--period</span> 300 <span class="hljs-attr">--statistics</span> Sum SampleCount</code></pre>
+<p>Buenas prácticas:</p>
+<ul>
+<li>Si el dato es esporádico (por ejemplo, errores), publica <strong>0</strong> en vez de no publicar. Así distingues &quot;no hubo errores&quot; de &quot;la aplicación no reporta&quot; y las alarmas no caen en <code>INSUFFICIENT_DATA</code>.</li>
+<li>Agrupa datos en una sola llamada. <code>PutMetricData</code> tiene una cuota por defecto de 500 TPS por Region y se puede ampliar.</li>
+<li>Una métrica nueva puede tardar hasta 2 minutos en ofrecer estadísticas y hasta 15 minutos en aparecer en <code>list-metrics</code>.</li>
+</ul>
+<p>La acción de IAM <code>cloudwatch:PutMetricData</code> <strong>no admite permisos a nivel de recurso</strong>. Para limitarla se usa la condición <code>cloudwatch:namespace</code>:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PublishOnlyToCheckoutNamespace&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudwatch:PutMetricData&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;cloudwatch:namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Checkout&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<blockquote>
+<p><strong>Estado actual.</strong> La documentación recomienda ahora las métricas de <strong>OpenTelemetry</strong> como opción para métricas personalizadas: admiten hasta 150 labels, se consultan con PromQL y permiten alarmas PromQL. El examen DOP-C02 sigue centrado en el modelo clásico de namespace y dimensiones, que continúa vigente.</p>
+</blockquote>
+<h3 id="2-5-embedded-metric-format-emf">2.5 Embedded Metric Format (EMF)</h3>
+<p>EMF permite publicar métricas <strong>escribiendo un log en JSON</strong>. CloudWatch Logs lee el objeto <code>_aws</code> y crea las métricas de forma asíncrona. Es la opción preferida en Lambda y contenedores porque no añade latencia por llamadas a la API y conserva el evento completo para investigarlo.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;_aws&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Timestamp&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1766707200000</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;CloudWatchMetrics&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Checkout&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Service&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;Environment&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Service&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Metrics&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ProcessingTime&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Unit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Milliseconds&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;StorageResolution&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;OrdersPlaced&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Unit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Count&quot;</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders-api&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Environment&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;prod&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;ProcessingTime&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">87</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;OrdersPlaced&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;requestId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;3f2c0f7e-example&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;customerTier&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;gold&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Lectura del ejemplo:</p>
+<ul>
+<li><code>Dimensions</code> es una lista de conjuntos. Aquí se crean dos series por métrica: por <code>Service</code> y <code>Environment</code>, y otra solo por <code>Service</code>. Es la forma de resolver la falta de agregación de la sección 2.1.</li>
+<li><code>requestId</code> y <code>customerTier</code> quedan en el log, buscables con Logs Insights, pero <strong>no</strong> son dimensiones.</li>
+<li><code>Timestamp</code> va en milisegundos.</li>
+</ul>
+<p>Límites: 100 definiciones de métricas por evento, 30 claves por conjunto de dimensiones y 1 MB por evento. La entrega es <em>at-least-once</em>.</p>
+<p>Trampa de costo: si pones <code>requestId</code> como dimensión, cada petición crea una métrica personalizada nueva. Los campos de alta cardinalidad van como propiedades, no como dimensiones.</p>
+<p>EMF <strong>requiere un log group de clase Standard</strong>.</p>
+<h3 id="2-6-metric-math-y-search">2.6 Metric math y SEARCH</h3>
+<p>Metric math calcula series nuevas a partir de otras, en gráficos, dashboards y alarmas.</p>
+<pre><code class="hljs"># Tasa de error de Lambda en porcentaje (m1 = Errors, m2 = Invocations)
+100 * m1 / m2
+
+# Evitar huecos: trata los períodos sin errores como 0
+100 * FILL(m1, 0) / m2
+
+# Uso de concurrencia frente a la cuota de la cuenta (para métricas de uso)
+m1 / SERVICE_QUOTA(m1) * 100
+
+# Bytes por segundo a partir de un acumulado por período
+m1 / DIFF_TIME(m1)
+
+# Banda de anomalías con ancho 2
+ANOMALY_DETECTION_BAND(m1, 2)
+
+# Todas las CPU de instancias, sin enumerarlas: incluye las que se creen después
+SEARCH('{AWS/EC2,InstanceId} MetricName=&quot;CPUUtilization&quot;', 'Average', 300)
+
+# Suma de todas las series encontradas
+SUM(SEARCH('{Checkout,Host} MetricName=&quot;OrdersPlaced&quot;', 'Sum', 60))</code></pre>
+<p><code>SEARCH</code> es ideal en <strong>dashboards dinámicos</strong>, por ejemplo con un Auto Scaling group donde los <code>InstanceId</code> cambian. No se puede usar en alarmas porque devuelve varias series. Para alarmar sobre una flota cambiante, usa Metrics Insights o la dimensión agregada (<code>AutoScalingGroupName</code>).</p>
+<h3 id="2-7-metrics-insights">2.7 Metrics Insights</h3>
+<p>Es un motor SQL sobre métricas, pensado para flotas.</p>
+<pre><code class="hljs"><span class="hljs-comment">-- Las 10 instancias con mayor CPU</span>
+<span class="hljs-keyword">SELECT</span> <span class="hljs-built_in">MAX</span>(CPUUtilization)
+<span class="hljs-keyword">FROM</span> SCHEMA(&quot;AWS/EC2&quot;, InstanceId)
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> InstanceId
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-built_in">MAX</span>() <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">10</span></code></pre>
+<pre><code class="hljs"><span class="hljs-comment">-- Errores 5xx por balanceador</span>
+<span class="hljs-keyword">SELECT</span> <span class="hljs-built_in">SUM</span>(HTTPCode_Target_5XX_Count)
+<span class="hljs-keyword">FROM</span> SCHEMA(&quot;AWS/ApplicationELB&quot;, LoadBalancer)
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> LoadBalancer
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> <span class="hljs-built_in">SUM</span>() <span class="hljs-keyword">DESC</span></code></pre>
+<p>Límites verificados:</p>
+<ul>
+<li>Consulta hasta 2 semanas para visualización; las alarmas evalúan como máximo las 3 horas más recientes.</li>
+<li>Procesa hasta 10,000 métricas y devuelve hasta 500 series.</li>
+<li>No admite períodos menores de un minuto.</li>
+<li>Una consulta por operación <code>GetMetricData</code>.</li>
+<li>200 alarmas de Metrics Insights por Region.</li>
+</ul>
+<h3 id="2-8-metric-streams">2.8 Metric streams</h3>
+<p>Un metric stream envía métricas de forma continua y con baja latencia a un destino, en lugar de que un tercero haga <em>polling</em> a la API.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Métricas de CloudWatch&quot;] --&gt; B[&quot;Metric stream&quot;]:::key --&gt; C[&quot;Amazon Data Firehose&quot;]
+  C --&gt; D[(&quot;S3&lt;br/&gt;JSON u OTel;&lt;br/&gt;Parquet vía Firehose&quot;)]
+  C --&gt; E[&quot;Endpoint HTTP&lt;br/&gt;de un proveedor&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li><strong>Tres formas de crearlo</strong>: custom con tu Firehose, <em>Quick S3 setup</em> y <em>Quick partner setup</em> (Datadog, Dynatrace, Elastic, Grafana Cloud, New Relic, Splunk, Sumo Logic).</li>
+<li><strong>Formatos</strong>: JSON, OpenTelemetry 1.0.0 y OpenTelemetry 0.7.0.</li>
+<li><strong>Filtros</strong>: incluir <strong>o</strong> excluir namespaces y métricas, no ambos a la vez. Hasta 1000 filtros.</li>
+<li><strong>Estadísticas</strong>: siempre envía <code>Min</code>, <code>Max</code>, <code>SampleCount</code> y <code>Sum</code>. Los percentiles y otras estadísticas adicionales se configuran y cuestan más.</li>
+<li><strong>Costo</strong>: por actualización de métrica, más Firehose. Filtrar namespaces es la palanca principal.</li>
+<li><strong>Multicuenta</strong>: una monitoring account de cross-account observability puede incluir las métricas de sus source accounts en un mismo stream.</li>
+<li><strong>Permisos</strong>: el stream usa un rol que confía en <code>streams.metrics.cloudwatch.amazonaws.com</code> con <code>firehose:PutRecord</code> y <code>firehose:PutRecordBatch</code>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">MetricsStream:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudWatch::MetricStream</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">metrics-to-s3</span>
+      <span class="hljs-attr">FirehoseArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">MetricsFirehose.Arn</span>
+      <span class="hljs-attr">RoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">MetricStreamRole.Arn</span>
+      <span class="hljs-attr">OutputFormat:</span> <span class="hljs-string">json</span>
+      <span class="hljs-attr">IncludeFilters:</span>            <span class="hljs-comment"># No se combina con ExcludeFilters</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/EC2</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/ApplicationELB</span>
+      <span class="hljs-attr">StatisticsConfigurations:</span>  <span class="hljs-comment"># Percentiles adicionales</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">AdditionalStatistics:</span> [<span class="hljs-string">p99</span>]
+          <span class="hljs-attr">IncludeMetrics:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/ApplicationELB</span>
+              <span class="hljs-attr">MetricName:</span> <span class="hljs-string">TargetResponseTime</span>
+
+  <span class="hljs-attr">MetricStreamRole:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::IAM::Role</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AssumeRolePolicyDocument:</span>
+        <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+        <span class="hljs-attr">Statement:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+            <span class="hljs-attr">Principal:</span>
+              <span class="hljs-attr">Service:</span> <span class="hljs-string">streams.metrics.cloudwatch.amazonaws.com</span>
+            <span class="hljs-attr">Action:</span> <span class="hljs-string">sts:AssumeRole</span>
+      <span class="hljs-attr">Policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">PolicyName:</span> <span class="hljs-string">put-to-firehose</span>
+          <span class="hljs-attr">PolicyDocument:</span>
+            <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+            <span class="hljs-attr">Statement:</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+                <span class="hljs-attr">Action:</span> [<span class="hljs-string">&quot;firehose:PutRecord&quot;</span>, <span class="hljs-string">&quot;firehose:PutRecordBatch&quot;</span>]
+                <span class="hljs-attr">Resource:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">MetricsFirehose.Arn</span></code></pre>
+<p>Cuándo elegirlo: retención de métricas mayor de 15 meses, análisis con Athena o entrega a un proveedor. Cuándo no: si solo quieres una alarma o un dashboard, no hace falta.</p>
+<h2 id="3-cloudwatch-agent">3. CloudWatch agent</h2>
+<h3 id="3-1-que-mide-ec2-por-defecto-y-que-no">3.1 Qué mide EC2 por defecto y qué no</h3>
+<p>El hipervisor ve la instancia desde fuera. Por eso EC2 publica CPU, red, operaciones de disco de <em>instance store</em>, métricas EBS en instancias Nitro, créditos de CPU y status checks, pero no puede ver el interior del sistema operativo.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Dato</th>
+<th>¿Por defecto?</th>
+<th>Cómo obtenerlo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CPUUtilization</code>, <code>NetworkIn</code>, <code>NetworkOut</code></td>
+<td>Sí, cada 5 min (1 min con detailed monitoring)</td>
+<td>Namespace <code>AWS/EC2</code></td>
+</tr>
+<tr>
+<td><code>StatusCheckFailed_*</code></td>
+<td>Sí, cada 1 min</td>
+<td>Namespace <code>AWS/EC2</code></td>
+</tr>
+<tr>
+<td><code>DiskReadOps</code>, <code>DiskWriteOps</code></td>
+<td>Sí, solo instance store</td>
+<td>Para EBS, <code>EBSReadOps</code> y similares, o <code>AWS/EBS</code></td>
+</tr>
+<tr>
+<td><strong>Memoria usada</strong></td>
+<td><strong>No</strong></td>
+<td>Agente: <code>mem_used_percent</code></td>
+</tr>
+<tr>
+<td><strong>Porcentaje de disco usado</strong></td>
+<td><strong>No</strong></td>
+<td>Agente: <code>disk_used_percent</code></td>
+</tr>
+<tr>
+<td><strong>Swap</strong></td>
+<td><strong>No</strong></td>
+<td>Agente: <code>swap_used_percent</code></td>
+</tr>
+<tr>
+<td><strong>Procesos</strong></td>
+<td><strong>No</strong></td>
+<td>Agente: <code>processes</code>, <code>procstat</code></td>
+</tr>
+<tr>
+<td><strong>Logs del sistema o la aplicación</strong></td>
+<td><strong>No</strong></td>
+<td>Agente: sección <code>logs</code></td>
+</tr>
+</tbody></table></div>
+<p>Detailed monitoring <strong>no</strong> agrega memoria ni disco: solo cambia la frecuencia. Es un distractor clásico.</p>
+<h3 id="3-2-instalacion-y-despliegue-con-systems-manager">3.2 Instalación y despliegue con Systems Manager</h3>
+<p>Flujo recomendado para una flota:</p>
+<pre><code class="hljs">1. Rol de instancia: CloudWatchAgentServerPolicy + AmazonSSMManagedInstanceCore
+2. Run Command o State Manager: AWS-ConfigureAWSPackage (paquete AmazonCloudWatchAgent)
+3. Configuración JSON en Parameter Store: AmazonCloudWatch-linux
+4. Run Command o State Manager: AmazonCloudWatch-ManageAgent
+   (action=configure, mode=ec2, source=ssm, location=AmazonCloudWatch-linux, restart=yes)</code></pre>
+<ul>
+<li><strong>CloudWatchAgentServerPolicy</strong>: para los servidores. Permite publicar métricas y logs, y <strong>leer</strong> parámetros cuyo nombre empieza por <code>AmazonCloudWatch-</code>. Si nombras el parámetro de otra forma, debes ampliar <code>ssm:GetParameter</code>.</li>
+<li><strong>CloudWatchAgentAdminPolicy</strong>: permite además <strong>escribir</strong> en Parameter Store. Se usa solo en la máquina donde generas la configuración, no en toda la flota.</li>
+<li>Con <strong>State Manager</strong> la asociación se aplica a instancias nuevas que cumplan el tag. Con Run Command se ejecuta una vez.</li>
+</ul>
+<p>Generar y arrancar manualmente:</p>
+<pre><code class="hljs"><span class="hljs-comment"># Asistente interactivo: genera el JSON y opcionalmente lo guarda en Parameter Store</span>
+<span class="hljs-built_in">sudo</span> /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-config-wizard
+
+<span class="hljs-comment"># Descargar configuración de Parameter Store y arrancar</span>
+<span class="hljs-built_in">sudo</span> /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  <span class="hljs-attr">-a</span> fetch-config <span class="hljs-attr">-m</span> ec2 <span class="hljs-attr">-s</span> <span class="hljs-attr">-c</span> ssm:AmazonCloudWatch-linux
+
+<span class="hljs-comment"># Agregar una segunda configuración sin reemplazar la primera</span>
+<span class="hljs-built_in">sudo</span> /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl \
+  <span class="hljs-attr">-a</span> append-config <span class="hljs-attr">-m</span> ec2 <span class="hljs-attr">-s</span> <span class="hljs-attr">-c</span> file:/opt/app/cw-extra.json
+
+<span class="hljs-comment"># Estado</span>
+<span class="hljs-built_in">sudo</span> /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl <span class="hljs-attr">-a</span> status</code></pre>
+<p><code>fetch-config</code> <strong>reemplaza</strong> la configuración; <code>append-config</code> la combina. Si un equipo de plataforma y otro de aplicación tienen archivos separados, el segundo debe usar <code>append-config</code>.</p>
+<p>Rutas útiles en Linux:</p>
+<ul>
+<li>Configuración: <code>/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json</code>, con copias en <code>etc/amazon-cloudwatch-agent.d</code>.</li>
+<li>Log del propio agente: <code>/opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log</code>.</li>
+</ul>
+<p>En Windows la configuración está en <code>$Env:ProgramData\Amazon\AmazonCloudWatchAgent\</code>.</p>
+<h3 id="3-3-configuracion-completa-para-linux">3.3 Configuración completa para Linux</h3>
+<p>El JSON real no admite comentarios. La explicación va después del bloque.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;agent&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;metrics_collection_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;run_as_user&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cwagent&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;logfile&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/opt/aws/amazon-cloudwatch-agent/logs/amazon-cloudwatch-agent.log&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;debug&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;metrics&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Checkout/Hosts&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;append_dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;AutoScalingGroupName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;${aws:AutoScalingGroupName}&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;InstanceId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;${aws:InstanceId}&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;InstanceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;${aws:InstanceType}&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;aggregation_dimensions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AutoScalingGroupName&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;InstanceId&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;force_flush_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;metrics_collected&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;cpu&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;measurement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;cpu_usage_idle&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cpu_usage_iowait&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;totalcpu&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;resources&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;mem&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;measurement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;mem_used_percent&quot;</span><span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;swap&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;measurement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;swap_used_percent&quot;</span><span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;disk&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;measurement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;used_percent&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;inodes_free&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;resources&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;/&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;/data&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;ignore_file_system_types&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;sysfs&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;devtmpfs&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;tmpfs&quot;</span><span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;procstat&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;pattern&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;java.*orders-api&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;measurement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;cpu_usage&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;memory_rss&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;pid_count&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;metrics_collection_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;statsd&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;service_address&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;:8125&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;metrics_collection_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;metrics_aggregation_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;collectd&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;service_address&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;udp://127.0.0.1:25826&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;metrics_aggregation_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">60</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;logs&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;logs_collected&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;files&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;collect_list&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+          <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;file_path&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/var/log/orders-api/app-*.log&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;log_group_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/checkout/prod/orders-api&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;log_stream_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;{instance_id}&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;retention_in_days&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;log_group_class&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;STANDARD&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;timestamp_format&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;%Y-%m-%dT%H:%M:%S&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;timezone&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;UTC&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;multi_line_start_pattern&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;{timestamp_format}&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;filters&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+              <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;exclude&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;expression&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;GET /healthz&quot;</span> <span class="hljs-punctuation">}</span>
+            <span class="hljs-punctuation">]</span>
+          <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;file_path&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/var/log/secure&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;log_group_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/checkout/prod/os-secure&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;log_stream_name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;{instance_id}&quot;</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;retention_in_days&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">365</span>
+          <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">]</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;force_flush_interval&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">5</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Sección <code>agent</code>:</p>
+<ul>
+<li><code>metrics_collection_interval</code>: por defecto 60 s. Un valor menor de 60 publica <strong>métricas de alta resolución</strong>, con mayor costo.</li>
+<li><code>run_as_user</code>: por defecto <code>root</code>. Si usas otro usuario, necesita lectura sobre los logs y ejecución sobre los directorios que los contienen. Es la causa número uno de &quot;métricas sí, logs no&quot;.</li>
+<li><code>region</code> y <code>credentials.role_arn</code>: permiten enviar a otra Region o asumir un rol en otra cuenta.</li>
+</ul>
+<p>Sección <code>metrics</code>:</p>
+<ul>
+<li><code>namespace</code>: por defecto <code>CWAgent</code>.</li>
+<li><code>append_dimensions</code> global: <strong>solo</strong> acepta <code>ImageId</code>, <code>InstanceId</code>, <code>InstanceType</code> y <code>AutoScalingGroupName</code>. Al usarlo, se elimina la dimensión <code>host</code>. Las dimensiones propias (por ejemplo <code>Environment</code>) van en el <code>append_dimensions</code> de cada tipo de métrica.</li>
+<li><code>aggregation_dimensions</code>: publica series adicionales. <code>[&quot;AutoScalingGroupName&quot;]</code> permite una alarma o política de escalado por memoria a nivel de grupo; <code>[]</code> agrega todo.</li>
+<li><code>drop_original_metrics</code>: evita pagar la serie original si solo quieres la agregada.</li>
+<li><code>metrics_destinations</code>: puede ser <code>cloudwatch</code> o <code>amp</code> (Amazon Managed Service for Prometheus).</li>
+<li><code>endpoint_override</code>: apunta a un VPC interface endpoint cuando la instancia no tiene salida a internet.</li>
+</ul>
+<p>Sección <code>logs</code>:</p>
+<ul>
+<li><code>file_path</code> admite comodines y <code>**</code>. Si varios archivos coinciden, el agente envía <strong>solo el más reciente</strong> según su fecha de modificación. Es ideal para rotación, pero no para leer varios archivos activos a la vez con un mismo patrón: en ese caso, declara una entrada por archivo.</li>
+<li><code>log_stream_name</code>: por defecto usa el instance ID. Admite <code>{instance_id}</code>, <code>{hostname}</code>, <code>{local_hostname}</code> e <code>{ip_address}</code>.</li>
+<li><code>retention_in_days</code>: si lo omites, un log group nuevo <strong>no expira nunca</strong>.</li>
+<li><code>filters</code>: descarta en origen. Reduce el costo de ingesta, que suele ser el componente mayor.</li>
+<li><code>multi_line_start_pattern</code>: junta stack traces en un solo evento.</li>
+</ul>
+<h3 id="3-4-procstat">3.4 procstat</h3>
+<p>Mide procesos individuales: CPU, memoria, descriptores abiertos y número de procesos. Se elige el proceso con <strong>uno</strong> de estos selectores:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Selector</th>
+<th>Qué compara</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>pid_file</code></td>
+<td>Archivo con el PID</td>
+</tr>
+<tr>
+<td><code>exe</code></td>
+<td>Regex sobre el nombre del ejecutable</td>
+</tr>
+<tr>
+<td><code>pattern</code></td>
+<td>Regex sobre la línea de comandos completa</td>
+</tr>
+</tbody></table></div>
+<p>Si defines varios, solo se usa uno: primero <code>pid_file</code>, luego <code>exe</code>. No funciona en Fargate.</p>
+<p>Caso de examen: &quot;alertar si el proceso <code>nginx</code> deja de ejecutarse, sin cambiar la aplicación&quot;. Respuesta: <code>procstat</code> con <code>pid_count</code> y una alarma sobre valor menor de 1, con <strong>missing data como <code>breaching</code></strong>.</p>
+<h3 id="3-5-statsd-y-collectd">3.5 StatsD y collectd</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>StatsD</th>
+<th>collectd</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Sistema operativo</td>
+<td>Linux y Windows</td>
+<td>Solo Linux</td>
+</tr>
+<tr>
+<td>Puerto por defecto</td>
+<td>UDP 8125</td>
+<td>UDP 25826, en 127.0.0.1</td>
+</tr>
+<tr>
+<td>Quién emite</td>
+<td>Tu código</td>
+<td>El daemon collectd con sus plugins</td>
+</tr>
+<tr>
+<td>Caso de uso</td>
+<td>Métricas de negocio desde la aplicación</td>
+<td>Métricas de software instalado, como bases de datos o servidores web</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-comment"># Formato StatsD: Nombre:valor|tipo|@frecuencia|#tag:valor</span>
+<span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;orders.placed:1|c|#env:prod,tier:gold&quot;</span> | nc <span class="hljs-attr">-u</span> <span class="hljs-attr">-w1</span> 127.0.0.1 8125</code></pre>
+<p>En collectd, <code>collectd_security_level</code> es <code>encrypt</code> por defecto y exige un archivo de autenticación (<code>/etc/collectd/auth_file</code>). Si no llegan métricas de collectd, revisa eso primero.</p>
+<h3 id="3-6-servidores-on-premises">3.6 Servidores on-premises</h3>
+<p>Diferencias respecto a EC2:</p>
+<ul>
+<li>No hay rol de instancia ni metadatos. Usa <code>-m onPremise</code>.</li>
+<li><strong>Credenciales</strong>: el agente lee un perfil llamado <code>AmazonCloudWatchAgent</code> de un archivo de credenciales, que se indica en <code>common-config.toml</code>. La Region sale de ese mismo perfil.</li>
+<li>Con <strong>hybrid activation</strong> de Systems Manager, el servidor aparece como nodo administrado <code>mi-...</code>, y puedes distribuir el agente y su configuración igual que en EC2. Las credenciales temporales de la activación evitan claves de larga duración si configuras el agente para usar ese archivo de credenciales.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-comment"># /opt/aws/amazon-cloudwatch-agent/etc/common-config.toml</span>
+<span class="hljs-section">[credentials]</span>
+  <span class="hljs-attr">shared_credential_profile</span> = <span class="hljs-string">&quot;AmazonCloudWatchAgent&quot;</span>
+  <span class="hljs-attr">shared_credential_file</span> = <span class="hljs-string">&quot;/etc/aws/credentials&quot;</span></code></pre>
+<blockquote>
+<p>El <strong>CloudWatch Logs agent</strong> antiguo (<code>awslogs</code>) y los scripts Perl de monitoreo son soluciones obsoletas. Si aparecen en una opción junto con el &quot;unified CloudWatch agent&quot;, la respuesta es el agente unificado.</p>
+</blockquote>
+<h2 id="4-cloudwatch-logs">4. CloudWatch Logs</h2>
+<h3 id="4-1-estructura">4.1 Estructura</h3>
+<ul>
+<li><strong>Log event</strong>: timestamp y mensaje, máximo 1 MB.</li>
+<li><strong>Log stream</strong>: secuencia de eventos de una misma fuente (una instancia, un contenedor, un entorno de ejecución de Lambda).</li>
+<li><strong>Log group</strong>: conjunto de streams que comparten retención, cifrado, clase, filtros y permisos. Es la unidad de configuración.</li>
+</ul>
+<p>La retención es <strong>Never expire</strong> por defecto. Valores válidos en días: 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1827, 2192, 2557, 2922, 3288 y 3653.</p>
+<pre><code class="hljs">aws logs create-log-group <span class="hljs-attr">--log-group-name</span> /checkout/prod/orders-api \
+  <span class="hljs-attr">--log-group-class</span> STANDARD
+aws logs put-retention-policy <span class="hljs-attr">--log-group-name</span> /checkout/prod/orders-api \
+  <span class="hljs-attr">--retention-in-days</span> 30</code></pre>
+<p>Para imponer retención en toda la organización, el patrón habitual es una regla de EventBridge sobre <code>CreateLogGroup</code> (vía CloudTrail) que invoca una Lambda con <code>PutRetentionPolicy</code>, o la regla administrada de Config <code>cw-loggroup-retention-period-check</code> con remediación.</p>
+<h3 id="4-2-clases-de-log-group">4.2 Clases de log group</h3>
+<p>La clase se elige al crear el log group y <strong>no se puede cambiar después</strong>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Capacidad</th>
+<th>Standard</th>
+<th>Essentials (antes Infrequent Access)</th>
+<th>Delivery</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Propósito</td>
+<td>Uso operativo completo</td>
+<td>Consulta ocasional, menor costo de ingesta</td>
+<td>Solo reenviar logs de Lambda a S3 o Firehose</td>
+</tr>
+<tr>
+<td>Logs Insights</td>
+<td>Sí</td>
+<td>Sí, sin <code>pattern</code>, <code>diff</code>, <code>unmask</code> ni <code>filterIndex</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Metric filters</td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Subscription filters</td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Live Tail</td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+<td>No</td>
+</tr>
+<tr>
+<td>EMF</td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Anomaly detection y transformers</td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+<td>No</td>
+</tr>
+<tr>
+<td><code>GetLogEvents</code> y <code>FilterLogEvents</code></td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Exportar a S3</td>
+<td>Sí</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>KMS y data protection</td>
+<td>Sí</td>
+<td>Sí</td>
+<td>No aplica al caso típico</td>
+</tr>
+<tr>
+<td>Retención</td>
+<td>Configurable</td>
+<td>Configurable</td>
+<td>Fija de 2 días</td>
+</tr>
+</tbody></table></div>
+<blockquote>
+<p><strong>Estado actual.</strong> Infrequent Access se renombró a <strong>Essentials</strong>. Desde diciembre de 2026 las API de lectura devuelven <code>ESSENTIALS</code>, y como entrada se aceptan ambos valores. En el examen es probable que veas todavía &quot;Infrequent Access&quot; o <code>INFREQUENT_ACCESS</code>.</p>
+</blockquote>
+<p>Trampa: el ahorro está en la <strong>ingesta</strong>. El almacenamiento y las consultas cuestan lo mismo que en Standard. Y si el escenario pide una alarma desde los logs, la clase económica queda descartada porque no admite metric filters ni EMF.</p>
+<h3 id="4-3-permisos-para-escribir-logs">4.3 Permisos para escribir logs</h3>
+<p>Permisos mínimos de una aplicación:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;WriteApplicationLogs&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;logs:CreateLogStream&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;logs:PutLogEvents&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;logs:DescribeLogStreams&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:logs:us-east-1:111122223333:log-group:/checkout/prod/*&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Hay dos mecanismos distintos y el examen los mezcla:</p>
+<ul>
+<li><strong>Identity policy en un rol</strong>: para EC2, ECS, Lambda y API Gateway.</li>
+<li><strong>Resource policy de CloudWatch Logs</strong>: para que un <em>servicio</em> escriba directamente. Por ejemplo, Route 53 (<code>route53.amazonaws.com</code>), EventBridge (<code>events.amazonaws.com</code>) o los vended logs (<code>delivery.logs.amazonaws.com</code>). Hay un máximo de 10 resource policies por Region y cuenta, así que conviene usar comodines en los nombres.</li>
+</ul>
+<pre><code class="hljs">aws logs put-resource-policy <span class="hljs-attr">--policy-name</span> eventbridge-to-logs <span class="hljs-attr">--policy-document</span> <span class="hljs-string">&#x27;{
+  &quot;Version&quot;: &quot;2012-10-17&quot;,
+  &quot;Statement&quot;: [{
+    &quot;Effect&quot;: &quot;Allow&quot;,
+    &quot;Principal&quot;: { &quot;Service&quot;: [&quot;events.amazonaws.com&quot;, &quot;delivery.logs.amazonaws.com&quot;] },
+    &quot;Action&quot;: [&quot;logs:CreateLogStream&quot;, &quot;logs:PutLogEvents&quot;],
+    &quot;Resource&quot;: &quot;arn:aws:logs:us-east-1:111122223333:log-group:/aws/events/*:*&quot;
+  }]
+}&#x27;</span></code></pre>
+<h3 id="4-4-cifrado-con-kms">4.4 Cifrado con KMS</h3>
+<p>CloudWatch Logs <strong>siempre cifra en reposo</strong> y usa TLS en tránsito. Asociar una clave propia (customer managed key) agrega control: política, rotación, auditoría en CloudTrail y revocación.</p>
+<p>Requisitos y comportamiento:</p>
+<ul>
+<li>Solo claves <strong>simétricas</strong>, en la misma Region que el log group.</li>
+<li>La key policy debe permitir al principal <code>logs.REGION.amazonaws.com</code>. Dar permisos en IAM al usuario no basta.</li>
+<li>Solo afecta a los datos <strong>ingeridos después</strong> de asociar la clave. El cambio puede tardar hasta 5 minutos.</li>
+<li>Al desasociarla, los datos antiguos siguen cifrados con esa clave. Si la deshabilitas o eliminas, esos logs <strong>dejan de poder leerse</strong>.</li>
+<li>En un log group existente se asocia con la CLI o la API, no desde la consola.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AccountAdministration&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;kms:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowCloudWatchLogs&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;logs.us-east-1.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;kms:Encrypt&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;kms:Decrypt&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;kms:ReEncrypt*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;kms:GenerateDataKey*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;kms:Describe*&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;ArnLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;kms:EncryptionContext:aws:logs:arn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:logs:us-east-1:111122223333:log-group:/checkout/prod/*&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs">aws logs associate-kms-key <span class="hljs-attr">--log-group-name</span> /checkout/prod/orders-api \
+  <span class="hljs-attr">--kms-key-id</span> arn:aws:kms:us-east-1:111122223333:key/11112222-3333-4444-5555-666677778888</code></pre>
+<p>La condición con el <em>encryption context</em> limita el uso de la clave a esos log groups. Es la respuesta cuando piden &quot;least privilege&quot; en la key policy.</p>
+<p>Si el requisito es que <strong>ni AWS vea el texto claro</strong>, el cifrado del lado del servidor no alcanza: hay que cifrar en el cliente (por ejemplo, con AWS Encryption SDK) antes de enviar el log. A cambio, pierdes la búsqueda sobre esos campos.</p>
+<h3 id="4-5-data-protection-policies">4.5 Data protection policies</h3>
+<p>Detectan y <strong>enmascaran datos sensibles</strong> (correos, tarjetas, credenciales) con identificadores administrados o regex propias.</p>
+<ul>
+<li>Se aplican a un log group o a toda la cuenta.</li>
+<li>Enmascaran en todos los puntos de salida: consola, Insights, metric filters y subscription filters.</li>
+<li>Solo cubren datos ingeridos <strong>después</strong> de crear la política.</li>
+<li>Ver el dato original exige el permiso <code>logs:Unmask</code> y, en Insights, el comando <code>unmask</code>.</li>
+<li>Los hallazgos se auditan hacia CloudWatch Logs, S3 o Firehose, y la métrica <code>LogEventsWithFindings</code> permite crear alarmas.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;mask-pii&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2021-06-01&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;audit&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;DataIdentifier&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:dataprotection::aws:data-identifier/EmailAddress&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Operation&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Audit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;FindingsDestination&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;CloudWatchLogs&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;LogGroup&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/security/pii-findings&quot;</span> <span class="hljs-punctuation">}</span>
+          <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;redact&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;DataIdentifier&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:dataprotection::aws:data-identifier/EmailAddress&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Operation&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Deidentify&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;MaskConfig&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span><span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La política necesita <strong>ambos</strong> bloques, <code>Audit</code> y <code>Deidentify</code>, con la misma lista de identificadores. No la confundas con <strong>Amazon Macie</strong>, que busca datos sensibles en objetos de <strong>S3</strong>.</p>
+<h3 id="4-6-sintaxis-de-filtros-y-patrones">4.6 Sintaxis de filtros y patrones</h3>
+<p>La usan metric filters, subscription filters, <code>FilterLogEvents</code> y Live Tail. Es distinta del lenguaje de Logs Insights. Distingue mayúsculas de minúsculas.</p>
+<p><strong>Texto sin estructura</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Patrón</th>
+<th>Coincide con</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ERROR</code></td>
+<td>Eventos que contienen ERROR</td>
+</tr>
+<tr>
+<td><code>ERROR timeout</code></td>
+<td>Contienen <strong>ambos</strong> términos (AND)</td>
+</tr>
+<tr>
+<td><code>?ERROR ?WARN</code></td>
+<td>Contienen <strong>alguno</strong> (OR)</td>
+</tr>
+<tr>
+<td><code>&quot;Internal Server Error&quot;</code></td>
+<td>La frase exacta</td>
+</tr>
+<tr>
+<td><code>ERROR -healthcheck</code></td>
+<td>Contienen ERROR y no healthcheck</td>
+</tr>
+<tr>
+<td><code>%5[0-9]{2}%</code></td>
+<td>Expresión regular</td>
+</tr>
+<tr>
+<td><code>&quot; &quot;</code></td>
+<td>Todos los eventos</td>
+</tr>
+</tbody></table></div>
+<p>No mezcles <code>?</code> con términos sin <code>?</code>: los opcionales se ignoran. Por ejemplo, <code>?ERROR ?WARN checkout</code> se comporta como <code>checkout</code>.</p>
+<p><strong>JSON</strong></p>
+<pre><code class="hljs">{ $.level = &quot;ERROR&quot; }
+{ $.status &gt;= 500 &amp;&amp; $.path = &quot;/checkout*&quot; }
+{ ($.errorCode = &quot;*UnauthorizedOperation&quot;) || ($.errorCode = &quot;AccessDenied*&quot;) }
+{ $.user.id NOT EXISTS }
+{ $.error IS NULL }
+{ $.retry IS TRUE }
+{ $.items[0].sku = &quot;A-100&quot; }
+{ $.['http.status_code'] = 503 }
+{ $.sourceIPAddress = %^10\.1\..*% }</code></pre>
+<p>No existen <code>IS NOT</code> ni <code>EXISTS</code>. Las regex van entre <code>%</code>, no admiten paréntesis, y hay un máximo de 2 por patrón y 5 patrones con regex por log group.</p>
+<p><strong>Delimitado por espacios</strong></p>
+<pre><code class="hljs"># Evento:
+127.0.0.1 - frank [10/Oct/2025:13:25:15 -0700] &quot;GET /index.html HTTP/1.0&quot; 404 1534
+
+# Errores 4xx
+[ip, id, user, timestamp, request, status_code=4*, size]
+
+# 5xx en /checkout; los corchetes y las comillas del evento cuentan como un solo campo
+[ip, id, user, timestamp, request=*/checkout*, status_code=5*, size]
+
+# No sé cuántos campos hay al principio
+[..., status_code=404 || status_code=410, size]</code></pre>
+<h3 id="4-7-metric-filters">4.7 Metric filters</h3>
+<p>Convierten coincidencias en una métrica. Características que se preguntan:</p>
+<ul>
+<li><strong>No son retroactivos</strong>: solo cuentan eventos que llegan después de crearlos.</li>
+<li>Solo en clase <strong>Standard</strong>. Hasta 100 por log group.</li>
+<li>El valor puede ser fijo (<code>1</code>) o extraído del evento (<code>$.latency</code>, <code>$size</code>).</li>
+<li><strong>Default value</strong>: se emite cuando llegan logs y ninguno coincide. Si no llega ningún log, no se emite nada.</li>
+<li><strong>Dimensiones</strong>: hasta 3, solo con patrones JSON o delimitados. Una métrica <strong>con dimensiones no puede tener default value</strong>.</li>
+<li>Si un filtro genera demasiadas combinaciones de dimensiones (la documentación cita 1000 pares distintos en cierto lapso), CloudWatch Logs lo <strong>deshabilita</strong> para evitar cargos accidentales.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Server5xxFilter:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Logs::MetricFilter</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">LogGroupName:</span> <span class="hljs-string">/checkout/prod/access</span>
+      <span class="hljs-attr">FilterPattern:</span> <span class="hljs-string">&#x27;[ip, id, user, timestamp, request, status_code=5*, size]&#x27;</span>
+      <span class="hljs-attr">MetricTransformations:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">MetricNamespace:</span> <span class="hljs-string">Checkout/Web</span>
+          <span class="hljs-attr">MetricName:</span> <span class="hljs-string">Http5xx</span>
+          <span class="hljs-attr">MetricValue:</span> <span class="hljs-string">&quot;1&quot;</span>
+          <span class="hljs-attr">DefaultValue:</span> <span class="hljs-number">0</span>        <span class="hljs-comment"># Evita INSUFFICIENT_DATA cuando hay tráfico sin errores</span>
+          <span class="hljs-attr">Unit:</span> <span class="hljs-string">Count</span>
+
+  <span class="hljs-attr">LatencyFilter:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Logs::MetricFilter</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">LogGroupName:</span> <span class="hljs-string">/checkout/prod/orders-api</span>
+      <span class="hljs-attr">FilterPattern:</span> <span class="hljs-string">&#x27;{ $.latencyMs = * &amp;&amp; $.operation = * }&#x27;</span>
+      <span class="hljs-attr">MetricTransformations:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">MetricNamespace:</span> <span class="hljs-string">Checkout/Api</span>
+          <span class="hljs-attr">MetricName:</span> <span class="hljs-string">Latency</span>
+          <span class="hljs-attr">MetricValue:</span> <span class="hljs-string">$.latencyMs</span>   <span class="hljs-comment"># Valor tomado del evento</span>
+          <span class="hljs-attr">Unit:</span> <span class="hljs-string">Milliseconds</span>
+          <span class="hljs-attr">Dimensions:</span>                <span class="hljs-comment"># Con dimensiones no se permite DefaultValue</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Key:</span> <span class="hljs-string">Operation</span>
+              <span class="hljs-attr">Value:</span> <span class="hljs-string">$.operation</span></code></pre>
+<p>Ejemplo de seguridad clásico, sobre el log group de CloudTrail: uso del usuario root.</p>
+<pre><code class="hljs">{ $.userIdentity.type = &quot;Root&quot; &amp;&amp; $.userIdentity.invokedBy NOT EXISTS &amp;&amp; $.eventType != &quot;AwsServiceEvent&quot; }</code></pre>
+<p>Prueba el patrón antes de crearlo:</p>
+<pre><code class="hljs">aws logs test-metric-filter \
+  <span class="hljs-attr">--filter-pattern</span> <span class="hljs-string">&#x27;{ $.status &gt;= 500 }&#x27;</span> \
+  <span class="hljs-attr">--log-event-messages</span> <span class="hljs-string">&#x27;{&quot;status&quot;:503}&#x27;</span> <span class="hljs-string">&#x27;{&quot;status&quot;:200}&#x27;</span></code></pre>
+<h3 id="4-8-subscription-filters">4.8 Subscription filters</h3>
+<p>Entregan logs casi en tiempo real (normalmente en menos de 3 minutos) a un destino.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Destino</th>
+<th>Cuándo elegirlo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Kinesis Data Streams</strong></td>
+<td>Varios consumidores, relectura, procesamiento propio, cuentas cruzadas</td>
+</tr>
+<tr>
+<td><strong>Amazon Data Firehose</strong></td>
+<td>Archivar en S3, OpenSearch, Splunk o un proveedor, sin código</td>
+</tr>
+<tr>
+<td><strong>Lambda</strong></td>
+<td>Transformar o reaccionar evento por evento</td>
+</tr>
+<tr>
+<td><strong>OpenSearch Service</strong></td>
+<td>Búsqueda; la consola crea una Lambda intermedia</td>
+</tr>
+<tr>
+<td><strong>Endpoint HTTPS OTLP</strong></td>
+<td>Opción nueva, solo en la misma cuenta</td>
+</tr>
+</tbody></table></div>
+<p>Detalles operativos:</p>
+<ul>
+<li>Hasta <strong>5 subscription filters por log group</strong>, además de uno a nivel de cuenta por Region.</li>
+<li>Los datos llegan comprimidos con <strong>gzip</strong>. En Lambda, además, en base64 dentro de <code>awslogs.data</code>.</li>
+<li>Kinesis y Firehose requieren un <strong>rol</strong> que CloudWatch Logs asume (<code>--role-arn</code>). Lambda requiere un <strong>resource-based permission</strong> (<code>lambda add-permission</code> con principal <code>logs.amazonaws.com</code>).</li>
+<li>Los errores recuperables se reintentan durante 24 horas. Los no recuperables, como <code>AccessDenied</code> o <code>ResourceNotFound</code>, deshabilitan el filtro hasta 10 minutos y esos logs se <strong>pierden</strong>.</li>
+<li>Métricas para vigilarlo en <code>AWS/Logs</code>: <code>ForwardedLogEvents</code>, <code>DeliveryErrors</code> y <code>DeliveryThrottling</code>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> base64
+<span class="hljs-keyword">import</span> gzip
+<span class="hljs-keyword">import</span> json
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    <span class="hljs-string">&quot;&quot;&quot;Decodifica un lote entregado por un subscription filter.&quot;&quot;&quot;</span>
+    payload = gzip.<span class="hljs-title function_ invoke__">decompress</span>(base64.<span class="hljs-title function_ invoke__">b64decode</span>(event[<span class="hljs-string">&quot;awslogs&quot;</span>][<span class="hljs-string">&quot;data&quot;</span>]))
+    data = json.<span class="hljs-title function_ invoke__">loads</span>(payload)
+
+    <span class="hljs-comment"># CONTROL_MESSAGE: CloudWatch Logs comprueba que el destino es accesible</span>
+    <span class="hljs-keyword">if</span> data[<span class="hljs-string">&quot;messageType&quot;</span>] == <span class="hljs-string">&quot;CONTROL_MESSAGE&quot;</span>:
+        <span class="hljs-keyword">return</span>
+
+    <span class="hljs-keyword">for</span> log_event <span class="hljs-keyword">in</span> data[<span class="hljs-string">&quot;logEvents&quot;</span>]:
+        <span class="hljs-built_in">print</span>(json.<span class="hljs-title function_ invoke__">dumps</span>({
+            <span class="hljs-string">&quot;group&quot;</span>: data[<span class="hljs-string">&quot;logGroup&quot;</span>],
+            <span class="hljs-string">&quot;stream&quot;</span>: data[<span class="hljs-string">&quot;logStream&quot;</span>],
+            <span class="hljs-string">&quot;ts&quot;</span>: log_event[<span class="hljs-string">&quot;timestamp&quot;</span>],
+            <span class="hljs-string">&quot;message&quot;</span>: log_event[<span class="hljs-string">&quot;message&quot;</span>],
+        }))</code></pre>
+<p><strong>Suscripción a nivel de cuenta</strong>: cubre todos los log groups actuales y futuros de la Region, sin automatización propia.</p>
+<pre><code class="hljs">aws logs put-account-policy \
+  <span class="hljs-attr">--policy-name</span> org-log-forwarding \
+  <span class="hljs-attr">--policy-type</span> SUBSCRIPTION_FILTER_POLICY \
+  <span class="hljs-attr">--scope</span> ALL \
+  <span class="hljs-attr">--selection-criteria</span> <span class="hljs-string">&#x27;LogGroupName NOT IN [&quot;/aws/lambda/log-processor&quot;, &quot;/aws/kinesisfirehose/logs&quot;]&#x27;</span> \
+  <span class="hljs-attr">--policy-document</span> <span class="hljs-string">&#x27;{
+    &quot;DestinationArn&quot;: &quot;arn:aws:firehose:us-east-1:111122223333:deliverystream/central-logs&quot;,
+    &quot;RoleArn&quot;: &quot;arn:aws:iam::111122223333:role/CWLtoFirehose&quot;,
+    &quot;FilterPattern&quot;: &quot;&quot;,
+    &quot;Distribution&quot;: &quot;Random&quot;
+  }&#x27;</span></code></pre>
+<p><strong>Recursión infinita</strong>: si el filtro incluye los logs de la propia Lambda o de otro componente que procesa la entrega, cada entrega genera más logs, que generan más entregas. Excluye esos log groups con <code>selection-criteria</code>.</p>
+<h3 id="4-9-exportar-a-s3-frente-a-suscribirse">4.9 Exportar a S3 frente a suscribirse</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th><code>CreateExportTask</code></th>
+<th>Subscription filter + Firehose</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Modo</td>
+<td>Lote, bajo demanda</td>
+<td>Continuo</td>
+</tr>
+<tr>
+<td>Latencia</td>
+<td>Los datos pueden tardar hasta 12 h en estar disponibles para exportar</td>
+<td>Minutos</td>
+</tr>
+<tr>
+<td>Concurrencia</td>
+<td><strong>1 tarea activa por cuenta</strong></td>
+<td>Sin ese límite</td>
+</tr>
+<tr>
+<td>Datos históricos</td>
+<td><strong>Sí</strong></td>
+<td>No, solo desde que se crea</td>
+</tr>
+<tr>
+<td>Formato</td>
+<td>gzip</td>
+<td>gzip, Parquet, ORC, particionado</td>
+</tr>
+<tr>
+<td>Caso típico</td>
+<td>Migrar o archivar una vez</td>
+<td>Archivado permanente, analítica</td>
+</tr>
+</tbody></table></div>
+<p>Un escenario completo suele necesitar ambos: la tarea de exportación para el histórico y la suscripción para lo nuevo. Si dice &quot;near real time&quot; u &quot;ongoing&quot;, <code>CreateExportTask</code> programado con Lambda es el distractor.</p>
+<p>El bucket de exportación necesita una bucket policy que permita a <code>logs.REGION.amazonaws.com</code> las acciones <code>s3:GetBucketAcl</code> y <code>s3:PutObject</code>. Admite SSE-S3 y SSE-KMS, no DSSE-KMS.</p>
+<h3 id="4-10-logs-insights">4.10 Logs Insights</h3>
+<p>Consulta interactiva sobre uno o varios log groups. Descubre campos automáticamente en JSON y en logs conocidos (Lambda, VPC Flow Logs, Route 53, CloudTrail). Campos de sistema: <code>@timestamp</code>, <code>@message</code>, <code>@logStream</code>, <code>@log</code>, <code>@ingestionTime</code>.</p>
+<p>Comandos principales: <code>fields</code>, <code>filter</code>, <code>stats</code>, <code>sort</code>, <code>limit</code>, <code>parse</code>, <code>display</code>, <code>dedup</code>, <code>pattern</code>, <code>diff</code>, <code>anomaly</code>, <code>unmask</code>, <code>unnest</code>, <code>join</code>, <code>lookup</code> y <code>filterIndex</code>.</p>
+<pre><code class="hljs"># 1. Últimos 50 errores
+fields @timestamp, @logStream, @message
+| filter @message like /(?i)(error|exception)/
+| sort @timestamp desc
+| limit 50</code></pre>
+<pre><code class="hljs"># 2. Errores por minuto, para graficar
+filter level = &quot;ERROR&quot;
+| stats count(*) as errors by bin(1m)</code></pre>
+<pre><code class="hljs"># 3. Percentiles de latencia por operación (logs JSON)
+filter ispresent(latencyMs)
+| stats avg(latencyMs) as avg_ms, pct(latencyMs, 95) as p95, pct(latencyMs, 99) as p99, count(*) as n by operation
+| sort p99 desc</code></pre>
+<pre><code class="hljs"># 4. Texto sin estructura: extraer campos con parse
+parse @message &quot;user=* action=* status=*&quot; as user, action, status
+| filter status = &quot;denied&quot;
+| stats count(*) as denied by user
+| sort denied desc
+| limit 20</code></pre>
+<pre><code class="hljs"># 5. parse con expresión regular y grupos con nombre
+parse @message /status=(?&lt;code&gt;\d{3}) duration=(?&lt;ms&gt;\d+)/
+| stats count(*) as n, max(ms) as max_ms by code</code></pre>
+<pre><code class="hljs"># 6. Lambda: cold starts y su duración
+filter @type = &quot;REPORT&quot;
+| stats count(*) as invocations, count(@initDuration) as cold_starts, avg(@initDuration) as avg_init_ms by bin(5m)</code></pre>
+<pre><code class="hljs"># 7. Lambda: memoria sobredimensionada
+filter @type = &quot;REPORT&quot;
+| stats max(@memorySize / 1000 / 1000) as provisioned_mb, max(@maxMemoryUsed / 1000 / 1000) as max_used_mb</code></pre>
+<pre><code class="hljs"># 8. Lambda: timeouts
+filter @message like /Task timed out/
+| stats count(*) as timeouts by bin(15m)</code></pre>
+<pre><code class="hljs"># 9. VPC Flow Logs: principales orígenes rechazados
+filter action = &quot;REJECT&quot;
+| stats count(*) as rejects, sum(bytes) as total_bytes by srcAddr, dstPort
+| sort rejects desc
+| limit 25</code></pre>
+<pre><code class="hljs"># 10. CloudTrail: quién modificó security groups
+filter eventSource = &quot;ec2.amazonaws.com&quot; and eventName like /SecurityGroup(Ingress|Egress)/
+| fields @timestamp, eventName, userIdentity.arn, sourceIPAddress, requestParameters.groupId
+| sort @timestamp desc</code></pre>
+<pre><code class="hljs"># 11. CloudTrail: accesos denegados por identidad
+filter errorCode like /AccessDenied|UnauthorizedOperation/
+| stats count(*) as denied by userIdentity.arn, eventSource, eventName
+| sort denied desc</code></pre>
+<pre><code class="hljs"># 12. Agrupar mensajes parecidos y comparar con el período anterior (solo Standard)
+filter level = &quot;ERROR&quot;
+| pattern @message
+| sort @sampleCount desc</code></pre>
+<pre><code class="hljs"># 13. Un registro por petición: el más reciente
+fields @timestamp, requestId, status
+| sort @timestamp desc
+| dedup requestId</code></pre>
+<p>Optimización y costo:</p>
+<ul>
+<li>Pagas por <strong>datos escaneados</strong>. Reduce el rango temporal y elige menos log groups. Un <code>limit</code> no reduce lo escaneado.</li>
+<li><strong>Field indexes</strong> permiten saltar eventos que no contienen el valor. El filtro debe ser de igualdad (<code>requestId = &quot;abc&quot;</code>) y la clase, Standard.</li>
+<li>Hay tres lenguajes: Logs Insights QL, OpenSearch PPL y OpenSearch SQL.</li>
+<li>Hasta 100 consultas QL concurrentes, y 15 en PPL o SQL.</li>
+<li>Las <strong>scheduled queries</strong> ejecutan consultas recurrentes y envían el resultado a S3 o EventBridge.</li>
+<li>Con cross-account observability, una monitoring account consulta log groups de sus source accounts.</li>
+</ul>
+<h3 id="4-11-live-tail-anomalias-y-transformaciones">4.11 Live Tail, anomalías y transformaciones</h3>
+<ul>
+<li><strong>Live Tail</strong>: vista en vivo de los eventos que llegan, con filtro y resaltado. Hasta 15 sesiones concurrentes y 10 log groups por sesión. Es el equivalente del Live Tail de Datadog. También en CLI: <code>aws logs start-live-tail</code>.</li>
+<li><strong>Log anomaly detection</strong>: aprende patrones durante unas 2 semanas y señala mensajes nuevos o frecuencias inusuales. Permite crear una alarma sin definir umbrales ni patrones.</li>
+<li><strong>Log transformers</strong>: convierten logs a JSON estructurado en la ingesta, con parsers para formatos conocidos o reglas propias. Solo en Standard. Se conserva el original y la versión transformada. <code>GetLogEvents</code> y <code>FilterLogEvents</code> devuelven el original; Insights, metric filters y subscription filters pueden usar la versión transformada. Un transformer del log group tiene prioridad sobre el de cuenta.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> Existen <strong>log alarms</strong> (<code>PutLogAlarm</code>), que evalúan una consulta programada de Logs Insights sin crear antes un metric filter. En el examen, el camino esperado para alarmar desde logs sigue siendo metric filter o EMF más una alarma de métrica.</p>
+</blockquote>
+<h2 id="5-centralizar-logs-entre-cuentas">5. Centralizar logs entre cuentas</h2>
+<h3 id="5-1-destinos-de-suscripcion">5.1 Destinos de suscripción</h3>
+<p>El patrón clásico del examen usa un <strong>CloudWatch Logs destination</strong> en la cuenta receptora.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph A[&quot;Cuenta A (111122223333)&quot;]
+    L[&quot;Log group&quot;] --&gt; F[&quot;Subscription filter&lt;br/&gt;con destination-arn&quot;]
+  end
+  subgraph B[&quot;Cuenta de logs (444455556666)&quot;]
+    D[&quot;&lt;b&gt;Logs destination&lt;/b&gt;&lt;br/&gt;access policy: quién puede suscribirse&lt;br/&gt;rol: logs.amazonaws.com puede escribir&quot;]:::key --&gt; K[&quot;Kinesis Data Streams / Firehose&quot;]
+    K --&gt; S[(&quot;S3&lt;br/&gt;archivo&quot;)]
+    K --&gt; O[&quot;OpenSearch&lt;br/&gt;búsqueda&quot;]
+  end
+  F --&gt; D
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Pasos en la <strong>cuenta receptora</strong>:</p>
+<pre><code class="hljs"><span class="hljs-comment"># 1. Stream</span>
+aws kinesis create-stream <span class="hljs-attr">--stream-name</span> central-logs <span class="hljs-attr">--shard-count</span> 4
+
+<span class="hljs-comment"># 2. Rol que confía en logs.amazonaws.com y permite kinesis:PutRecord</span>
+<span class="hljs-comment">#    La trust policy usa aws:SourceArn con las cuentas de origen y destino</span>
+
+<span class="hljs-comment"># 3. Destination</span>
+aws logs put-destination \
+  <span class="hljs-attr">--destination-name</span> central-logs \
+  <span class="hljs-attr">--target-arn</span> arn:aws:kinesis:us-east-1:444455556666:stream/central-logs \
+  <span class="hljs-attr">--role-arn</span> arn:aws:iam::444455556666:role/CWLtoKinesis
+
+<span class="hljs-comment"># 4. Política del destination</span>
+aws logs put-destination-policy \
+  <span class="hljs-attr">--destination-name</span> central-logs \
+  <span class="hljs-attr">--access-policy</span> file://destination-policy.json</code></pre>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowOrganization&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;logs:PutSubscriptionFilter&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:logs:us-east-1:444455556666:destination:central-logs&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Paso en la <strong>cuenta de origen</strong>:</p>
+<pre><code class="hljs">aws logs put-subscription-filter \
+  <span class="hljs-attr">--log-group-name</span> /checkout/prod/orders-api \
+  <span class="hljs-attr">--filter-name</span> to-central \
+  <span class="hljs-attr">--filter-pattern</span> <span class="hljs-string">&quot;&quot;</span> \
+  <span class="hljs-attr">--destination-arn</span> arn:aws:logs:us-east-1:444455556666:destination:central-logs</code></pre>
+<p>Reglas:</p>
+<ul>
+<li>El log group y el destination deben estar en la <strong>misma Region</strong>. El stream detrás del destination puede estar en otra.</li>
+<li>Apuntar directamente al ARN de un stream, Firehose o Lambda <strong>de otra cuenta no funciona</strong>: solo sirve dentro de la misma cuenta.</li>
+<li>Usar <code>aws:PrincipalOrgID</code> evita editar la política cada vez que se crea una cuenta.</li>
+</ul>
+<h3 id="5-2-log-centralization">5.2 Log centralization</h3>
+<p>CloudWatch Logs ofrece ahora una centralización administrada: <strong>reglas de Organizations</strong> que copian logs de cuentas y Regions a una cuenta de destino, con una Region de respaldo opcional.</p>
+<ul>
+<li>Requiere trusted access con Organizations. La administra la management account o un delegated administrator.</li>
+<li>Solo copia datos nuevos.</li>
+<li>Agrega contexto con <code>@aws.account</code>, <code>@aws.region</code> y <code>@source.log</code>.</li>
+<li>Si el destino usa una clave de KMS propia, la clave necesita el tag <code>LogsManaged=true</code>.</li>
+</ul>
+<h3 id="5-3-comparacion-de-estrategias">5.3 Comparación de estrategias</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Solución</th>
+<th>Por qué no las otras</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ver métricas, logs y trazas de varias cuentas sin copiar datos</td>
+<td>Cross-account observability (OAM)</td>
+<td>Una suscripción duplica datos y costo</td>
+</tr>
+<tr>
+<td>Copia de logs en una cuenta de auditoría, con mínima operación</td>
+<td>Log centralization</td>
+<td>OAM no copia: si se borra el original, se pierde</td>
+</tr>
+<tr>
+<td>Entregar a S3, OpenSearch o Splunk con transformación</td>
+<td>Destination + Firehose</td>
+<td>Log centralization deja los datos en CloudWatch Logs</td>
+</tr>
+<tr>
+<td>Auditoría de API de toda la organización</td>
+<td>Organization trail a un bucket central</td>
+<td>No hace falta suscribir log groups</td>
+</tr>
+<tr>
+<td>Logs que nacen en S3 (ALB, CloudFront clásico)</td>
+<td>Bucket central con bucket policy</td>
+<td>No pasan por CloudWatch Logs</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-amazon-data-firehose">6. Amazon Data Firehose</h2>
+<h3 id="6-1-componentes">6.1 Componentes</h3>
+<p>Firehose es un servicio administrado que <strong>recibe, almacena en buffer, transforma y entrega</strong>. No hay shards ni consumidores que administrar, y escala solo. Antes se llamaba Kinesis Data Firehose.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph O[&quot;Origen&quot;]
+    direction LR
+    O1[&quot;Direct PUT&quot;]
+    O2[&quot;Kinesis Data Streams&quot;]
+    O3[&quot;Amazon MSK&quot;]
+    O4[&quot;CloudWatch Logs&quot;]
+  end
+  P[&quot;&lt;b&gt;Procesamiento&lt;/b&gt;&lt;br/&gt;descompresión de CloudWatch Logs&lt;br/&gt;Lambda (transformar, filtrar)&lt;br/&gt;conversión a Parquet u ORC&lt;br/&gt;particionado dinámico&quot;]:::key
+  subgraph D[&quot;Destino&quot;]
+    direction LR
+    D1[(&quot;S3&quot;)]
+    D2[&quot;Redshift&lt;br/&gt;(vía S3 + COPY)&quot;]
+    D3[&quot;OpenSearch Service /&lt;br/&gt;Serverless&quot;]
+    D4[&quot;Splunk, HTTP endpoint,&lt;br/&gt;Iceberg, Snowflake&quot;]
+  end
+  O --&gt; P --&gt; D
+  P --&gt; E[(&quot;S3: errores&lt;br/&gt;y backup&quot;)]:::bad
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>Es <strong>casi en tiempo real</strong>, no en tiempo real: entrega cuando se llena el buffer <strong>o</strong> vence el intervalo, lo primero que ocurra. En S3 los valores por defecto son 5 MB y 300 segundos.</p>
+<p>Límites útiles:</p>
+<ul>
+<li>Registro máximo de 1,000 KiB. <code>PutRecordBatch</code>: 500 registros o 4 MiB.</li>
+<li>Con Direct PUT, retiene datos hasta <strong>24 horas</strong> si el destino falla. Con Kinesis como origen, manda la retención del stream.</li>
+<li>El cobro redondea cada registro al múltiplo de 5 KB superior, así que muchos registros pequeños salen caros. Agrégalos antes.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> El destino <strong>Snowflake</strong> deja de aceptar clientes nuevos el 14 de enero de 2027 y termina el 15 de diciembre de 2027.</p>
+</blockquote>
+<h3 id="6-2-transformacion-con-lambda">6.2 Transformación con Lambda</h3>
+<p>Firehose invoca la función de forma síncrona con un lote. La función debe devolver <strong>todos</strong> los <code>recordId</code> recibidos, con un resultado:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th><code>result</code></th>
+<th>Efecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Ok</code></td>
+<td>Se entrega</td>
+</tr>
+<tr>
+<td><code>Dropped</code></td>
+<td>Se descarta intencionalmente, sin contarse como error</td>
+</tr>
+<tr>
+<td><code>ProcessingFailed</code></td>
+<td>Va al prefijo de errores <code>processing-failed/</code></td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> base64
+<span class="hljs-keyword">import</span> json
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    output = []
+    <span class="hljs-keyword">for</span> record <span class="hljs-keyword">in</span> event[<span class="hljs-string">&quot;records&quot;</span>]:
+        <span class="hljs-keyword">try</span>:
+            payload = json.<span class="hljs-title function_ invoke__">loads</span>(base64.<span class="hljs-title function_ invoke__">b64decode</span>(record[<span class="hljs-string">&quot;data&quot;</span>]))
+            <span class="hljs-keyword">if</span> payload.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;path&quot;</span>) == <span class="hljs-string">&quot;/healthz&quot;</span>:
+                output.<span class="hljs-title function_ invoke__">append</span>({
+                    <span class="hljs-string">&quot;recordId&quot;</span>: record[<span class="hljs-string">&quot;recordId&quot;</span>],
+                    <span class="hljs-string">&quot;result&quot;</span>: <span class="hljs-string">&quot;Dropped&quot;</span>,
+                    <span class="hljs-string">&quot;data&quot;</span>: record[<span class="hljs-string">&quot;data&quot;</span>],
+                })
+                <span class="hljs-keyword">continue</span>
+
+            payload.<span class="hljs-title function_ invoke__">pop</span>(<span class="hljs-string">&quot;password&quot;</span>, <span class="hljs-literal">None</span>)
+            line = json.<span class="hljs-title function_ invoke__">dumps</span>(payload) + <span class="hljs-string">&quot;\n&quot;</span>  <span class="hljs-comment"># Un objeto por línea para Athena</span>
+            output.<span class="hljs-title function_ invoke__">append</span>({
+                <span class="hljs-string">&quot;recordId&quot;</span>: record[<span class="hljs-string">&quot;recordId&quot;</span>],
+                <span class="hljs-string">&quot;result&quot;</span>: <span class="hljs-string">&quot;Ok&quot;</span>,
+                <span class="hljs-string">&quot;data&quot;</span>: base64.<span class="hljs-title function_ invoke__">b64encode</span>(line.<span class="hljs-title function_ invoke__">encode</span>()).<span class="hljs-title function_ invoke__">decode</span>(),
+            })
+        <span class="hljs-keyword">except</span> (ValueError, UnicodeDecodeError):
+            output.<span class="hljs-title function_ invoke__">append</span>({
+                <span class="hljs-string">&quot;recordId&quot;</span>: record[<span class="hljs-string">&quot;recordId&quot;</span>],
+                <span class="hljs-string">&quot;result&quot;</span>: <span class="hljs-string">&quot;ProcessingFailed&quot;</span>,
+                <span class="hljs-string">&quot;data&quot;</span>: record[<span class="hljs-string">&quot;data&quot;</span>],
+            })
+    <span class="hljs-keyword">return</span> {<span class="hljs-string">&quot;records&quot;</span>: output}</code></pre>
+<p>Límites: payload de 6 MB por invocación, timeout de hasta 5 minutos, buffer de 0.2 a 3 MB (1 MB por defecto). Si la invocación falla, reintenta 3 veces y envía el lote a <code>processing-failed/</code>.</p>
+<h3 id="6-3-conversion-a-parquet-u-orc">6.3 Conversión a Parquet u ORC</h3>
+<p>Athena cobra por datos escaneados. El formato columnar comprimido reduce mucho el costo y el tiempo.</p>
+<ul>
+<li>La entrada debe ser <strong>JSON</strong>. Si llega CSV o texto, transforma antes con Lambda.</li>
+<li>El esquema sale de una tabla de <strong>AWS Glue Data Catalog</strong>. El rol de Firehose necesita permisos sobre Glue.</li>
+<li>Deserializador: OpenX JSON SerDe o Hive JSON SerDe.</li>
+<li>Un array de objetos JSON no es una entrada válida: deben ser objetos individuales.</li>
+</ul>
+<h3 id="6-4-particionado-dinamico">6.4 Particionado dinámico</h3>
+<p>Escribe en prefijos S3 según el contenido del registro.</p>
+<ul>
+<li>Las claves se obtienen con expresiones <strong>jq</strong> (inline parsing) o en la Lambda.</li>
+<li>Solo para destino <strong>S3</strong>.</li>
+<li>Se habilita <strong>únicamente al crear</strong> el stream, y no se puede deshabilitar después.</li>
+<li>500 particiones activas por defecto. Si se supera, los registros excedentes van al prefijo de errores.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">LogsFirehose:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::KinesisFirehose::DeliveryStream</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">DeliveryStreamType:</span> <span class="hljs-string">DirectPut</span>
+      <span class="hljs-attr">DeliveryStreamEncryptionConfigurationInput:</span>
+        <span class="hljs-attr">KeyType:</span> <span class="hljs-string">CUSTOMER_MANAGED_CMK</span>
+        <span class="hljs-attr">KeyARN:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">LogsKey.Arn</span>
+      <span class="hljs-attr">ExtendedS3DestinationConfiguration:</span>
+        <span class="hljs-attr">BucketARN:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">LogsBucket.Arn</span>
+        <span class="hljs-attr">RoleARN:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">FirehoseRole.Arn</span>
+        <span class="hljs-attr">Prefix:</span> <span class="hljs-string">&quot;service=!{partitionKeyFromQuery:service}/dt=!{timestamp:yyyy-MM-dd}/&quot;</span>
+        <span class="hljs-attr">ErrorOutputPrefix:</span> <span class="hljs-string">&quot;errors/!{firehose:error-output-type}/dt=!{timestamp:yyyy-MM-dd}/&quot;</span>
+        <span class="hljs-attr">BufferingHints:</span>
+          <span class="hljs-attr">SizeInMBs:</span> <span class="hljs-number">128</span>          <span class="hljs-comment"># Objetos grandes: mejor para Athena</span>
+          <span class="hljs-attr">IntervalInSeconds:</span> <span class="hljs-number">300</span>
+        <span class="hljs-attr">DynamicPartitioningConfiguration:</span>
+          <span class="hljs-attr">Enabled:</span> <span class="hljs-literal">true</span>           <span class="hljs-comment"># Solo al crear el stream</span>
+        <span class="hljs-attr">ProcessingConfiguration:</span>
+          <span class="hljs-attr">Enabled:</span> <span class="hljs-literal">true</span>
+          <span class="hljs-attr">Processors:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Type:</span> <span class="hljs-string">MetadataExtraction</span>
+              <span class="hljs-attr">Parameters:</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-attr">ParameterName:</span> <span class="hljs-string">MetadataExtractionQuery</span>
+                  <span class="hljs-attr">ParameterValue:</span> <span class="hljs-string">&quot;{service: .service}&quot;</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-attr">ParameterName:</span> <span class="hljs-string">JsonParsingEngine</span>
+                  <span class="hljs-attr">ParameterValue:</span> <span class="hljs-string">JQ-1.6</span>
+        <span class="hljs-attr">DataFormatConversionConfiguration:</span>
+          <span class="hljs-attr">Enabled:</span> <span class="hljs-literal">true</span>
+          <span class="hljs-attr">InputFormatConfiguration:</span>
+            <span class="hljs-attr">Deserializer:</span>
+              <span class="hljs-attr">OpenXJsonSerDe:</span> {}
+          <span class="hljs-attr">OutputFormatConfiguration:</span>
+            <span class="hljs-attr">Serializer:</span>
+              <span class="hljs-attr">ParquetSerDe:</span>
+                <span class="hljs-attr">Compression:</span> <span class="hljs-string">SNAPPY</span>
+          <span class="hljs-attr">SchemaConfiguration:</span>
+            <span class="hljs-attr">DatabaseName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">LogsDatabase</span>
+            <span class="hljs-attr">TableName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">LogsTable</span>
+            <span class="hljs-attr">RoleARN:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">FirehoseRole.Arn</span>
+            <span class="hljs-attr">Region:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">AWS::Region</span></code></pre>
+<h3 id="6-5-logs-de-cloudwatch-hacia-firehose">6.5 Logs de CloudWatch hacia Firehose</h3>
+<p>CloudWatch Logs envía lotes en <strong>gzip con un sobre JSON</strong> (<code>logGroup</code>, <code>logStream</code>, <code>logEvents</code>). Si los mandas a S3 sin más, el archivo contiene muchos eventos dentro de cada registro y Athena no los lee bien.</p>
+<ul>
+<li>Activa la <strong>descompresión</strong> integrada de Firehose. Es necesaria para convertir a Parquet o particionar dinámicamente.</li>
+<li>La opción de <strong>message extraction</strong> deja solo el mensaje, sin el sobre.</li>
+<li>Usa ese stream solo para suscripciones de CloudWatch Logs.</li>
+</ul>
+<h3 id="6-6-fallos-de-entrega">6.6 Fallos de entrega</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Destino</th>
+<th>Qué ocurre si falla</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>S3</td>
+<td>Reintenta hasta 24 horas; después, los datos se pierden</td>
+</tr>
+<tr>
+<td>Redshift</td>
+<td>Reintenta de 0 a 7200 s; luego deja un manifiesto en <code>errors/</code> del bucket intermedio</td>
+</tr>
+<tr>
+<td>OpenSearch</td>
+<td>Reintenta de 0 a 7200 s; luego guarda en S3 bajo <code>AmazonOpenSearchService_failed/</code></td>
+</tr>
+<tr>
+<td>Splunk y HTTP</td>
+<td>Reintenta el tiempo configurado; luego, al bucket de backup</td>
+</tr>
+</tbody></table></div>
+<p>En OpenSearch, Splunk y HTTP puedes elegir respaldar <strong>solo los fallidos</strong> o <strong>todos</strong> los registros en S3. Si el escenario pide &quot;búsqueda en OpenSearch y archivo completo de bajo costo&quot;, la respuesta es un solo stream con backup de todos los documentos en S3.</p>
+<p>Métrica principal: <code>DeliveryToS3.DataFreshness</code>, la antigüedad del registro más viejo sin entregar. Si crece, la entrega no va al ritmo o falla.</p>
+<h3 id="6-7-firehose-o-kinesis-data-streams">6.7 Firehose o Kinesis Data Streams</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Requisito</th>
+<th>Data Firehose</th>
+<th>Kinesis Data Streams</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entregar a S3, OpenSearch o Splunk sin código</td>
+<td><strong>Sí</strong></td>
+<td>Requiere un consumidor</td>
+</tr>
+<tr>
+<td>Latencia menor de un segundo</td>
+<td>No es su propósito</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Varios consumidores independientes</td>
+<td>No</td>
+<td><strong>Sí</strong></td>
+</tr>
+<tr>
+<td>Volver a leer los datos (replay)</td>
+<td>No</td>
+<td><strong>Sí</strong>, de 24 h a 365 días</td>
+</tr>
+<tr>
+<td>Orden por clave</td>
+<td>No</td>
+<td><strong>Sí</strong>, por partition key</td>
+</tr>
+<tr>
+<td>Administración</td>
+<td>Ninguna</td>
+<td>Shards, o modo on-demand</td>
+</tr>
+</tbody></table></div>
+<p>Combinación habitual: Data Streams como entrada y Firehose como uno de sus consumidores, para archivar.</p>
+<h2 id="7-logs-de-los-servicios-de-aws-y-donde-se-entregan">7. Logs de los servicios de AWS y dónde se entregan</h2>
+<h3 id="7-1-tabla-general">7.1 Tabla general</h3>
+<p>La columna &quot;clásico&quot; es lo que asumen casi todas las preguntas. La columna &quot;hoy&quot; recoge ampliaciones recientes.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio y log</th>
+<th>Destino clásico</th>
+<th>Hoy</th>
+<th>Detalle que se pregunta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ALB access logs</td>
+<td>S3</td>
+<td>También CloudWatch Logs y Firehose</td>
+<td>Desactivados por defecto; bucket en la misma Region; solo SSE-S3</td>
+</tr>
+<tr>
+<td>NLB access logs</td>
+<td>S3</td>
+<td>También CloudWatch Logs y Firehose</td>
+<td>En la entrega clásica, solo para listeners TLS</td>
+</tr>
+<tr>
+<td>CloudFront standard logs</td>
+<td>S3</td>
+<td>También CloudWatch Logs y Firehose</td>
+<td>Best effort: no son un registro contable</td>
+</tr>
+<tr>
+<td>CloudFront real-time logs</td>
+<td>Kinesis Data Streams</td>
+<td>Igual</td>
+<td>Para segundos, no minutos</td>
+</tr>
+<tr>
+<td>S3 server access logs</td>
+<td>S3</td>
+<td>También CloudWatch Logs y Firehose</td>
+<td>Best effort; para auditoría fiable, CloudTrail data events</td>
+</tr>
+<tr>
+<td>VPC Flow Logs</td>
+<td>CloudWatch Logs, S3, Firehose</td>
+<td>Igual</td>
+<td>Metadatos, no contenido; no se modifican tras crearlos</td>
+</tr>
+<tr>
+<td>Route 53 public query logs</td>
+<td>CloudWatch Logs</td>
+<td>Igual</td>
+<td>El log group <strong>debe estar en us-east-1</strong></td>
+</tr>
+<tr>
+<td>Route 53 Resolver query logs</td>
+<td>CloudWatch Logs, S3, Firehose</td>
+<td>Igual</td>
+<td>Consultas DNS que salen de la VPC</td>
+</tr>
+<tr>
+<td>API Gateway execution logs</td>
+<td>CloudWatch Logs</td>
+<td>Igual</td>
+<td>Requiere un rol a nivel de cuenta y Region</td>
+</tr>
+<tr>
+<td>API Gateway access logs</td>
+<td>CloudWatch Logs, Firehose (REST)</td>
+<td>Igual</td>
+<td>Formato personalizable con <code>$context</code></td>
+</tr>
+<tr>
+<td>RDS y Aurora</td>
+<td>CloudWatch Logs</td>
+<td>Igual</td>
+<td>Hay que activar la exportación <strong>y</strong> los parámetros del motor</td>
+</tr>
+<tr>
+<td>Lambda</td>
+<td>CloudWatch Logs</td>
+<td>También S3 y Firehose</td>
+<td>El execution role necesita permisos de logs</td>
+</tr>
+<tr>
+<td>ECS</td>
+<td>Lo que defina el log driver</td>
+<td>Igual</td>
+<td><code>awslogs</code> o FireLens</td>
+</tr>
+<tr>
+<td>EKS control plane</td>
+<td>CloudWatch Logs</td>
+<td>Igual</td>
+<td>Desactivado por defecto; cinco tipos</td>
+</tr>
+<tr>
+<td>AWS WAF</td>
+<td>CloudWatch Logs, S3, Firehose</td>
+<td>Igual</td>
+<td>El nombre del destino debe empezar por <code>aws-waf-logs-</code></td>
+</tr>
+<tr>
+<td>CloudTrail</td>
+<td>S3, y opcionalmente CloudWatch Logs</td>
+<td>Igual</td>
+<td>Entrega a S3 con minutos de retraso</td>
+</tr>
+<tr>
+<td>Network Firewall</td>
+<td>CloudWatch Logs, S3, Firehose</td>
+<td>Igual</td>
+<td>Tipos alert, flow y TLS</td>
+</tr>
+<tr>
+<td>Step Functions</td>
+<td>CloudWatch Logs</td>
+<td>Igual</td>
+<td>Nivel ALL, ERROR, FATAL u OFF</td>
+</tr>
+</tbody></table></div>
+<h3 id="7-2-elastic-load-balancing">7.2 Elastic Load Balancing</h3>
+<p>Los access logs van a S3 en archivos comprimidos cada 5 minutos. Si la activación falla con <code>Access Denied</code>, casi siempre es la bucket policy.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowALBLogDelivery&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;logdelivery.elasticloadbalancing.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::example-alb-logs/prod/AWSLogs/111122223333/*&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li>El principal antiguo era el <strong>ID de cuenta de ELB de cada Region</strong>. Puedes encontrarlo en preguntas o plantillas antiguas.</li>
+<li>El bucket debe estar en la misma Region que el balanceador, pero puede ser de otra cuenta.</li>
+<li>La entrega clásica a S3 admite solo <strong>SSE-S3</strong>. Un bucket cifrado por defecto con SSE-KMS es una causa típica de logs que no llegan.</li>
+<li>Existen también los <strong>connection logs</strong> (detalles de TLS) y los <strong>health check logs</strong>.</li>
+</ul>
+<p>Campos útiles para diagnosticar: <code>request_processing_time</code>, <code>target_processing_time</code>, <code>response_processing_time</code>, <code>elb_status_code</code> y <code>target_status_code</code>. Si <code>elb_status_code</code> es 502 o 504 y <code>target_status_code</code> es <code>-</code>, el target no respondió correctamente o a tiempo.</p>
+<h3 id="7-3-vpc-flow-logs">7.3 VPC Flow Logs</h3>
+<p>Registran metadatos de tráfico IP por VPC, subnet o ENI. No capturan contenido: para eso existe <strong>Traffic Mirroring</strong>.</p>
+<ul>
+<li>Aplican al crear: no puedes cambiar su formato ni su destino. Hay que crear otro y borrar el anterior.</li>
+<li>Intervalo de agregación de 10 minutos por defecto, o 1 minuto. En instancias Nitro es siempre de 1 minuto o menos.</li>
+<li><strong>No capturan</strong>: tráfico al DNS de Amazon, metadatos de instancia (169.254.169.254), Amazon Time Sync, DHCP, activación de licencias de Windows, la IP reservada del router ni el tráfico reflejado.</li>
+<li>Con NAT o balanceadores, usa el formato personalizado con <code>pkt-srcaddr</code> y <code>pkt-dstaddr</code> para ver las IP originales.</li>
+<li>A S3 pueden entregarse en Parquet con particiones por hora compatibles con Hive.</li>
+</ul>
+<p>Lectura de un par ACCEPT y REJECT: si la petición entra con <code>ACCEPT</code> y la respuesta sale con <code>REJECT</code>, el problema es una <strong>network ACL</strong>, porque no tiene estado. Un security group sí lo tiene y dejaría salir la respuesta.</p>
+<h3 id="7-4-api-gateway">7.4 API Gateway</h3>
+<ul>
+<li><strong>Execution logs</strong>: detalle de cada paso (autorización, integración, mapping). Para depurar. Activar &quot;data trace&quot; registra el cuerpo completo: cuidado con datos sensibles.</li>
+<li><strong>Access logs</strong>: una línea por petición, con el formato que definas.</li>
+</ul>
+<p>Ambos exigen, una vez por cuenta y Region, un rol con la política administrada <code>AmazonAPIGatewayPushToCloudWatchLogs</code>, configurado en el campo <code>cloudWatchRoleArn</code> de los ajustes de cuenta de API Gateway.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">ApiAccount:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ApiGateway::Account</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">CloudWatchRoleArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">ApiGatewayLogsRole.Arn</span>
+
+  <span class="hljs-attr">ProdStage:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ApiGateway::Stage</span>
+    <span class="hljs-attr">DependsOn:</span> <span class="hljs-string">ApiAccount</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">RestApiId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Api</span>
+      <span class="hljs-attr">DeploymentId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">ApiDeployment</span>
+      <span class="hljs-attr">StageName:</span> <span class="hljs-string">prod</span>
+      <span class="hljs-attr">TracingEnabled:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">AccessLogSetting:</span>
+        <span class="hljs-attr">DestinationArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">ApiAccessLogs.Arn</span>
+        <span class="hljs-attr">Format:</span> <span class="hljs-string">&#x27;{&quot;requestId&quot;:&quot;$context.requestId&quot;,&quot;ip&quot;:&quot;$context.identity.sourceIp&quot;,&quot;path&quot;:&quot;$context.resourcePath&quot;,&quot;status&quot;:&quot;$context.status&quot;,&quot;latency&quot;:&quot;$context.responseLatency&quot;,&quot;integrationLatency&quot;:&quot;$context.integrationLatency&quot;}&#x27;</span>
+      <span class="hljs-attr">MethodSettings:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">ResourcePath:</span> <span class="hljs-string">&quot;/*&quot;</span>
+          <span class="hljs-attr">HttpMethod:</span> <span class="hljs-string">&quot;*&quot;</span>
+          <span class="hljs-attr">LoggingLevel:</span> <span class="hljs-string">ERROR</span>
+          <span class="hljs-attr">MetricsEnabled:</span> <span class="hljs-literal">true</span>
+          <span class="hljs-attr">DataTraceEnabled:</span> <span class="hljs-literal">false</span></code></pre>
+<h3 id="7-5-rds-y-aurora">7.5 RDS y Aurora</h3>
+<p>La exportación a CloudWatch Logs requiere dos pasos:</p>
+<ol>
+<li><strong>Generar</strong> el log: parámetros en el DB parameter group. En MySQL, <code>slow_query_log=1</code>, <code>long_query_time</code> y <code>log_output=FILE</code>. En PostgreSQL, <code>log_min_duration_statement</code>.</li>
+<li><strong>Publicarlo</strong>: <code>EnableCloudwatchLogsExports</code> con los tipos deseados.</li>
+</ol>
+<p><code>log_output</code> vale <code>TABLE</code> por defecto en RDS for MySQL: si no lo cambias, los logs van a tablas de la base de datos y no aparecen en CloudWatch. <strong>Enhanced Monitoring</strong> (métricas del sistema operativo, hasta 1 segundo) se guarda en el log group <code>RDSOSMetrics</code>.</p>
+<h3 id="7-6-lambda">7.6 Lambda</h3>
+<p>Por defecto escribe en <code>/aws/lambda/NOMBRE</code>. El execution role necesita <code>AWSLambdaBasicExecutionRole</code> o equivalente. Opciones de <code>LoggingConfig</code>:</p>
+<ul>
+<li>Formato JSON o texto, y nivel de log por separado para la aplicación y el sistema.</li>
+<li>Log group personalizado, para que varias funciones compartan uno.</li>
+<li>Destino S3 o Firehose, mediante un log group de clase Delivery.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">OrdersFunction:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-comment"># ...</span>
+      <span class="hljs-attr">LoggingConfig:</span>
+        <span class="hljs-attr">LogFormat:</span> <span class="hljs-string">JSON</span>
+        <span class="hljs-attr">ApplicationLogLevel:</span> <span class="hljs-string">INFO</span>
+        <span class="hljs-attr">SystemLogLevel:</span> <span class="hljs-string">WARN</span>
+        <span class="hljs-attr">LogGroup:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">OrdersLogGroup</span>
+
+  <span class="hljs-attr">OrdersLogGroup:</span>          <span class="hljs-comment"># Créalo tú: así controlas retención y cifrado</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Logs::LogGroup</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">LogGroupName:</span> <span class="hljs-string">/checkout/prod/orders-fn</span>
+      <span class="hljs-attr">RetentionInDays:</span> <span class="hljs-number">30</span>
+      <span class="hljs-attr">KmsKeyId:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">LogsKey.Arn</span></code></pre>
+<h3 id="7-7-ecs-awslogs-y-firelens">7.7 ECS: awslogs y FireLens</h3>
+<p><strong>awslogs</strong> envía stdout y stderr a CloudWatch Logs.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;logConfiguration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;logDriver&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;awslogs&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;options&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;awslogs-group&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;/ecs/orders&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;awslogs-region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;awslogs-stream-prefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;awslogs-create-group&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;true&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;mode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;non-blocking&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;max-buffer-size&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;25m&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li>En Fargate, los permisos van en el <strong>task execution role</strong>. <code>awslogs-create-group</code> requiere además <code>logs:CreateLogGroup</code>, que <strong>no</strong> está en la política administrada <code>AmazonECSTaskExecutionRolePolicy</code>.</li>
+<li>En Fargate, <code>awslogs-stream-prefix</code> es obligatorio.</li>
+<li><code>blocking</code> detiene la aplicación si CloudWatch Logs no acepta logs; <code>non-blocking</code> los guarda en memoria y descarta si el buffer se llena.</li>
+</ul>
+<blockquote>
+<p><strong>Estado actual.</strong> Desde el 25 de junio de 2025, el modo por defecto en ECS es <code>non-blocking</code>. Si un cumplimiento normativo prohíbe perder logs, configura <code>blocking</code> de forma explícita.</p>
+</blockquote>
+<p><strong>FireLens</strong> usa un sidecar con <strong>Fluent Bit</strong> o Fluentd para filtrar y enrutar a varios destinos (CloudWatch Logs, Firehose, OpenSearch, Datadog, etc.).</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;containerDefinitions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;log_router&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;image&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;public.ecr.aws/aws-observability/aws-for-fluent-bit:stable&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;essential&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;firelensConfiguration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;fluentbit&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;options&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;enable-ecs-log-metadata&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;true&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;app&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;image&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;111122223333.dkr.ecr.us-east-1.amazonaws.com/orders:1.4.2&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;essential&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;logConfiguration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;logDriver&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;awsfirelens&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;options&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;Name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;kinesis_firehose&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;delivery_stream&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;central-logs&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Los permisos hacia el destino van en el <strong>task role</strong>, porque quien envía es un contenedor de la tarea. Es la diferencia más preguntada frente a <code>awslogs</code>. No expongas el puerto 24224.</p>
+<h3 id="7-8-eks">7.8 EKS</h3>
+<ul>
+<li><strong>Control plane</strong>: cinco tipos (<code>api</code>, <code>audit</code>, <code>authenticator</code>, <code>controllerManager</code>, <code>scheduler</code>), desactivados por defecto, solo a CloudWatch Logs en <code>/aws/eks/CLUSTER/cluster</code>.</li>
+<li><strong>Pods y nodos</strong>: Fluent Bit como DaemonSet, que instala el add-on <code>amazon-cloudwatch-observability</code>.</li>
+<li><strong>Pods en Fargate</strong>: no admiten DaemonSets. Se usa el enrutador de logs integrado, configurado con el ConfigMap <code>aws-logging</code> en el namespace <code>aws-observability</code>.</li>
+</ul>
+<p>Para saber <strong>quién</strong> eliminó un deployment, el log es <code>audit</code>. CloudTrail solo registra la API de EKS (<code>CreateCluster</code>), no la API de Kubernetes.</p>
+<h3 id="7-9-aws-waf">7.9 AWS WAF</h3>
+<p>El destino debe llamarse <code>aws-waf-logs-*</code>. Para una web ACL de CloudFront, el log group debe estar en <strong>us-east-1</strong>. Puedes filtrar por acción o etiqueta y ocultar campos (<em>redacted fields</em>), como la cabecera <code>Authorization</code>.</p>
+<h3 id="7-10-vended-logs-permisos-de-entrega">7.10 Vended logs: permisos de entrega</h3>
+<p>Los servicios entregan con dos modelos:</p>
+<ul>
+<li><strong>V1</strong>: resource policy en el destino para <code>delivery.logs.amazonaws.com</code>. AWS puede crearla si quien activa el log tiene permisos.</li>
+<li><strong>V2</strong>: tres objetos, <code>DeliverySource</code>, <code>DeliveryDestination</code> y <code>Delivery</code>. Entre cuentas, solo con destinos S3 y Firehose, mediante <code>PutDeliveryDestinationPolicy</code>.</li>
+</ul>
+<p>Si el bucket de destino usa SSE-KMS, la key policy debe autorizar también a <code>delivery.logs.amazonaws.com</code>.</p>
+<h2 id="8-almacenamiento-seguro-y-ciclo-de-vida">8. Almacenamiento seguro y ciclo de vida</h2>
+<h3 id="8-1-bucket-central-de-logs">8.1 Bucket central de logs</h3>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">LogsBucket:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::S3::Bucket</span>
+    <span class="hljs-attr">DeletionPolicy:</span> <span class="hljs-string">Retain</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ObjectLockEnabled:</span> <span class="hljs-literal">true</span>               <span class="hljs-comment"># Solo se define con versionado</span>
+      <span class="hljs-attr">VersioningConfiguration:</span>
+        <span class="hljs-attr">Status:</span> <span class="hljs-string">Enabled</span>
+      <span class="hljs-attr">ObjectLockConfiguration:</span>
+        <span class="hljs-attr">ObjectLockEnabled:</span> <span class="hljs-string">Enabled</span>
+        <span class="hljs-attr">Rule:</span>
+          <span class="hljs-attr">DefaultRetention:</span>
+            <span class="hljs-attr">Mode:</span> <span class="hljs-string">COMPLIANCE</span>                <span class="hljs-comment"># Ni root puede borrar antes de tiempo</span>
+            <span class="hljs-attr">Days:</span> <span class="hljs-number">365</span>
+      <span class="hljs-attr">PublicAccessBlockConfiguration:</span>
+        <span class="hljs-attr">BlockPublicAcls:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">BlockPublicPolicy:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">IgnorePublicAcls:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">RestrictPublicBuckets:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">OwnershipControls:</span>
+        <span class="hljs-attr">Rules:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">ObjectOwnership:</span> <span class="hljs-string">BucketOwnerEnforced</span>
+      <span class="hljs-attr">LifecycleConfiguration:</span>
+        <span class="hljs-attr">Rules:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">archive-logs</span>
+            <span class="hljs-attr">Status:</span> <span class="hljs-string">Enabled</span>
+            <span class="hljs-attr">Prefix:</span> <span class="hljs-string">&quot;&quot;</span>
+            <span class="hljs-attr">Transitions:</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">StorageClass:</span> <span class="hljs-string">STANDARD_IA</span>
+                <span class="hljs-attr">TransitionInDays:</span> <span class="hljs-number">30</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">StorageClass:</span> <span class="hljs-string">GLACIER_IR</span>
+                <span class="hljs-attr">TransitionInDays:</span> <span class="hljs-number">90</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">StorageClass:</span> <span class="hljs-string">DEEP_ARCHIVE</span>
+                <span class="hljs-attr">TransitionInDays:</span> <span class="hljs-number">365</span>
+            <span class="hljs-attr">ExpirationInDays:</span> <span class="hljs-number">2557</span>          <span class="hljs-comment"># Siete años</span>
+            <span class="hljs-attr">NoncurrentVersionExpiration:</span>
+              <span class="hljs-attr">NoncurrentDays:</span> <span class="hljs-number">30</span>
+            <span class="hljs-attr">AbortIncompleteMultipartUpload:</span>
+              <span class="hljs-attr">DaysAfterInitiation:</span> <span class="hljs-number">7</span></code></pre>
+<p>Decisiones de diseño:</p>
+<ul>
+<li><strong>Cuenta separada</strong> (Log Archive) con acceso de escritura para los servicios y de lectura solo para auditores.</li>
+<li><strong>S3 Object Lock</strong> para inmutabilidad (WORM). <code>COMPLIANCE</code> no lo puede eludir nadie, ni root (la única salida es cerrar la cuenta); <code>GOVERNANCE</code> sí, con el permiso <code>s3:BypassGovernanceRetention</code>. Requiere versionado y protege cada versión del objeto.</li>
+<li><strong>Validación de integridad de CloudTrail</strong> (digest files) para probar que los logs no se alteraron. Detecta cambios; Object Lock los impide.</li>
+<li>Los objetos pequeños no se benefician del lifecycle. Standard-IA y Glacier Instant Retrieval cobran un mínimo de 128 KB por objeto y, desde septiembre de 2024, las reglas nuevas <strong>no transicionan objetos menores de 128 KB</strong> salvo que agregues un filtro de tamaño. Aumenta el buffer de Firehose para generar objetos grandes.</li>
+<li><strong>Athena no lee</strong> objetos en Glacier Flexible Retrieval ni Deep Archive sin restaurarlos antes: los omite sin error. Tras restaurarlos, la tabla necesita además la propiedad <code>read_restored_glacier_objects=true</code>. Si hay que consultar ocasionalmente con acceso inmediato, usa Glacier Instant Retrieval.</li>
+</ul>
+<h3 id="8-2-retencion-cloudwatch-logs-o-s3">8.2 Retención: CloudWatch Logs o S3</h3>
+<p>Patrón estándar: 14 a 30 días en CloudWatch Logs para operación y años en S3 para cumplimiento. &quot;Retener 7 años al menor costo&quot; apunta a S3 con lifecycle hasta Deep Archive, no a <code>RetentionInDays: 2557</code> en CloudWatch Logs, que cumple pero cuesta más.</p>
+<h3 id="8-3-cifrado-de-principio-a-fin">8.3 Cifrado de principio a fin</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tramo</th>
+<th>Mecanismo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Aplicación a AWS</td>
+<td>TLS en los endpoints; VPC interface endpoints (<code>logs</code>, <code>monitoring</code>) para no salir a internet</td>
+</tr>
+<tr>
+<td>Métricas en CloudWatch</td>
+<td>Cifradas en reposo por el servicio; no se elige una clave propia para métricas</td>
+</tr>
+<tr>
+<td>Log group</td>
+<td>Cifrado por defecto; CMK opcional</td>
+</tr>
+<tr>
+<td>Kinesis Data Streams</td>
+<td>SSE con KMS; productores necesitan <code>kms:GenerateDataKey</code> y consumidores <code>kms:Decrypt</code></td>
+</tr>
+<tr>
+<td>Firehose</td>
+<td>SSE en el stream y cifrado en destino</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>SSE-S3 por defecto; SSE-KMS con S3 Bucket Keys para reducir llamadas a KMS</td>
+</tr>
+<tr>
+<td>SNS y SQS</td>
+<td>SSE con CMK si publica un servicio de AWS</td>
+</tr>
+<tr>
+<td>Entre cuentas</td>
+<td>CMK con key policy que autorice a la otra cuenta. Una clave administrada por AWS (<code>aws/s3</code>) <strong>no se puede compartir</strong></td>
+</tr>
+</tbody></table></div>
+<h2 id="9-opensearch-service-para-logs">9. OpenSearch Service para logs</h2>
+<p>Elige OpenSearch cuando pidan <strong>búsqueda de texto completo</strong>, dashboards interactivos o correlación sobre grandes volúmenes en casi tiempo real.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;CloudWatch Logs&quot;] --&gt; B[&quot;Subscription filter&quot;] --&gt; C[&quot;Firehose&quot;] --&gt; D[&quot;OpenSearch Service&quot;]:::key
+  C --&gt; E[(&quot;S3: backup de todos&lt;br/&gt;los documentos&quot;)]
+  F[(&quot;S3: logs de ALB&lt;br/&gt;y CloudFront&quot;)] --&gt; G[&quot;S3 Event Notification&quot;] --&gt; H[&quot;Lambda&quot;] --&gt; D
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li><strong>Index State Management</strong> administra el ciclo de vida: hot, <strong>UltraWarm</strong> (solo lectura, respaldado por S3), <strong>cold</strong> (también en S3; se adjunta a UltraWarm para consultarlo) y borrado. UltraWarm requiere dedicated master nodes, y cold requiere tener UltraWarm activo.</li>
+<li>Firehose puede rotar índices por hora, día, semana o mes. La rotación facilita borrar índices completos en vez de documentos.</li>
+<li>Las <strong>direct queries</strong> (integración zero-ETL) consultan S3 y CloudWatch Logs sin duplicar datos.</li>
+<li>Si el dominio está en una VPC, Firehose crea ENI en tus subnets y necesita un security group que permita 443.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Herramienta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Consulta puntual sobre logs recientes en CloudWatch</td>
+<td>Logs Insights</td>
+</tr>
+<tr>
+<td>SQL sobre años de logs en S3, pago por consulta</td>
+<td>Athena</td>
+</tr>
+<tr>
+<td>Búsqueda de texto y dashboards permanentes</td>
+<td>OpenSearch Service</td>
+</tr>
+<tr>
+<td>Informes para negocio</td>
+<td>Quick Sight</td>
+</tr>
+</tbody></table></div>
+<h2 id="10-decisiones-de-examen">10. Decisiones de examen</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Por qué no otra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Alarma por memoria de EC2</td>
+<td>CloudWatch agent</td>
+<td>Detailed monitoring no incluye memoria</td>
+</tr>
+<tr>
+<td>Memoria agregada por Auto Scaling group</td>
+<td>Agente con <code>append_dimensions</code> y <code>aggregation_dimensions</code></td>
+<td>Cada instancia sería una métrica distinta</td>
+</tr>
+<tr>
+<td>Métricas de Lambda sin sumar latencia</td>
+<td>EMF</td>
+<td><code>PutMetricData</code> añade una llamada síncrona</td>
+</tr>
+<tr>
+<td>Contar errores de un log existente sin tocar el código</td>
+<td>Metric filter</td>
+<td>EMF exige cambiar la aplicación</td>
+</tr>
+<tr>
+<td>Logs casi en tiempo real a S3 sin administrar infraestructura</td>
+<td>Subscription filter + Firehose</td>
+<td><code>CreateExportTask</code> es por lotes</td>
+</tr>
+<tr>
+<td>Archivar logs históricos ya existentes</td>
+<td><code>CreateExportTask</code></td>
+<td>La suscripción no es retroactiva</td>
+</tr>
+<tr>
+<td>Varios equipos consumen el mismo flujo</td>
+<td>Kinesis Data Streams</td>
+<td>Firehose no permite consumidores ni replay</td>
+</tr>
+<tr>
+<td>Métricas a un proveedor externo con baja latencia</td>
+<td>Metric streams</td>
+<td>El polling con <code>GetMetricData</code> añade retraso y throttling</td>
+</tr>
+<tr>
+<td>Conservar métricas durante 5 años</td>
+<td>Metric streams a S3</td>
+<td>CloudWatch conserva 15 meses</td>
+</tr>
+<tr>
+<td>Logs de todas las cuentas presentes y futuras</td>
+<td>Destination con <code>aws:PrincipalOrgID</code> y suscripción a nivel de cuenta</td>
+<td>Una política por cuenta no escala</td>
+</tr>
+<tr>
+<td>Ocultar tarjetas de crédito en CloudWatch Logs</td>
+<td>Data protection policy</td>
+<td>Macie analiza S3</td>
+</tr>
+<tr>
+<td>Enrutar logs de un contenedor a varios destinos</td>
+<td>FireLens</td>
+<td><code>awslogs</code> solo entrega a CloudWatch Logs</td>
+</tr>
+<tr>
+<td>Reducir costo de logs raramente consultados</td>
+<td>Clase Essentials (Infrequent Access)</td>
+<td>Pero no si necesita metric filters</td>
+</tr>
+<tr>
+<td>Logs inmutables</td>
+<td>S3 Object Lock en COMPLIANCE</td>
+<td>El versionado por sí solo no impide borrar versiones</td>
+</tr>
+<tr>
+<td>Configuración del agente igual en cientos de instancias</td>
+<td>Parameter Store + State Manager</td>
+<td>Incluirla en la AMI obliga a regenerarla con cada cambio</td>
+</tr>
+</tbody></table></div>
+<h2 id="11-trampas-tipicas">11. Trampas típicas</h2>
+<ol>
+<li><strong>Detailed monitoring no es alta resolución</strong> ni agrega memoria o disco.</li>
+<li><strong>Metric filters no son retroactivos.</strong> Crear uno hoy no cuenta los errores de ayer. Para el pasado, usa Logs Insights.</li>
+<li><strong>Default value y dimensiones son incompatibles</strong> en un metric filter.</li>
+<li><strong>Route 53 public query logging</strong> exige log group en us-east-1, y <strong>WAF para CloudFront</strong> también.</li>
+<li><strong>Suscripción directa a otra cuenta</strong>: siempre a través de un destination, no del ARN del stream.</li>
+<li><strong>IAM no basta para KMS</strong>: la key policy debe nombrar a <code>logs.REGION.amazonaws.com</code>.</li>
+<li><strong>Task role frente a execution role</strong>: <code>awslogs</code> usa el execution role; FireLens, el task role.</li>
+<li><strong>Cambiar la clase de un log group</strong> no es posible: se crea otro.</li>
+<li><strong>Firehose no es &quot;real-time&quot;</strong>. Si piden latencia menor de un segundo, es Kinesis Data Streams.</li>
+<li><strong>Particionado dinámico</strong> no se activa en un stream existente.</li>
+<li><strong>Retención por defecto infinita</strong>: los log groups que crean Lambda o el agente no expiran si no lo configuras.</li>
+<li><strong>CloudWatch agent y SSM Agent son distintos.</strong> SSM Agent ejecuta comandos y despliega; no publica memoria ni disco.</li>
+<li><strong>El sufijo de percentiles con statistic sets</strong>: sin datos crudos no hay <code>p99</code>.</li>
+</ol>
+<h2 id="12-troubleshooting">12. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>El agente corre y no aparece ninguna métrica</td>
+<td>Falta el rol de instancia, o no hay salida a los endpoints</td>
+<td>Asociar <code>CloudWatchAgentServerPolicy</code>; revisar NAT o VPC endpoints <code>monitoring</code>, <code>logs</code> y <code>ec2</code>; leer el log del agente</td>
+</tr>
+<tr>
+<td>Métricas sí, logs no</td>
+<td><code>run_as_user</code> sin permisos de lectura, o ruta que no coincide</td>
+<td>Dar permisos o corregir <code>file_path</code></td>
+</tr>
+<tr>
+<td><code>fetch-config</code> falla con Parameter Store</td>
+<td>Nombre sin prefijo <code>AmazonCloudWatch-</code>, o falta endpoint <code>ssm</code></td>
+<td>Renombrar o ampliar la política</td>
+</tr>
+<tr>
+<td>No hay métrica por Auto Scaling group</td>
+<td>Falta <code>aggregation_dimensions</code></td>
+<td>Agregar <code>[&quot;AutoScalingGroupName&quot;]</code> y recargar</td>
+</tr>
+<tr>
+<td>Un servidor on-premises no envía</td>
+<td>Sin <code>-m onPremise</code>, o sin Region en el perfil</td>
+<td>Revisar <code>common-config.toml</code></td>
+</tr>
+<tr>
+<td>Logs de Lambda ausentes</td>
+<td>El execution role no puede crear streams</td>
+<td><code>AWSLambdaBasicExecutionRole</code></td>
+</tr>
+<tr>
+<td>Una tarea de Fargate falla con <code>ResourceInitializationError</code></td>
+<td>El log group no existe o la subnet privada no llega a CloudWatch Logs</td>
+<td>Crear el log group; agregar NAT o endpoint <code>logs</code></td>
+</tr>
+<tr>
+<td>Subscription filter creado y no llega nada</td>
+<td>Rol sin permiso, destination policy sin la cuenta, o el patrón no coincide</td>
+<td>Revisar <code>DeliveryErrors</code> y probar con patrón vacío</td>
+</tr>
+<tr>
+<td>La Lambda suscrita dispara el costo</td>
+<td>Recursión sobre sus propios logs</td>
+<td>Excluir su log group</td>
+</tr>
+<tr>
+<td>Metric filter sin datos</td>
+<td>Patrón incorrecto, clase Essentials, o no hay eventos nuevos</td>
+<td><code>aws logs test-metric-filter</code></td>
+</tr>
+<tr>
+<td>Alarma de metric filter en <code>INSUFFICIENT_DATA</code></td>
+<td>Sin default value, o sin logs entrantes</td>
+<td><code>DefaultValue: 0</code> y tratar los datos faltantes como <code>notBreaching</code></td>
+</tr>
+<tr>
+<td><code>AccessDenied</code> al leer un log group con CMK</td>
+<td>Falta <code>kms:Decrypt</code>, o la clave está deshabilitada</td>
+<td>Corregir la política o rehabilitar la clave</td>
+</tr>
+<tr>
+<td>Los access logs del ALB no llegan</td>
+<td>Bucket policy, otra Region o cifrado SSE-KMS</td>
+<td>Corregir principal y prefijo; usar SSE-S3</td>
+</tr>
+<tr>
+<td>Firehose entrega en S3, pero Athena no lee</td>
+<td>Sobre gzip de CloudWatch Logs, o falta el salto de línea</td>
+<td>Descompresión y message extraction; delimitador de línea</td>
+</tr>
+<tr>
+<td><code>processing-failed/</code> crece</td>
+<td>La Lambda no devuelve todos los <code>recordId</code></td>
+<td>Corregir la respuesta y revisar sus logs</td>
+</tr>
+<tr>
+<td>API Gateway no permite activar logs</td>
+<td>Falta el rol a nivel de cuenta</td>
+<td>Configurar <code>cloudWatchRoleArn</code></td>
+</tr>
+<tr>
+<td>Los slow queries de RDS no aparecen</td>
+<td><code>log_output=TABLE</code>, o parámetro sin aplicar</td>
+<td>Cambiar a <code>FILE</code> en un parameter group propio</td>
+</tr>
+</tbody></table></div>
+<p>Método general para &quot;los logs no llegan&quot;: <strong>origen</strong> (¿se generan?), <strong>identidad</strong> (¿rol o resource policy?), <strong>red</strong> (¿endpoint o NAT?), <strong>cifrado</strong> (¿key policy?), <strong>destino</strong> (¿existe, en la Region correcta, con el nombre correcto?).</p>
+<h2 id="13-laboratorio-opcional">13. Laboratorio opcional</h2>
+<p>Objetivo: log en JSON, métrica desde el log, alarma y archivo en S3. Costo bajo, pero <strong>no gratuito</strong>: hay ingesta de logs, Firehose y S3. Bórralo al terminar.</p>
+<ol>
+<li><p>Crea el log group con retención de 1 día.</p>
+<pre><code class="hljs">aws logs create-log-group <span class="hljs-attr">--log-group-name</span> /lab/orders
+aws logs put-retention-policy <span class="hljs-attr">--log-group-name</span> /lab/orders <span class="hljs-attr">--retention-in-days</span> 1</code></pre>
+</li>
+<li><p>Crea el metric filter.</p>
+<pre><code class="hljs">aws logs put-metric-filter <span class="hljs-attr">--log-group-name</span> /lab/orders \
+  <span class="hljs-attr">--filter-name</span> errors <span class="hljs-attr">--filter-pattern</span> <span class="hljs-string">&#x27;{ $.level = &quot;ERROR&quot; }&#x27;</span> \
+  <span class="hljs-attr">--metric-transformations</span> \
+  metricName=Errors,metricNamespace=Lab,metricValue=1,defaultValue=0</code></pre>
+</li>
+<li><p>Envía eventos.</p>
+<pre><code class="hljs">aws logs create-log-stream <span class="hljs-attr">--log-group-name</span> /lab/orders <span class="hljs-attr">--log-stream-name</span> s1
+NOW=$(( $(date +%s) * <span class="hljs-number">1000</span> ))
+aws logs put-log-events <span class="hljs-attr">--log-group-name</span> /lab/orders <span class="hljs-attr">--log-stream-name</span> s1 \
+  <span class="hljs-attr">--log-events</span> <span class="hljs-string">&quot;[{\&quot;timestamp\&quot;:<span class="hljs-variable">$NOW</span>,\&quot;message\&quot;:\&quot;{\\\&quot;level\\\&quot;:\\\&quot;ERROR\\\&quot;,\\\&quot;latencyMs\\\&quot;:900}\&quot;}]&quot;</span></code></pre>
+</li>
+<li><p>Consulta en Logs Insights: <code>filter level = &quot;ERROR&quot; | stats count(*) by bin(1m)</code>.</p>
+</li>
+<li><p>Crea un Firehose hacia un bucket, con descompresión, y un subscription filter con patrón vacío. Envía más eventos y revisa S3 pasados unos minutos.</p>
+</li>
+<li><p>Comprueba que los eventos anteriores al filtro <strong>no</strong> aparecen en la métrica ni en S3.</p>
+</li>
+</ol>
+<p>Limpieza:</p>
+<pre><code class="hljs">aws logs delete-subscription-filter <span class="hljs-attr">--log-group-name</span> /lab/orders <span class="hljs-attr">--filter-name</span> to-s3
+aws logs delete-log-group <span class="hljs-attr">--log-group-name</span> /lab/orders
+aws firehose delete-delivery-stream <span class="hljs-attr">--delivery-stream-name</span> lab-orders
+aws s3 rb s3://example-lab-logs <span class="hljs-attr">--force</span>
+<span class="hljs-comment"># Borra también los roles de IAM creados</span></code></pre>
+<h2 id="14-lista-de-repaso-rapido">14. Lista de repaso rápido</h2>
+<ul>
+<li>Identidad de una métrica: namespace + nombre + dimensiones. Hasta 30 dimensiones. Sin agregación entre dimensiones personalizadas.</li>
+<li>Retención de métricas: 3 h, 15 días, 63 días, 455 días.</li>
+<li>Alta resolución: 1 s. Detailed monitoring de EC2: 1 min.</li>
+<li>Memoria, disco usado, swap y procesos: solo con el agente.</li>
+<li>Agente: <code>CloudWatchAgentServerPolicy</code>, Parameter Store <code>AmazonCloudWatch-*</code>, <code>fetch-config</code> reemplaza y <code>append-config</code> agrega.</li>
+<li>StatsD en Linux y Windows; collectd solo en Linux.</li>
+<li>EMF y metric filters exigen clase Standard.</li>
+<li>Metric filters: 100 por log group, 3 dimensiones, no retroactivos.</li>
+<li>Subscription filters: 5 por log group, más 1 de cuenta por Region; gzip; <code>awslogs.data</code> en base64.</li>
+<li>Entre cuentas: destination + destination policy + rol, en la misma Region que el log group.</li>
+<li><code>CreateExportTask</code>: hasta 12 h de retraso y una tarea a la vez.</li>
+<li>Firehose: buffer por tamaño o tiempo, Parquet solo desde JSON, particionado dinámico solo al crear.</li>
+<li>KMS en logs: clave simétrica, <code>logs.REGION.amazonaws.com</code>, encryption context.</li>
+<li>us-east-1: Route 53 public query logs y WAF de CloudFront.</li>
+<li>WAF: prefijo <code>aws-waf-logs-</code>.</li>
+<li>Object Lock COMPLIANCE para inmutabilidad; Glacier Instant Retrieval si Athena debe leer.</li>
+</ul>
+<h2 id="15-fuentes">15. Fuentes</h2>
+<p>Métricas y agente:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/publishingMetrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/publishingMetrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch_limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Embedded_Metric_Format_Specification.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Metric-Streams.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Metric-Streams.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/query_with_cloudwatch-metrics-insights.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/query_with_cloudwatch-metrics-insights.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-metrics-insights-limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/cloudwatch-metrics-insights-limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-Configuration-File-Details.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-common-scenarios.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-common-scenarios.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-procstat-process-metrics.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-procstat-process-metrics.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-custom-metrics-statsd.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-custom-metrics-statsd.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-custom-metrics-collectd.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch-Agent-custom-metrics-collectd.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/prerequisites.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/prerequisites.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-premise.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/install-CloudWatch-Agent-on-premise.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/viewing_metrics_with_cloudwatch.html</a></li>
+</ul>
+<p>CloudWatch Logs:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch_Logs_Log_Classes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/FilterAndPatternSyntax.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/MonitoringLogData.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-logs-metricfilter-metrictransformation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-properties-logs-metricfilter-metrictransformation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters-AccountLevel.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/SubscriptionFilters-AccountLevel.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions-recursion-prevention.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/Subscriptions-recursion-prevention.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CrossAccountSubscriptions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CrossAccountSubscriptions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateDestination.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CreateDestination.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs_Centralization.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatchLogs_Centralization.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch_limits_cwl.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/cloudwatch_limits_cwl.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/encrypt-log-data-kms.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/mask-sensitive-log-data.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/mask-sensitive-log-data.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/S3Export.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/S3Export.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch-Logs-Transformation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CloudWatch-Logs-Transformation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/LogsAnomalyDetection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/LogsAnomalyDetection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AWS-logs-destinations-table.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AWS-logs-destinations-table.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AWS-vended-logs-permissions-V2.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/AWS-vended-logs-permissions-V2.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutLogAlarm.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/APIReference/API_PutLogAlarm.html</a></li>
+</ul>
+<p>Firehose:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/what-is-this-service.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/what-is-this-service.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/data-transformation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/data-transformation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/data-transformation-failure-handling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/data-transformation-failure-handling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/record-format-conversion.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/record-format-conversion.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/dynamic-partitioning.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/dynamic-partitioning.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/dynamic-partitioning-enable.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/dynamic-partitioning-enable.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/retry.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/retry.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/dev/writing-with-cloudwatch-logs-decompression.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/dev/writing-with-cloudwatch-logs-decompression.html</a></li>
+</ul>
+<p>Logs de servicios:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/elasticloadbalancing/latest/application/enable-access-logging.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticloadbalancing/latest/application/enable-access-logging.html</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/query-logs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/query-logs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-logging.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apigateway/latest/developerguide/set-up-logging.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_awslogs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_awslogs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_firelens.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/using_firelens.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-account-settings.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/ecs-account-settings.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/control-plane-logs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/logging-destinations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/waf/latest/developerguide/logging-s3.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/waf/latest/developerguide/logging-s3.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/compute/aws-lambda-introduces-tiered-pricing-for-amazon-cloudwatch-logs-and-additional-logging-destinations/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/compute/aws-lambda-introduces-tiered-pricing-for-amazon-cloudwatch-logs-and-additional-logging-destinations/</a></li>
+</ul>
+<p>RDS, OpenSearch y S3:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.MySQL.LogFileSize.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.MySQL.LogFileSize.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.MySQLDB.PublishtoCloudWatchLogs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_LogAccess.MySQLDB.PublishtoCloudWatchLogs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_Monitoring.OS.CloudWatchLogs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_Monitoring.OS.CloudWatchLogs.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/rds-postgresql-query-logging" target="_blank" rel="noopener">https://repost.aws/knowledge-center/rds-postgresql-query-logging</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_Monitoring.OS.Enabling.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_Monitoring.OS.Enabling.html</a></li>
+<li><a href="https://docs.aws.amazon.com/firehose/latest/APIReference/API_AmazonopensearchserviceDestinationConfiguration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/firehose/latest/APIReference/API_AmazonopensearchserviceDestinationConfiguration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ism.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ism.html</a></li>
+<li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ultrawarm.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/opensearch-service/latest/developerguide/ultrawarm.html</a></li>
+<li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/cold-storage.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/opensearch-service/latest/developerguide/cold-storage.html</a></li>
+<li><a href="https://docs.aws.amazon.com/opensearch-service/latest/developerguide/direct-query.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/opensearch-service/latest/developerguide/direct-query.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/big-data/ingest-streaming-data-into-amazon-opensearch-service-within-the-privacy-of-your-vpc-with-amazon-data-firehose/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/big-data/ingest-streaming-data-into-amazon-opensearch-service-within-the-privacy-of-your-vpc-with-amazon-data-firehose/</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/storage/identify-cold-objects-for-archiving-to-amazon-s3-glacier-storage-classes/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/storage/identify-cold-objects-for-archiving-to-amazon-s3-glacier-storage-classes/</a></li>
+<li><a href="https://docs.aws.amazon.com/athena/latest/ug/querying-glacier.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/athena/latest/ug/querying-glacier.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="12-monitoreo-recoleccion-logs-metricas"> Capítulo estudiado</label><div class="pn"><a href="11-disaster-recovery-backup.html">Anterior: Disaster recovery, backup y pruebas de resiliencia</a><a href="13a-monitoreo-analisis-alertas.html">Siguiente: Monitoreo II: auditoría, análisis y alertas</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-de-la-guia-del-examen-y-por-que-importa">1. Qué cubre de la guía del examen y por qué importa</a><a class="d2" href="#2-metricas-de-cloudwatch">2. Métricas de CloudWatch</a><a class="d3" href="#2-1-modelo-de-datos">2.1 Modelo de datos</a><a class="d3" href="#2-2-resolucion-y-retencion">2.2 Resolución y retención</a><a class="d3" href="#2-3-estadisticas-y-percentiles">2.3 Estadísticas y percentiles</a><a class="d3" href="#2-4-publicar-metricas-con-putmetricdata">2.4 Publicar métricas con PutMetricData</a><a class="d3" href="#2-5-embedded-metric-format-emf">2.5 Embedded Metric Format (EMF)</a><a class="d3" href="#2-6-metric-math-y-search">2.6 Metric math y SEARCH</a><a class="d3" href="#2-7-metrics-insights">2.7 Metrics Insights</a><a class="d3" href="#2-8-metric-streams">2.8 Metric streams</a><a class="d2" href="#3-cloudwatch-agent">3. CloudWatch agent</a><a class="d3" href="#3-1-que-mide-ec2-por-defecto-y-que-no">3.1 Qué mide EC2 por defecto y qué no</a><a class="d3" href="#3-2-instalacion-y-despliegue-con-systems-manager">3.2 Instalación y despliegue con Systems Manager</a><a class="d3" href="#3-3-configuracion-completa-para-linux">3.3 Configuración completa para Linux</a><a class="d3" href="#3-4-procstat">3.4 procstat</a><a class="d3" href="#3-5-statsd-y-collectd">3.5 StatsD y collectd</a><a class="d3" href="#3-6-servidores-on-premises">3.6 Servidores on-premises</a><a class="d2" href="#4-cloudwatch-logs">4. CloudWatch Logs</a><a class="d3" href="#4-1-estructura">4.1 Estructura</a><a class="d3" href="#4-2-clases-de-log-group">4.2 Clases de log group</a><a class="d3" href="#4-3-permisos-para-escribir-logs">4.3 Permisos para escribir logs</a><a class="d3" href="#4-4-cifrado-con-kms">4.4 Cifrado con KMS</a><a class="d3" href="#4-5-data-protection-policies">4.5 Data protection policies</a><a class="d3" href="#4-6-sintaxis-de-filtros-y-patrones">4.6 Sintaxis de filtros y patrones</a><a class="d3" href="#4-7-metric-filters">4.7 Metric filters</a><a class="d3" href="#4-8-subscription-filters">4.8 Subscription filters</a><a class="d3" href="#4-9-exportar-a-s3-frente-a-suscribirse">4.9 Exportar a S3 frente a suscribirse</a><a class="d3" href="#4-10-logs-insights">4.10 Logs Insights</a><a class="d3" href="#4-11-live-tail-anomalias-y-transformaciones">4.11 Live Tail, anomalías y transformaciones</a><a class="d2" href="#5-centralizar-logs-entre-cuentas">5. Centralizar logs entre cuentas</a><a class="d3" href="#5-1-destinos-de-suscripcion">5.1 Destinos de suscripción</a><a class="d3" href="#5-2-log-centralization">5.2 Log centralization</a><a class="d3" href="#5-3-comparacion-de-estrategias">5.3 Comparación de estrategias</a><a class="d2" href="#6-amazon-data-firehose">6. Amazon Data Firehose</a><a class="d3" href="#6-1-componentes">6.1 Componentes</a><a class="d3" href="#6-2-transformacion-con-lambda">6.2 Transformación con Lambda</a><a class="d3" href="#6-3-conversion-a-parquet-u-orc">6.3 Conversión a Parquet u ORC</a><a class="d3" href="#6-4-particionado-dinamico">6.4 Particionado dinámico</a><a class="d3" href="#6-5-logs-de-cloudwatch-hacia-firehose">6.5 Logs de CloudWatch hacia Firehose</a><a class="d3" href="#6-6-fallos-de-entrega">6.6 Fallos de entrega</a><a class="d3" href="#6-7-firehose-o-kinesis-data-streams">6.7 Firehose o Kinesis Data Streams</a><a class="d2" href="#7-logs-de-los-servicios-de-aws-y-donde-se-entregan">7. Logs de los servicios de AWS y dónde se entregan</a><a class="d3" href="#7-1-tabla-general">7.1 Tabla general</a><a class="d3" href="#7-2-elastic-load-balancing">7.2 Elastic Load Balancing</a><a class="d3" href="#7-3-vpc-flow-logs">7.3 VPC Flow Logs</a><a class="d3" href="#7-4-api-gateway">7.4 API Gateway</a><a class="d3" href="#7-5-rds-y-aurora">7.5 RDS y Aurora</a><a class="d3" href="#7-6-lambda">7.6 Lambda</a><a class="d3" href="#7-7-ecs-awslogs-y-firelens">7.7 ECS: awslogs y FireLens</a><a class="d3" href="#7-8-eks">7.8 EKS</a><a class="d3" href="#7-9-aws-waf">7.9 AWS WAF</a><a class="d3" href="#7-10-vended-logs-permisos-de-entrega">7.10 Vended logs: permisos de entrega</a><a class="d2" href="#8-almacenamiento-seguro-y-ciclo-de-vida">8. Almacenamiento seguro y ciclo de vida</a><a class="d3" href="#8-1-bucket-central-de-logs">8.1 Bucket central de logs</a><a class="d3" href="#8-2-retencion-cloudwatch-logs-o-s3">8.2 Retención: CloudWatch Logs o S3</a><a class="d3" href="#8-3-cifrado-de-principio-a-fin">8.3 Cifrado de principio a fin</a><a class="d2" href="#9-opensearch-service-para-logs">9. OpenSearch Service para logs</a><a class="d2" href="#10-decisiones-de-examen">10. Decisiones de examen</a><a class="d2" href="#11-trampas-tipicas">11. Trampas típicas</a><a class="d2" href="#12-troubleshooting">12. Troubleshooting</a><a class="d2" href="#13-laboratorio-opcional">13. Laboratorio opcional</a><a class="d2" href="#14-lista-de-repaso-rapido">14. Lista de repaso rápido</a><a class="d2" href="#15-fuentes">15. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

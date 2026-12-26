@@ -1,0 +1,928 @@
+[
+  {
+    "id": "D1B-001",
+    "domain": 1,
+    "task": "1.3",
+    "type": "single",
+    "question": "A company publishes internal npm packages under the @corp scope to an AWS CodeArtifact repository. The same repository has an upstream repository with an external connection to the public npm registry. A security review finds that an attacker could publish a higher version of an internal package name to the public registry and have it pulled into builds. The company must prevent this for its internal packages while developers continue to consume public packages through the same endpoint. Which solution meets these requirements with the LEAST operational overhead?",
+    "options": {
+      "A": "Remove the external connection and have a scheduled Lambda function copy approved public packages into the repository every night.",
+      "B": "Add a repository policy that denies codeartifact:ReadFromRepository when the requested package version is not internal.",
+      "C": "Set the package origin controls of the internal packages to allow publishing and block upstream versions.",
+      "D": "Enable Amazon Inspector for the repository and block the installation of any package that has a critical finding."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Los package origin controls deciden si un paquete admite versiones publicadas directamente (publish) y versiones que llegan de upstreams o external connections (upstream). Con publish=ALLOW y upstream=BLOCK, las versiones públicas con el mismo nombre nunca entran en el repositorio, y el resto de paquetes públicos sigue funcionando. Con package groups se puede aplicar a todo el scope.",
+    "why_not": {
+      "A": "Protege, pero obliga a mantener una lista y una función propia, y los paquetes nuevos tardan en estar disponibles. No es la opción de menor esfuerzo.",
+      "B": "ReadFromRepository se evalúa sobre el repositorio, no sobre el origen de cada versión, y una política de IAM no sabe si una versión vino de un upstream.",
+      "D": "Inspector no actúa como filtro de CodeArtifact, y un paquete suplantado puede no tener ningún CVE conocido."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codeartifact/latest/ug/package-origin-controls.html"
+    ]
+  },
+  {
+    "id": "D1B-002",
+    "domain": 1,
+    "task": "1.3",
+    "type": "single",
+    "question": "A central tooling account owns an AWS CodeArtifact domain and repository. The domain policy allows codeartifact:GetAuthorizationToken and the repository policy allows codeartifact:ReadFromRepository for a CodeBuild service role in a workload account. The service role's identity policy allows both CodeArtifact actions on the correct ARNs. The build runs aws codeartifact login with the correct --domain-owner value, but the command fails with an AccessDenied error while requesting the token. What should a DevOps engineer do to resolve the error?",
+    "options": {
+      "A": "Allow sts:GetServiceBearerToken in the CodeBuild service role's identity policy.",
+      "B": "Allow sts:GetServiceBearerToken for the workload account in the CodeArtifact domain policy.",
+      "C": "Configure the build to assume a role in the tooling account, because authorization tokens cannot be issued across accounts.",
+      "D": "Increase the value of --duration-seconds, because the default token expires before the package manager can use it."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Para obtener un token hacen falta dos permisos en la identidad: codeartifact:GetAuthorizationToken y sts:GetServiceBearerToken. El escenario describe correctamente las políticas de domain, repositorio e identidad para CodeArtifact, pero falta el permiso de STS.",
+    "why_not": {
+      "B": "La acción sts:GetServiceBearerToken no tiene efecto en la domain policy: debe concederse en la identity policy de quien pide el token.",
+      "C": "CodeArtifact sí emite tokens a principals de otras cuentas si las políticas lo permiten; no hace falta asumir un rol.",
+      "D": "El token dura 12 horas por defecto, y el fallo se produce al solicitarlo, no al usarlo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codeartifact/latest/ug/tokens-authentication.html",
+      "https://docs.aws.amazon.com/codeartifact/latest/ug/domain-policies.html"
+    ]
+  },
+  {
+    "id": "D1B-003",
+    "domain": 1,
+    "task": "1.3",
+    "type": "single",
+    "question": "A company stores container images for Java and Python services in Amazon ECR. Basic scanning on push is enabled. An audit finds that vulnerable versions of open source application libraries were deployed, and that images pushed months ago were never reevaluated after new CVEs were published. The company needs both gaps closed and wants findings to be routed automatically to a ticketing system. Which solution meets these requirements?",
+    "options": {
+      "A": "Keep basic scanning, and use a scheduled Lambda function that calls StartImageScan daily on every image and opens the tickets.",
+      "B": "Enable tag immutability, and add a lifecycle policy that expires all of the images older than 30 days in each repository.",
+      "C": "Configure managed signing with AWS Signer, and reject at deployment time all of the images that lack a valid signature.",
+      "D": "Turn on enhanced scanning with continuous scan filters, and route the findings with Amazon EventBridge."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Enhanced scanning usa Amazon Inspector: analiza paquetes del sistema operativo y de los lenguajes, y en modo continuo reevalúa las imágenes cuando aparecen CVE nuevos. Los hallazgos se emiten a EventBridge, desde donde se abren los tickets.",
+    "why_not": {
+      "A": "Relanzar basic scanning cubriría los CVE nuevos del sistema operativo, pero basic no analiza las librerías de Java ni de Python.",
+      "B": "Ni la inmutabilidad ni la expiración detectan vulnerabilidades; además se podrían borrar imágenes en uso.",
+      "C": "La firma acredita origen e integridad, no ausencia de vulnerabilidades."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html",
+      "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced.html"
+    ]
+  },
+  {
+    "id": "D1B-004",
+    "domain": 1,
+    "task": "1.3",
+    "type": "multiple",
+    "question": "A DevOps team configures Amazon ECR replication in a tooling account in us-east-1. The rule uses the prefix filter prod/ and targets the registry of a production account in eu-west-1. After the configuration is saved, no repository appears in the production account, although new images are pushed to prod/api in the tooling account. The team also needs an image that was pushed to prod/api before the rule existed. Which combination of actions will make both the new and the existing image available in the production account? (Choose two.)",
+    "options": {
+      "A": "Attach a repository policy to prod/api in the tooling account that allows the production account to pull images.",
+      "B": "Add a registry permissions policy in the production account that allows the tooling account to replicate images and create repositories.",
+      "C": "Create an IAM role in the production account that Amazon ECR in the tooling account assumes to copy the images between Regions.",
+      "D": "Create the prod/api repository in the production account, because replication requires the destination repository to exist.",
+      "E": "Push the older image again, or use replication backfill, after replication is working."
+    },
+    "answer": [
+      "B",
+      "E"
+    ],
+    "explanation": "En la replicación cross-account, el registro de destino debe autorizar al origen mediante una registry permissions policy con ecr:ReplicateImage y ecr:CreateRepository. Además, la replicación solo actúa sobre lo que se sube después de configurarla: el contenido anterior requiere un nuevo push o el backfill.",
+    "why_not": {
+      "A": "Permitiría pulls directos, pero no autoriza la replicación, que depende de la registry policy del destino.",
+      "C": "La replicación de ECR no usa un rol cross-account; el permiso se concede con la registry policy en el destino.",
+      "D": "ECR crea el repositorio de destino si la registry policy concede ecr:CreateRepository. No es un requisito previo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html"
+    ]
+  },
+  {
+    "id": "D1B-005",
+    "domain": 1,
+    "task": "1.3",
+    "type": "single",
+    "question": "An Amazon ECS service on AWS Fargate (platform version 1.4.0) runs in private subnets that have no route to the internet. The VPC has interface endpoints with private DNS for ecr.api, ecr.dkr, and logs. The endpoint security groups allow HTTPS from the tasks, and the task execution role has the AmazonECSTaskExecutionRolePolicy managed policy. New tasks authenticate to Amazon ECR but fail with CannotPullContainerError because of a timeout. What should a DevOps engineer do to fix the problem while keeping the subnets private?",
+    "options": {
+      "A": "Create an interface endpoint for Amazon ECS and add its security group to the network configuration of the service.",
+      "B": "Create a gateway endpoint for Amazon S3 and associate it with the route tables of the private subnets.",
+      "C": "Add the ecr:BatchGetImage and ecr:GetDownloadUrlForLayer permissions to the task role that is used by the application containers.",
+      "D": "Assign public IP addresses to the tasks so that the image layers can be downloaded directly from Amazon ECR."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "ECR guarda las capas de las imágenes en Amazon S3. Con los endpoints ecr.api y ecr.dkr, la autenticación y el manifiesto funcionan, pero la descarga de capas necesita llegar a S3, que se resuelve con un gateway endpoint asociado a las route tables.",
+    "why_not": {
+      "A": "En Fargate 1.4.0 el pull no depende del endpoint de ECS, y el síntoma aparece al descargar la imagen.",
+      "C": "El pull lo hace el task execution role, que ya tiene permisos, y un problema de permisos daría un 403, no un timeout.",
+      "D": "Las subredes no tienen ruta a internet, por lo que la IP pública no ayudaría, y se incumpliría el requisito de mantenerlas privadas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html",
+      "https://repost.aws/knowledge-center/ecs-pull-container-error"
+    ]
+  },
+  {
+    "id": "D1B-006",
+    "domain": 1,
+    "task": "1.3",
+    "type": "multiple",
+    "question": "A security account builds golden AMIs whose snapshots are encrypted with a customer managed KMS key. An Auto Scaling group in a workload account must launch instances directly from the shared AMI. Engineers in the workload account can already see the AMI, but the Auto Scaling group fails to launch instances with a Client.InternalError message. The security team does not want the AMI copied into the workload account. Which combination of configurations is required for the Auto Scaling group to launch the instances? (Choose three.)",
+    "options": {
+      "A": "Launch permissions on the AMI for the workload account.",
+      "B": "An Amazon S3 bucket policy that allows the workload account to read the snapshots that back the AMI.",
+      "C": "A key policy in the security account that lets the workload account use the key and create grants.",
+      "D": "A launch template in the security account that is shared with the workload account through AWS RAM.",
+      "E": "A replacement of the customer managed key with the aws/ebs key, which every account is able to use.",
+      "F": "A KMS grant that allows the Auto Scaling service-linked role of the workload account to use the key."
+    },
+    "answer": [
+      "A",
+      "C",
+      "F"
+    ],
+    "explanation": "Una AMI cifrada solo se comparte si usa una customer managed key. Hacen falta launch permissions, una key policy que autorice a la cuenta consumidora y, como quien lanza es Auto Scaling, un grant para su service-linked role. Que los ingenieros vean la AMI pero el ASG falle con Client.InternalError apunta a los permisos de KMS.",
+    "why_not": {
+      "B": "Los snapshots de EBS no se exponen en un bucket del cliente, y no hace falta compartirlos por separado para lanzar la AMI.",
+      "D": "El launch template se crea en la cuenta que lanza; compartirlo no resuelve el acceso a la clave.",
+      "E": "La clave aws/ebs es propia de cada cuenta y no se puede compartir: con ella la AMI no sería compartible."
+    },
+    "refs": [
+      "https://repost.aws/knowledge-center/ec2-encrypted-ami-autoscaling-group",
+      "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/sharingamis-explicit.html"
+    ]
+  },
+  {
+    "id": "D1B-007",
+    "domain": 1,
+    "task": "1.3",
+    "type": "single",
+    "question": "A company uses EC2 Image Builder to create a hardened AMI every month. The distribution configuration creates a new default version of the launch template that a production Auto Scaling group uses with the $Default version. The security team discovers that production instances still run AMIs that are several months old, although the launch template is current. The company wants running instances to be replaced automatically and gradually after each successful image build. Which solution meets these requirements?",
+    "options": {
+      "A": "Configure an Image Builder lifecycle policy that deprecates the previous AMI and terminates the instances that were launched from it.",
+      "B": "Change the Auto Scaling group to use $Latest, so that a new launch template version replaces the running instances immediately.",
+      "C": "Use AWS Systems Manager Patch Manager with a monthly maintenance window to install the new AMI on all running instances.",
+      "D": "Use an EventBridge rule for the image state change to invoke a Lambda function that starts an instance refresh."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Actualizar un launch template solo afecta a los lanzamientos futuros. Para renovar la flota hay que iniciar un instance refresh, y el evento de cambio de estado de la imagen de Image Builder permite automatizarlo.",
+    "why_not": {
+      "A": "Las lifecycle policies deprecan, deshabilitan o borran imágenes; no terminan ni sustituyen instancias.",
+      "B": "Con $Latest o $Default, la versión nueva solo se aplica a los lanzamientos futuros; no sustituye las instancias en ejecución.",
+      "C": "Patch Manager instala parches en instancias existentes; no aplica una AMI."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/imagebuilder/latest/userguide/dist-using-launch-template.html",
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-instance-refresh.html"
+    ]
+  },
+  {
+    "id": "D1B-008",
+    "domain": 1,
+    "task": "1.3",
+    "type": "single",
+    "question": "A financial company deploys AWS Lambda functions as .zip packages from several development accounts. A new policy requires that only code produced by the central build system, and not modified afterward, can be deployed. Deployments that do not comply must fail. The functions also use shared Lambda layers that a platform team publishes. Which solution meets these requirements?",
+    "options": {
+      "A": "Sign the packages with AWS Signer, and attach a code signing configuration that uses the Warn policy with a CloudWatch alarm.",
+      "B": "Sign the packages and layers with AWS Signer, and attach a code signing configuration that uses the Enforce policy.",
+      "C": "Store the packages in an S3 bucket with Object Lock, and allow lambda:UpdateFunctionCode only from the build accounts.",
+      "D": "Convert the functions to container images, and attach a code signing configuration with the Enforce policy to each function."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Una code signing configuration con UntrustedArtifactOnDeployment=Enforce rechaza el código sin firma válida de un signing profile permitido. Los layers también deben estar firmados; si no, el despliegue falla.",
+    "why_not": {
+      "A": "Con Warn, Lambda permite el despliegue y solo registra la métrica. El requisito es que falle.",
+      "C": "Object Lock evita cambios en ese bucket, pero no impide desplegar otro paquete ni comprueba quién lo produjo.",
+      "D": "La firma de código de Lambda no se admite en funciones con imagen de contenedor."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/lambda/latest/dg/configuration-codesigning.html",
+      "https://docs.aws.amazon.com/signer/latest/developerguide/Welcome.html"
+    ]
+  },
+  {
+    "id": "D1B-009",
+    "domain": 1,
+    "task": "1.3",
+    "type": "multiple",
+    "question": "A pipeline in a tooling account stores build artifacts in an Amazon S3 bucket that uses SSE-KMS with the AWS managed key aws/s3. A deployment role in a production account must read the artifacts. The bucket policy already allows s3:GetObject for that role, and the role's identity policy allows s3:GetObject on the bucket. Every download fails with an AccessDenied error. Which combination of actions will allow the role to read newly created artifacts? (Choose two.)",
+    "options": {
+      "A": "Encrypt the artifacts with a customer managed key whose key policy allows kms:Decrypt for the production role.",
+      "B": "Edit the key policy of the aws/s3 key in the tooling account to add the production account as a principal.",
+      "C": "Enable S3 Versioning on the bucket, and allow s3:GetObjectVersion for the production role in the bucket policy.",
+      "D": "Add kms:Decrypt on the key's ARN to the identity policy of the production role.",
+      "E": "Set S3 Object Ownership to bucket owner enforced, so that the production account becomes the owner of the objects."
+    },
+    "answer": [
+      "A",
+      "D"
+    ],
+    "explanation": "La clave aws/s3 no admite acceso desde otras cuentas porque su key policy no es editable. Hay que usar una customer managed key, autorizar al rol en la key policy y conceder kms:Decrypt en su identity policy. Los objetos ya existentes deberían volver a cifrarse.",
+    "why_not": {
+      "B": "La key policy de una clave administrada por AWS no se puede modificar.",
+      "C": "El versionado no guarda relación con el fallo, que se debe al permiso de descifrado.",
+      "E": "Con ese ajuste el propietario es la cuenta del bucket, no la de producción, y seguiría faltando el acceso a la clave."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-encryption.html",
+      "https://repost.aws/knowledge-center/s3-bucket-access-default-encryption"
+    ]
+  },
+  {
+    "id": "D1B-010",
+    "domain": 1,
+    "task": "1.3",
+    "type": "single",
+    "question": "CodeBuild projects and Amazon EKS nodes in a company's VPC pull base images from Docker Hub. During peak hours, builds and node scale-out events fail with toomanyrequests errors. The company wants to reduce its dependency on Docker Hub, keep using upstream image updates, and avoid maintaining custom synchronization jobs. Which solution meets these requirements?",
+    "options": {
+      "A": "Create an Amazon ECR replication rule that uses Docker Hub as the source registry, and update the image references to the private registry.",
+      "B": "Create a scheduled CodeBuild project that pulls all of the base images from Docker Hub every hour and pushes them to private Amazon ECR repositories.",
+      "C": "Create an Amazon ECR pull through cache rule for Docker Hub with credentials in AWS Secrets Manager, and update the image references.",
+      "D": "Enable local Docker layer caching in every CodeBuild project, and increase the size of the EBS volumes that are attached to the EKS nodes."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Una regla de pull-through cache guarda en ECR las imágenes del registro externo y comprueba si hay cambios como máximo cada 24 horas. Docker Hub exige credenciales en un secreto con el prefijo ecr-pullthroughcache/. Basta cambiar el prefijo de las imágenes.",
+    "why_not": {
+      "A": "La replicación de ECR funciona entre registros privados de ECR; no admite Docker Hub como origen.",
+      "B": "Es precisamente un trabajo de sincronización propio que mantener, y seguiría consumiendo la cuota de Docker Hub.",
+      "D": "La caché local es best effort y por host; los nodos nuevos de EKS seguirían descargando de Docker Hub."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html"
+    ]
+  },
+  {
+    "id": "D1B-011",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A team uses AWS CodeDeploy for in-place deployments to Amazon EC2 instances. Revision 14 was deployed successfully, but its ApplicationStop script contains a bug that always returns a nonzero exit code. The team fixes the script in revision 15, but the deployment of revision 15 fails at the ApplicationStop event on every instance. The team must deploy revision 15 without replacing instances. What should the team do?",
+    "options": {
+      "A": "Move the corrected stop script to the BeforeInstall event of revision 15 and create the deployment again.",
+      "B": "Create the deployment again with the option to ignore ApplicationStop failures.",
+      "C": "Set file_exists_behavior to OVERWRITE in revision 15, so that the corrected script replaces the faulty one.",
+      "D": "Redeploy revision 14 to all of the instances, and then create a new deployment for revision 15."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "ApplicationStop ejecuta el script de la última revisión desplegada con éxito, no el de la nueva. Corregirlo en la revisión 15 no afecta a este despliegue. Con --ignore-application-stop-failures el despliegue continúa y, a partir de ahí, se usa el script corregido.",
+    "why_not": {
+      "A": "ApplicationStop se ejecuta antes y con el script de la revisión 14, así que seguiría fallando.",
+      "C": "Ese ajuste actúa en el evento Install, posterior a ApplicationStop. El despliegue no llega hasta ahí.",
+      "D": "Redesplegar la 14 también ejecuta su script ApplicationStop defectuoso, y tampoco cambia el que correrá después."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html"
+    ]
+  },
+  {
+    "id": "D1B-012",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "An Amazon ECS service uses the CODE_DEPLOY deployment controller behind an Application Load Balancer. The load balancer has a production listener on port 443 and a test listener on port 8443. The company must run automated integration tests over HTTP against the new task set before it receives any production traffic, and the deployment must roll back if the tests fail. Which solution meets these requirements?",
+    "options": {
+      "A": "Specify a Lambda function that runs the tests in the AfterInstall hook of the AppSpec file.",
+      "B": "Specify a shell script that runs the tests in the ValidateService hook of the AppSpec file.",
+      "C": "Specify a Lambda function that runs the tests in the AfterAllowTestTraffic hook of the AppSpec file.",
+      "D": "Specify a Lambda function that runs the tests in the AfterAllowTraffic hook of the AppSpec file."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "AfterAllowTestTraffic se ejecuta cuando el test listener ya dirige tráfico al task set nuevo y antes de mover producción. La función informa del resultado con PutLifecycleEventHookExecutionStatus; si es Failed, el despliegue falla y se puede revertir.",
+    "why_not": {
+      "A": "En AfterInstall el task set nuevo existe, pero el test listener aún no le envía tráfico.",
+      "B": "ValidateService es un hook de EC2/On-Premises. En ECS los hooks son funciones Lambda.",
+      "D": "AfterAllowTraffic se ejecuta cuando el tráfico de producción ya se ha movido."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-steps-ecs.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+    ]
+  },
+  {
+    "id": "D1B-013",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A company deploys one web application to development, staging, and production Amazon EC2 fleets with AWS CodeDeploy. Each environment is a separate deployment group in the same application. The log level of the web server must differ by environment. The company requires the same revision to be promoted through all environments and wants the simplest solution to maintain. Which solution meets these requirements?",
+    "options": {
+      "A": "Use one hook script that reads the DEPLOYMENT_GROUP_NAME environment variable and sets the log level.",
+      "B": "Create a revision for each environment, and store the log level in the files section of each AppSpec file.",
+      "C": "Create a custom deployment configuration for each environment that passes the log level to the CodeDeploy agent.",
+      "D": "Create one hook script per environment, and list all of the scripts in the AfterInstall event of the AppSpec file."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "CodeDeploy expone a los scripts variables como DEPLOYMENT_GROUP_NAME, APPLICATION_NAME o LIFECYCLE_EVENT. Un único script puede ajustar la configuración según el grupo, manteniendo un solo artefacto.",
+    "why_not": {
+      "B": "Rompe el requisito de promover la misma revisión en todos los entornos.",
+      "C": "Las deployment configurations definen el ritmo y los hosts sanos mínimos; no pasan parámetros a la aplicación.",
+      "D": "Todos los scripts listados se ejecutan en todas las instancias, así que harían falta condiciones adicionales en cada uno."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+    ]
+  },
+  {
+    "id": "D1B-014",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "An operations team wants to keep as much capacity as possible during in-place AWS CodeDeploy deployments to a fleet of 10 Amazon EC2 instances. The team creates a custom deployment configuration that has a minimum healthy hosts value of 95 percent. Every deployment now fails immediately, without updating any instance. The agents are running and the previous configuration worked. What is the cause of the failure?",
+    "options": {
+      "A": "The percentage rounds down to 9 healthy hosts, which is not a supported minimum for in-place deployments.",
+      "B": "Percentage-based configurations are supported only when the deployment group contains an Auto Scaling group.",
+      "C": "Custom configurations require a load balancer so that CodeDeploy can evaluate the health of the hosts.",
+      "D": "The percentage rounds up to 10 healthy hosts, so no instance can be taken offline."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "El mínimo de hosts sanos en porcentaje se redondea hacia arriba: el 95 % de 10 son 9,5, es decir, 10. Al no poder retirar ninguna instancia sin incumplir el mínimo, el despliegue falla. Un 90 % o HOST_COUNT=9 permitiría ir de una en una.",
+    "why_not": {
+      "A": "Los porcentajes se redondean hacia arriba, y un mínimo de 9 sobre 10 es válido: despliega una instancia cada vez.",
+      "B": "FLEET_PERCENT se admite con cualquier selección de instancias EC2/On-Premises.",
+      "C": "El load balancer es opcional en in-place. La salud de los hosts la determina CodeDeploy según el último despliegue."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-health.html"
+    ]
+  },
+  {
+    "id": "D1B-015",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "An Auto Scaling group is part of an AWS CodeDeploy deployment group that uses in-place deployments. During a long deployment, the group scaled out by four instances. The deployment succeeded, but the four new instances still run the previous revision hours later. The deployment group was created by a script that sets outdatedInstancesStrategy to IGNORE. The company wants all instances to converge on the new revision automatically in future deployments, without disabling scaling. What should a DevOps engineer do?",
+    "options": {
+      "A": "Add the Auto Scaling group to a second deployment group that deploys the same application.",
+      "B": "Set outdatedInstancesStrategy to UPDATE on the deployment group.",
+      "C": "Suspend the Launch process of the Auto Scaling group for the duration of each deployment.",
+      "D": "Change the deployment configuration of the deployment group to CodeDeployDefault.AllAtOnce."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Las instancias lanzadas durante un despliegue reciben la última revisión desplegada con éxito, es decir, la anterior. Con UPDATE, que es el valor por defecto, CodeDeploy inicia después un despliegue de seguimiento que las actualiza. El script lo había cambiado a IGNORE.",
+    "why_not": {
+      "A": "Asociar un ASG a varios deployment groups genera despliegues que compiten entre sí y es una práctica desaconsejada.",
+      "C": "Impediría escalar durante el despliegue, y el enunciado exige no desactivar el escalado.",
+      "D": "Acorta la ventana, pero deja la flota sin capacidad y no actualiza las instancias lanzadas durante el despliegue."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-auto-scaling.html"
+    ]
+  },
+  {
+    "id": "D1B-016",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A company runs a web application on an AWS Elastic Beanstalk load-balanced environment with 20 Amazon EC2 instances. New versions must be deployed without downtime and without reducing the number of instances that serve traffic. The company accepts a period in which old and new versions run together and wants the lowest additional cost. Rollback speed is not a concern. Which deployment policy should the company use?",
+    "options": {
+      "A": "Rolling with additional batch",
+      "B": "Immutable",
+      "C": "Rolling",
+      "D": "Traffic splitting"
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Rolling with additional batch lanza un lote extra antes de retirar instancias, de modo que se conserva la capacidad completa pagando solo ese lote. Su inconveniente, un rollback lento, no es un problema en este escenario.",
+    "why_not": {
+      "B": "Mantiene la capacidad, pero llega a duplicar las 20 instancias. Es más caro de lo necesario.",
+      "C": "No tiene coste extra, pero reduce la capacidad en un lote durante el despliegue.",
+      "D": "Crea un conjunto completo de instancias nuevas en un ASG temporal, con un coste superior al de un solo lote."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.deploy-existing-version.html",
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html"
+    ]
+  },
+  {
+    "id": "D1B-017",
+    "domain": 1,
+    "task": "1.4",
+    "type": "multiple",
+    "question": "A company runs an AWS Elastic Beanstalk environment on a platform branch that is being retired. The Amazon RDS database was created as part of the environment. The company must move to a new major platform branch with no downtime, must not lose data, and needs a quick way to return to the old environment. Which combination of steps should a DevOps engineer take? (Choose three.)",
+    "options": {
+      "A": "Take a database snapshot, set the database deletion policy to Retain, and decouple the database from the environment.",
+      "B": "Enable managed platform updates, and select the new major platform branch as the update target.",
+      "C": "Create an environment on the new platform branch that connects to the existing database, and test it.",
+      "D": "Change the deployment policy to Immutable, and deploy the current application version again.",
+      "E": "Swap the environment URLs, and keep the old environment until the DNS records expire.",
+      "F": "Terminate the old environment, and restore its snapshot into a database in the new environment."
+    },
+    "answer": [
+      "A",
+      "C",
+      "E"
+    ],
+    "explanation": "Cambiar de rama mayor requiere blue/green: un entorno nuevo y un swap de URL. Para que ambos compartan los datos, la base de datos debe estar desacoplada y con deletion policy Retain. El entorno antiguo se conserva hasta que expire el TTL, lo que además permite deshacer el swap.",
+    "why_not": {
+      "B": "Las managed updates solo aplican versiones minor y patch de la misma rama; no cambian de rama.",
+      "D": "Immutable sustituye instancias al desplegar una versión, pero no cambia la rama de la plataforma ni crea un entorno al que volver.",
+      "F": "Provoca downtime, puede perder las escrituras posteriores al snapshot y elimina la vía de vuelta."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.CNAMESwap.html",
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.managing.db.html",
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environment-platform-update-managed.html"
+    ]
+  },
+  {
+    "id": "D1B-018",
+    "domain": 1,
+    "task": "1.4",
+    "type": "multiple",
+    "question": "An Amazon ECS service uses rolling updates with the ECS deployment controller. Two incidents occurred recently. In the first, a new task definition contained a wrong image tag and the service kept trying to start tasks for hours. In the second, tasks started and passed health checks, but the new version returned many HTTP 5xx responses until an engineer intervened. The company wants both types of failure to roll back automatically. Which combination of changes meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Set the minimum healthy percent to 100 and the maximum percent to 200.",
+      "B": "Enable the deployment circuit breaker with rollback.",
+      "C": "Increase the health check grace period of the service to 10 minutes.",
+      "D": "Add a CloudWatch alarm on target 5xx errors to the deployment configuration, with rollback.",
+      "E": "Enable service auto scaling with a target tracking policy on request count."
+    },
+    "answer": [
+      "B",
+      "D"
+    ],
+    "explanation": "El circuit breaker detecta tareas que no llegan a arrancar o a estar sanas, como en el primer incidente. Las CloudWatch alarms del deployment detectan problemas de la aplicación cuando las tareas están sanas, como en el segundo. Ambos se pueden combinar con rollback.",
+    "why_not": {
+      "A": "Conserva capacidad durante el despliegue, pero no detecta fallos ni revierte.",
+      "C": "Solo retrasa la evaluación de los health checks; alargaría la detección.",
+      "E": "Ajusta el número de tareas a la carga; no interviene en despliegues defectuosos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html",
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-alarm-failure.html"
+    ]
+  },
+  {
+    "id": "D1B-019",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A team defines a serverless API with AWS SAM. New versions of a critical Lambda function must receive 10 percent of traffic for 10 minutes before they receive all traffic. If the function's error rate rises in that period, traffic must return to the previous version without human action. The team wants to write as little custom code as possible. The function already has a published version behind an alias. Which solution meets these requirements?",
+    "options": {
+      "A": "Set AutoPublishAlias and a Linear10PercentEvery10Minutes DeploymentPreference that references a CloudWatch alarm.",
+      "B": "Set reserved concurrency to 10 percent for the new version, and use a CloudWatch alarm to publish the older version again.",
+      "C": "Set AutoPublishAlias and a Canary10Percent10Minutes DeploymentPreference that references a CloudWatch alarm.",
+      "D": "Write a Step Functions workflow that updates the alias weights, waits 10 minutes, checks an alarm, and then finishes the shift."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "DeploymentPreference hace que SAM cree los recursos de CodeDeploy y desplace el alias. Canary10Percent10Minutes mueve un 10 %, espera 10 minutos y mueve el resto; si la alarma se activa, CodeDeploy devuelve el tráfico a la versión anterior.",
+    "why_not": {
+      "A": "Linear añade un 10 % cada 10 minutos: no pasa al 100 % tras el primer intervalo.",
+      "B": "La reserved concurrency se aplica a la función y limita ejecuciones; no reparte tráfico entre versiones.",
+      "D": "Funcionaría, pero es código y orquestación propios para algo que SAM ofrece de forma declarativa."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html",
+      "https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html"
+    ]
+  },
+  {
+    "id": "D1B-020",
+    "domain": 1,
+    "task": "1.4",
+    "type": "multiple",
+    "question": "A company added a BeforeAllowTraffic validation function to its AWS CodeDeploy deployments for Lambda. CloudWatch Logs shows that the validation function finishes in 4 seconds with no errors and returns a JSON object that says the tests passed. However, each deployment stays in the BeforeAllowTraffic event for an hour and then fails. Which combination of actions will resolve the problem? (Choose two.)",
+    "options": {
+      "A": "Increase the timeout of the validation function to 15 minutes, and allocate more memory to it.",
+      "B": "Call PutLifecycleEventHookExecutionStatus from the function with the Succeeded or Failed status.",
+      "C": "Allow codedeploy:PutLifecycleEventHookExecutionStatus in the execution role of the validation function.",
+      "D": "Return an object with a hookStatus field set to SUCCEEDED from the validation function.",
+      "E": "Move the validation function to the AfterAllowTraffic event, which does not wait for a result."
+    },
+    "answer": [
+      "B",
+      "C"
+    ],
+    "explanation": "CodeDeploy no usa el valor de retorno del hook: espera una llamada a PutLifecycleEventHookExecutionStatus con el deploymentId y el lifecycleEventHookExecutionId. Sin ella, en una hora da el despliegue por fallido. El rol de la función necesita permiso para esa acción.",
+    "why_not": {
+      "A": "La función termina en 4 segundos; el timeout no es el problema.",
+      "D": "Ese es el contrato de los lifecycle hooks nativos de ECS. CodeDeploy no interpreta el valor devuelto.",
+      "E": "AfterAllowTraffic también espera la notificación, y además validaría cuando el tráfico ya se ha movido."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+    ]
+  },
+  {
+    "id": "D1B-021",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A CodeDeploy deployment group must target only Amazon EC2 instances that have both the tag Environment=Production and the tag Role=Web. An engineer added both tags to a single tag group. The next deployment also installed the application on production database servers and on staging web servers. What should the engineer do to target the correct instances?",
+    "options": {
+      "A": "Create two deployment groups, one for each tag, and deploy to both at the same time.",
+      "B": "Keep one tag group, and set the tag filter type to KEY_AND_VALUE for both tags.",
+      "C": "Keep one tag group, and list the tags in order of priority, with Role=Web first.",
+      "D": "Put each tag in its own tag group within the same deployment group."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Dentro de un tag group basta con que la instancia tenga cualquiera de los tags. Con varios tag groups, la instancia debe coincidir con al menos un tag de cada uno. Separarlos en dos grupos exige Environment=Production y Role=Web a la vez.",
+    "why_not": {
+      "A": "Cada grupo seguiría seleccionando instancias de más: todas las de producción y todos los servidores web.",
+      "B": "KEY_AND_VALUE precisa cada filtro, pero dentro de un mismo grupo los tags se siguen combinando con OR.",
+      "C": "El orden de los tags dentro de un grupo no tiene efecto en la selección."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/instances-tagging.html"
+    ]
+  },
+  {
+    "id": "D1B-022",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A DevOps engineer automates AMI rollouts with an EC2 Auto Scaling instance refresh. The refresh must stop and restore the previous configuration automatically if a latency alarm goes into the ALARM state. The Auto Scaling group uses the $Latest version of its launch template. When the engineer enables auto rollback, the instance refresh cannot be started. What should the engineer change?",
+    "options": {
+      "A": "Specify a desired configuration that references a numbered version of the launch template.",
+      "B": "Change the launch template to resolve the AMI ID from an AWS Systems Manager parameter.",
+      "C": "Change the Auto Scaling group to use the $Default version instead of the $Latest version.",
+      "D": "Set the minimum healthy percentage to 100 so that the previous instances are preserved."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "El rollback de un instance refresh necesita saber exactamente a qué configuración volver. Por eso exige una desired configuration y versiones numeradas del launch template: no admite $Latest, $Default ni AMI resueltas con SSM.",
+    "why_not": {
+      "B": "Una AMI resuelta desde un parámetro de SSM tampoco es compatible con el rollback del instance refresh.",
+      "C": "$Default es también un alias móvil; el rollback exige una versión concreta.",
+      "D": "Controla la capacidad durante la sustitución; no aporta una configuración a la que volver."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-rollback.html"
+    ]
+  },
+  {
+    "id": "D1B-023",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "An Amazon ECS service on AWS Fargate has a desired count of 2, a minimum healthy percent of 75, and a maximum percent of 100. After a new task definition is deployed, the service continues to run the two old tasks. No new tasks are started, and the application logs show no errors. The company must complete deployments without dropping below two running tasks. What should a DevOps engineer do?",
+    "options": {
+      "A": "Decrease the minimum healthy percent to 50.",
+      "B": "Increase the maximum percent to 200.",
+      "C": "Enable the deployment circuit breaker.",
+      "D": "Add a Fargate Spot capacity provider."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "El mínimo se redondea hacia arriba (75 % de 2 son 1,5, es decir, 2) y el máximo es 2. ECS no puede parar ninguna tarea ni lanzar otra, así que se queda bloqueado. Con un máximo del 200 % lanza dos nuevas antes de retirar las antiguas y nunca baja de dos.",
+    "why_not": {
+      "A": "Desbloquea el despliegue, pero permite bajar a una tarea y el enunciado exige mantener dos.",
+      "C": "Marcaría fallos de tareas nuevas, pero aquí no se llega a lanzar ninguna: la causa son los porcentajes.",
+      "D": "No falta capacidad en Fargate; es la configuración la que impide lanzar tareas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html"
+    ]
+  },
+  {
+    "id": "D1B-024",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A company updates an Amazon EKS managed node group to a new AMI release. The update fails with a PodEvictionFailure error. The cluster runs a payment service with a single replica and a PodDisruptionBudget that sets minAvailable to 1. The company wants the update to finish without interrupting the payment service. What should a DevOps engineer do?",
+    "options": {
+      "A": "Start the update again with the force option, so that the node group ignores the PodDisruptionBudget.",
+      "B": "Increase maxUnavailable in the node group update configuration, so that more nodes are updated in parallel.",
+      "C": "Delete the PodDisruptionBudget before the update, and create it again after all nodes are replaced.",
+      "D": "Increase the payment service to at least two replicas, and start the update again."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Con una réplica y minAvailable igual a 1, ningún desalojo voluntario cumple el PDB y el drenaje supera los 15 minutos. Con dos o más réplicas, una se puede reubicar mientras la otra atiende, de modo que se respeta el PDB y no hay interrupción.",
+    "why_not": {
+      "A": "Con force el nodo se drena aunque se incumpla el PDB, por lo que el único pod se interrumpiría.",
+      "B": "Actualizar más nodos a la vez no permite desalojar un pod que el PDB protege.",
+      "C": "Permite el desalojo, pero con una sola réplica el servicio se interrumpe."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html"
+    ]
+  },
+  {
+    "id": "D1B-025",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A retail company wants to deploy the code for a new checkout flow this week but expose it to customers next month. When it is activated, the feature must be rolled out gradually over an hour. The configuration must be validated before use, and the activation must be reverted automatically if a CloudWatch alarm is triggered. No new code deployment is allowed at activation time. Which solution meets these requirements?",
+    "options": {
+      "A": "Store the feature state in an AWS Systems Manager Parameter Store parameter, and update its value on the activation date.",
+      "B": "Deploy the feature in a second Lambda version, and shift the alias with a CodeDeploy linear configuration on the activation date.",
+      "C": "Define the feature as an AWS AppConfig feature flag, and use a deployment strategy with an alarm on the environment.",
+      "D": "Store the feature state in an environment variable, and update the function configuration with CloudFormation on the activation date."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "AppConfig separa el despliegue del código de la activación. Ofrece feature flags, validators, deployment strategies graduales con bake time y rollback automático cuando salta una alarma asociada al environment.",
+    "why_not": {
+      "A": "Cambia el valor para todos a la vez: no ofrece despliegue gradual ni rollback por alarmas.",
+      "B": "Requiere un despliegue de código en el momento de la activación, lo que está prohibido.",
+      "D": "Cambiar una variable de entorno es un despliegue de la función, y afecta a todas las invocaciones de una vez."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/appconfig/latest/userguide/deploying-feature-flags.html",
+      "https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html"
+    ]
+  },
+  {
+    "id": "D1B-026",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A Django application runs on an AWS Elastic Beanstalk environment with six Amazon EC2 instances. The database migration command is defined in an .ebextensions configuration file and must run after the application code is extracted but before the new version goes live. During deployments, the command currently runs on all six instances at once and causes lock errors. Which change resolves the problem?",
+    "options": {
+      "A": "Define the command under container_commands with leader_only set to true.",
+      "B": "Define the command under commands with leader_only set to true.",
+      "C": "Move the command to a script in the .platform/hooks/predeploy directory.",
+      "D": "Change the deployment policy of the environment to Immutable."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "container_commands se ejecuta después de extraer el código y antes de desplegarlo. Con leader_only: true, Elastic Beanstalk elige una sola instancia para ejecutar el comando, lo que evita migraciones simultáneas.",
+    "why_not": {
+      "B": "leader_only solo existe en container_commands. Además, commands se ejecuta antes de extraer la aplicación.",
+      "C": "El hook se ejecuta en todas las instancias, por lo que se repetiría el conflicto.",
+      "D": "Las instancias nuevas seguirían ejecutando el comando cada una; el problema persiste."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/customize-containers-ec2.html",
+      "https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/platforms-linux-extend.hooks.html"
+    ]
+  },
+  {
+    "id": "D1B-027",
+    "domain": 1,
+    "task": "1.4",
+    "type": "multiple",
+    "question": "A company wants to use AWS CodeDeploy for an application that runs on 200 Linux servers in its own data center. The servers have outbound HTTPS access. The security team does not allow long-term AWS access keys on the servers. Which combination of steps is required to deploy the application? (Choose three.)",
+    "options": {
+      "A": "Create an IAM user for each server, and register the servers with the user ARNs.",
+      "B": "Register each server with an IAM session ARN, and refresh its temporary credentials periodically.",
+      "C": "Install the CodeDeploy agent on each server.",
+      "D": "Open inbound port 443 from the CodeDeploy service to each server in the data center firewall.",
+      "E": "Create a blue/green deployment group so that traffic can be moved between the servers.",
+      "F": "Tag the on-premises instances in CodeDeploy, and create an in-place deployment group that uses the tags."
+    },
+    "answer": [
+      "B",
+      "C",
+      "F"
+    ],
+    "explanation": "Para flotas on-premises sin claves permanentes se registra cada servidor con un IAM session ARN y credenciales temporales de STS renovadas. Se instala el agente, se etiquetan las instancias en CodeDeploy y se seleccionan por tags en un deployment group in-place.",
+    "why_not": {
+      "A": "El registro con IAM users usa claves de acceso de larga duración, que el equipo de seguridad prohíbe.",
+      "D": "El agente hace polling saliente; no se necesita ninguna regla de entrada.",
+      "E": "El blue/green de CodeDeploy no admite instancias on-premises."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/on-premises-instances-register.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/welcome.html"
+    ]
+  },
+  {
+    "id": "D1B-028",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "An AWS CodeDeploy deployment group for Amazon EC2 instances has a CloudWatch alarm configured. During a faulty release, the alarm entered the ALARM state and CodeDeploy stopped the deployment. The instances that were already updated kept running the faulty revision until an engineer redeployed the previous one. The company wants the previous revision to be restored automatically in this situation. What should a DevOps engineer do?",
+    "options": {
+      "A": "Set the option to continue the deployment if the alarm status cannot be retrieved.",
+      "B": "Add an SNS trigger to the deployment group for the DeploymentStop event type.",
+      "C": "Change the deployment configuration to CodeDeployDefault.OneAtATime.",
+      "D": "Enable automatic rollback when alarm thresholds are met in the deployment group."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "La alarma y el rollback son dos ajustes distintos. Con la alarma sola, CodeDeploy detiene el despliegue. Al activar el rollback por alarma (DEPLOYMENT_STOP_ON_ALARM), crea un despliegue nuevo con la última revisión correcta.",
+    "why_not": {
+      "A": "Ese ajuste cubre el caso en que CodeDeploy no puede consultar la alarma; no revierte nada.",
+      "B": "El trigger notifica la parada, pero no redespliega la revisión anterior.",
+      "C": "Reduce el número de instancias afectadas, pero no restaura las que ya se actualizaron."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployments-rollback-and-redeploy.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-configure-advanced-options.html"
+    ]
+  },
+  {
+    "id": "D1B-029",
+    "domain": 1,
+    "task": "1.4",
+    "type": "multiple",
+    "question": "A company deploys an application with AWS CodeDeploy to Amazon EC2 instances in private subnets. The VPC has no NAT gateway or internet gateway, and security policy forbids adding them. The CodeDeploy agent is already baked into the AMI, and the revisions are stored in an S3 bucket in the same Region. The instance profile allows access to the bucket and to the codedeploy-commands-secure actions. Deployments fail with all lifecycle events skipped. Which combination of actions will allow the deployments to succeed? (Choose three.)",
+    "options": {
+      "A": "Create interface endpoints for codedeploy and codedeploy-commands-secure.",
+      "B": "Create an interface endpoint for Amazon SNS, so that the agent can receive deployment notifications.",
+      "C": "Allow inbound HTTPS from the CodeDeploy IP ranges in the instance security groups.",
+      "D": "Create a gateway endpoint for Amazon S3 in the VPC.",
+      "E": "Set enable_auth_policy to true in the CodeDeploy agent configuration file.",
+      "F": "Store the revisions in a GitHub repository, which does not require access to Amazon S3."
+    },
+    "answer": [
+      "A",
+      "D",
+      "E"
+    ],
+    "explanation": "Sin internet, el agente necesita los endpoints codedeploy y codedeploy-commands-secure, con enable_auth_policy activado para que funcione con endpoints de VPC. La revisión se descarga de S3, lo que resuelve el gateway endpoint.",
+    "why_not": {
+      "B": "El agente obtiene los comandos haciendo polling a CodeDeploy, no a través de SNS.",
+      "C": "La comunicación la inicia el agente en salida; no hacen falta reglas de entrada.",
+      "F": "Sin salida a internet, las instancias no podrían llegar a GitHub."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/vpc-endpoints.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-agent-configuration.html"
+    ]
+  },
+  {
+    "id": "D1B-030",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A company manages an Auto Scaling group with AWS CloudFormation. When the launch template changes, the company wants a complete new set of instances to be created and to signal success before any existing instance is removed. If the new instances do not become ready within 20 minutes, the update must roll back by discarding only the new instances. Which configuration meets these requirements?",
+    "options": {
+      "A": "An AutoScalingRollingUpdate policy with WaitOnResourceSignals set to true, a PauseTime of 20 minutes, and a MaxBatchSize of 100",
+      "B": "An AutoScalingReplacingUpdate policy with WillReplace set to true, and a CreationPolicy with a 20-minute timeout",
+      "C": "An AutoScalingScheduledAction policy with IgnoreUnmodifiedGroupSizeProperties set to true, and a 20-minute cooldown period",
+      "D": "A DeletionPolicy of Retain on the Auto Scaling group, and a stack policy that denies replacement updates for 20 minutes"
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Con WillReplace: true, CloudFormation crea un ASG nuevo y conserva el antiguo hasta terminar. La CreationPolicy indica cuántas señales y cuánto tiempo esperar; si no llegan, borra el grupo nuevo y el original sigue intacto.",
+    "why_not": {
+      "A": "Sustituye instancias por lotes dentro del mismo grupo y termina las antiguas antes de lanzar las nuevas.",
+      "C": "Esa policy evita que CloudFormation pise tamaños cambiados por acciones programadas; no sustituye instancias.",
+      "D": "DeletionPolicy y stack policy protegen recursos; no crean un grupo nuevo ni esperan señales."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html"
+    ]
+  },
+  {
+    "id": "D1B-031",
+    "domain": 1,
+    "task": "1.4",
+    "type": "multiple",
+    "question": "A company runs an Amazon ECS service that uses the CODE_DEPLOY deployment controller behind a Network Load Balancer. The service exposes an HTTP API and does not need any Network Load Balancer feature. The company wants each release to receive 5 percent of traffic for 20 minutes before the remaining traffic is shifted, and wants to continue using CodeDeploy. Which combination of changes is required? (Choose two.)",
+    "options": {
+      "A": "Replace the Network Load Balancer with an Application Load Balancer that has two target groups.",
+      "B": "Use the predefined CodeDeployDefault.ECSCanary10Percent15Minutes deployment configuration.",
+      "C": "Create a custom time-based canary deployment configuration for the ECS compute platform.",
+      "D": "Install the CodeDeploy agent in a sidecar container in the task definition of the service.",
+      "E": "Add a second test listener on the Network Load Balancer, and assign it a weight of 5 percent."
+    },
+    "answer": [
+      "A",
+      "C"
+    ],
+    "explanation": "CodeDeploy con ECS solo admite ECSAllAtOnce cuando el balanceador es un NLB, así que canary exige un ALB. Como 5 % durante 20 minutos no existe entre las configuraciones predefinidas, hay que crear una personalizada de tipo TimeBasedCanary.",
+    "why_not": {
+      "B": "Desplaza un 10 % y espera 15 minutos; no cumple ni el porcentaje ni el tiempo.",
+      "D": "El agente solo se usa en EC2/On-Premises. En ECS, CodeDeploy opera sobre task sets y listeners.",
+      "E": "El test listener sirve para probar antes del cambio; no reparte tráfico de producción."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-steps-ecs.html"
+    ]
+  },
+  {
+    "id": "D1B-032",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "An in-place AWS CodeDeploy deployment to Amazon EC2 instances behind an Application Load Balancer completes every scripted lifecycle event, including ValidateService. The deployment then stays in the AllowTraffic event for a long time and fails. The CodeDeploy agent log and the script logs on the instances contain no errors. The new version changed the application's routes. What should a DevOps engineer investigate FIRST?",
+    "options": {
+      "A": "The permissions of the instance profile on the S3 revision bucket",
+      "B": "The exit code and the timeout value of the BeforeAllowTraffic script",
+      "C": "The health check path and success codes of the target group",
+      "D": "The deregistration delay setting that applies to the target group"
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "En AllowTraffic, CodeDeploy registra la instancia en el target group y espera a que esté sana. No interviene ningún script, por eso no hay errores en los logs. Si la versión nueva cambió las rutas, es probable que la ruta del health check ya no devuelva el código esperado.",
+    "why_not": {
+      "A": "Un problema de permisos con S3 fallaría en DownloadBundle, mucho antes, y dejaría rastro en el log.",
+      "B": "Los eventos con scripts han terminado bien; AllowTraffic no ejecuta scripts del usuario.",
+      "D": "El deregistration delay influye en BlockTraffic, al retirar la instancia, no al registrarla."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/troubleshooting-deployments.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/integrations-aws-elastic-load-balancing.html"
+    ]
+  },
+  {
+    "id": "D1B-033",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A company exposes a REST API through Amazon API Gateway. An upcoming release changes request mapping templates and adds an authorizer, but does not change the backend Lambda code. The company wants 10 percent of production requests to use the new API definition, wants separate logs for those requests, and must be able to return all traffic to the current definition immediately. Clients must keep using the same URL. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a canary release deployment on the production stage with 10 percent of traffic.",
+      "B": "Create a weighted alias on the Lambda function that sends 10 percent of traffic to a new version.",
+      "C": "Create a second stage for the release, and give its invoke URL to 10 percent of the clients.",
+      "D": "Create a second API, and use Route 53 weighted records with a TTL of 300 seconds to split the traffic."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "El canary de API Gateway se configura en el stage: envía un porcentaje de las peticiones al deployment nuevo, con logs y métricas propios. Desactivarlo devuelve todo el tráfico al deployment actual, sin cambiar la URL.",
+    "why_not": {
+      "B": "El alias reparte versiones de la función, y lo que cambia aquí es la definición de la API.",
+      "C": "Obliga a parte de los clientes a cambiar de URL, lo que está prohibido.",
+      "D": "Añade otra API y el retorno depende de la caché de DNS, así que no es inmediato."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/apigateway/latest/developerguide/canary-release.html"
+    ]
+  },
+  {
+    "id": "D1B-034",
+    "domain": 1,
+    "task": "1.4",
+    "type": "single",
+    "question": "A company uses the native blue/green deployment strategy of Amazon ECS with an Application Load Balancer and a test listener rule. A release manager must review the new version through the test listener and approve it before production traffic moves. If no decision is made within 24 hours, the deployment must roll back. The company does not want to write or operate additional code. Which solution meets these requirements?",
+    "options": {
+      "A": "Add a Lambda lifecycle hook at the POST_TEST_TRAFFIC_SHIFT stage that returns IN_PROGRESS until an approval record exists.",
+      "B": "Set the deployment bake time to 24 hours, and have the release manager stop the deployment if the new version is not acceptable.",
+      "C": "Add a pause lifecycle hook at the PRODUCTION_TRAFFIC_SHIFT stage with a 24-hour timeout and the CONTINUE action.",
+      "D": "Add a pause lifecycle hook at the POST_TEST_TRAFFIC_SHIFT stage with a 24-hour timeout and the ROLLBACK action."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Un pause hook detiene el despliegue hasta una llamada a ContinueServiceDeployment, con un timeout y una acción por defecto. En POST_TEST_TRAFFIC_SHIFT la versión nueva ya recibe el tráfico de prueba y producción aún no se ha movido, que es el momento adecuado para la aprobación.",
+    "why_not": {
+      "A": "Es viable, pero exige escribir y mantener la función y el registro de aprobaciones.",
+      "B": "El bake time empieza cuando el tráfico de producción ya se ha movido, por lo que la revisión llegaría tarde.",
+      "C": "Los pause hooks no se admiten en esa fase, y CONTINUE haría avanzar el despliegue en lugar de revertirlo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-lifecycle-hooks.html",
+      "https://docs.aws.amazon.com/AmazonECS/latest/developerguide/blue-green-deployment-how-it-works.html"
+    ]
+  },
+  {
+    "id": "D1B-035",
+    "domain": 1,
+    "task": "1.4",
+    "type": "multiple",
+    "question": "A Lambda function is deployed with the CodeDeployDefault.LambdaCanary10Percent5Minutes configuration. The deployment group has automatic rollback and a CloudWatch alarm that evaluates the function's errors over three consecutive 5-minute periods. In the last release, the new version failed for most of its requests, but the deployment completed and all traffic moved to it before the alarm fired. The function receives thousands of requests per minute. Which combination of changes will allow the alarm to stop a similar release during the canary phase? (Choose two.)",
+    "options": {
+      "A": "Configure the alarm to treat missing data as breaching instead of not breaching.",
+      "B": "Configure the alarm to use 1-minute periods and fewer evaluation periods.",
+      "C": "Use the CodeDeployDefault.LambdaAllAtOnce configuration, so that errors appear sooner.",
+      "D": "Increase the reserved concurrency of the function for the duration of the deployment.",
+      "E": "Use a canary configuration that has a longer interval, such as 15 minutes."
+    },
+    "answer": [
+      "B",
+      "E"
+    ],
+    "explanation": "La alarma necesita 15 minutos de datos y el canary dura 5, así que no puede activarse a tiempo. Hay que acercar ambos valores: periodos de 1 minuto con menos evaluaciones, y un intervalo de canary más largo que deje margen para detectar y revertir.",
+    "why_not": {
+      "A": "Con miles de peticiones por minuto no faltan datos; el problema es el tiempo de evaluación.",
+      "C": "Expondría a todos los usuarios desde el inicio y eliminaría la fase canary.",
+      "D": "La concurrencia no influye en la rapidez con que se activa la alarma."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-configurations.html",
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/deployment-groups-configure-advanced-options.html"
+    ]
+  }
+]

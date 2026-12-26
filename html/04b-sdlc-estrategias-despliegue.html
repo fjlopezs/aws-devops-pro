@@ -1,0 +1,1329 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dominio 1.4 (parte B): estrategias de despliegue | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html" class="on" aria-current="page">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="dominio-1-4-parte-b-estrategias-de-despliegue">Dominio 1.4 (parte B): estrategias de despliegue</h1>
+<h2 id="1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</h2>
+<p>Completa la tarea 1.4 del examen DOP-C02. La parte A trata CodeDeploy; aquí se cubren las estrategias en abstracto y su implementación en Amazon ECS, Amazon EKS, AWS Lambda, Elastic Beanstalk, EC2 Auto Scaling, CloudFormation, API Gateway y AppConfig, además de los patrones de almacenamiento y el diagnóstico de fallos.</p>
+<p>Las preguntas suelen dar un conjunto de restricciones (sin downtime, sin perder capacidad, rollback en minutos, coste mínimo, menor esfuerzo operativo) y pedir la única combinación de servicio y estrategia que las cumple todas. Leer la restricción que elimina opciones es más importante que recordar definiciones.</p>
+<h2 id="2-las-estrategias">2. Las estrategias</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estrategia</th>
+<th>Cómo funciona</th>
+<th>Downtime</th>
+<th>Capacidad durante el despliegue</th>
+<th>Rollback</th>
+<th>Coste extra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>All-at-once</strong></td>
+<td>Actualiza todo a la vez</td>
+<td>Sí (en in-place)</td>
+<td>Cae a cero</td>
+<td>Redesplegar</td>
+<td>Ninguno</td>
+</tr>
+<tr>
+<td><strong>In-place</strong></td>
+<td>Reutiliza las instancias existentes</td>
+<td>Según el ritmo</td>
+<td>Reducida</td>
+<td>Redesplegar</td>
+<td>Ninguno</td>
+</tr>
+<tr>
+<td><strong>Rolling</strong></td>
+<td>Por lotes, sobre lo existente</td>
+<td>No</td>
+<td>Reducida en un lote</td>
+<td>Redesplegar por lotes</td>
+<td>Ninguno</td>
+</tr>
+<tr>
+<td><strong>Rolling with additional batch</strong></td>
+<td>Añade un lote antes de empezar</td>
+<td>No</td>
+<td>Completa</td>
+<td>Redesplegar por lotes</td>
+<td>Un lote temporal</td>
+</tr>
+<tr>
+<td><strong>Immutable</strong></td>
+<td>Instancias nuevas; las antiguas no se tocan</td>
+<td>No</td>
+<td>Completa o doble</td>
+<td>Terminar las nuevas</td>
+<td>Hasta el doble, temporal</td>
+</tr>
+<tr>
+<td><strong>Blue/green</strong></td>
+<td>Dos entornos completos y cambio de tráfico</td>
+<td>No</td>
+<td>Doble</td>
+<td>Devolver el tráfico</td>
+<td>El doble mientras conviven</td>
+</tr>
+<tr>
+<td><strong>Canary</strong></td>
+<td>Un porcentaje pequeño, una espera, y el resto</td>
+<td>No</td>
+<td>Completa</td>
+<td>Devolver el tráfico</td>
+<td>Según la plataforma</td>
+</tr>
+<tr>
+<td><strong>Linear</strong></td>
+<td>Incrementos iguales a intervalos iguales</td>
+<td>No</td>
+<td>Completa</td>
+<td>Devolver el tráfico</td>
+<td>Según la plataforma</td>
+</tr>
+<tr>
+<td><strong>Traffic splitting</strong></td>
+<td>Canary integrado en Elastic Beanstalk</td>
+<td>No</td>
+<td>Completa</td>
+<td>Devolver el tráfico</td>
+<td>Hasta el doble, temporal</td>
+</tr>
+<tr>
+<td><strong>Feature flags</strong></td>
+<td>Código desplegado pero inactivo; se activa por configuración</td>
+<td>No</td>
+<td>Completa</td>
+<td>Apagar el flag</td>
+<td>Mínimo</td>
+</tr>
+</tbody></table></div>
+<p>Distinciones que evitan errores:</p>
+<ul>
+<li><strong>Immutable y blue/green</strong> crean recursos nuevos, pero en immutable el entorno es el mismo (las instancias nuevas entran detrás del mismo balanceador y se integran en él). En blue/green son dos entornos separados y el corte es explícito.</li>
+<li><strong>Canary es una forma de mover tráfico</strong>, compatible con blue/green por debajo: en ECS y Lambda hay dos versiones completas y cambia el reparto.</li>
+<li><strong>Rolling mezcla versiones</strong> durante el despliegue. Si la aplicación no tolera dos versiones a la vez (sesiones, esquema de base de datos, contrato de API), rolling, canary y linear quedan descartados. Hace falta blue/green con corte completo, o rediseñar la compatibilidad.</li>
+<li><strong>Deploy no es release</strong>. Un feature flag permite desplegar hoy y activar mañana, por usuario o por porcentaje, y desactivar sin redesplegar.</li>
+</ul>
+<h3 id="2-1-como-elegir-a-partir-de-las-restricciones">2.1 Cómo elegir a partir de las restricciones</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A{&quot;¿Se tolera&lt;br/&gt;downtime?&quot;} --&gt;|&quot;sí, rapidez y&lt;br/&gt;coste mínimo&quot;| R1[&quot;all-at-once&quot;]:::ok
+  A --&gt;|&quot;no&quot;| B{&quot;¿Rollback en&lt;br/&gt;segundos o minutos?&quot;}
+  B --&gt;|&quot;sí&quot;| C{&quot;¿Qué&lt;br/&gt;necesitas?&quot;}
+  B --&gt;|&quot;no es crítico&quot;| D{&quot;¿Mantener el 100%&lt;br/&gt;de capacidad?&quot;}
+  C --&gt;|&quot;validar con tráfico&lt;br/&gt;real limitado&quot;| R2[&quot;canary / linear /&lt;br/&gt;traffic splitting&quot;]:::ok
+  C --&gt;|&quot;corte completo o&lt;br/&gt;cambio incompatible&quot;| R3[&quot;blue/green&quot;]:::ok
+  D --&gt;|&quot;sí&quot;| R4[&quot;rolling with additional&lt;br/&gt;batch / immutable&quot;]:::ok
+  D --&gt;|&quot;no&quot;| R5[&quot;rolling&quot;]:::ok
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329</pre></div>
+<h3 id="2-2-bases-de-datos">2.2 Bases de datos</h3>
+<p>Ninguna estrategia revierte un cambio de esquema. El patrón es <strong>expand and contract</strong>:</p>
+<ol>
+<li><strong>Expand</strong>: añadir columnas o tablas de forma compatible. La versión antigua sigue funcionando.</li>
+<li>Desplegar la aplicación, que escribe en ambos formatos si es necesario.</li>
+<li>Migrar los datos.</li>
+<li><strong>Contract</strong>: retirar lo antiguo cuando ya no haya posibilidad de rollback.</li>
+</ol>
+<p>En blue/green, ambos entornos comparten normalmente la base de datos. Para cambios del propio motor (versión mayor, parámetros), RDS y Aurora ofrecen <strong>RDS Blue/Green Deployments</strong>, que crea un entorno staging replicado y hace un switchover.</p>
+<h3 id="2-3-mecanismos-para-mover-trafico">2.3 Mecanismos para mover tráfico</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Granularidad</th>
+<th>Rapidez del rollback</th>
+<th>Observaciones</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ALB weighted target groups</td>
+<td>Por petición</td>
+<td>Inmediata</td>
+<td>Stickiness opcional a nivel de target group</td>
+</tr>
+<tr>
+<td>Route 53 weighted records</td>
+<td>Por resolución DNS</td>
+<td>Limitada por el TTL y las cachés</td>
+<td>Sirve entre Regiones y entre balanceadores</td>
+</tr>
+<tr>
+<td>CNAME swap de Elastic Beanstalk</td>
+<td>Todo o nada</td>
+<td>Limitada por el TTL</td>
+<td>Integrado en el servicio</td>
+</tr>
+<tr>
+<td>Alias de Lambda con pesos</td>
+<td>Por invocación</td>
+<td>Inmediata</td>
+<td>Dos versiones como máximo</td>
+</tr>
+<tr>
+<td>Canary de API Gateway</td>
+<td>Por petición</td>
+<td>Inmediata</td>
+<td>Solo REST APIs</td>
+</tr>
+<tr>
+<td>CloudFront continuous deployment</td>
+<td>Por petición o por cabecera</td>
+<td>Inmediata</td>
+<td>Staging distribution para probar cambios de configuración de la CDN</td>
+</tr>
+<tr>
+<td>AWS Global Accelerator (traffic dial)</td>
+<td>Por endpoint group (Región)</td>
+<td>Rápida, sin depender del DNS</td>
+<td>Multi-Región; solo afecta a conexiones nuevas</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Los clientes cachean el DNS y siguen llegando al entorno antiguo&quot; descarta Route 53 y el CNAME swap, y apunta a ALB weighted target groups.</p>
+<h2 id="3-amazon-ecs">3. Amazon ECS</h2>
+<h3 id="3-1-deployment-controllers">3.1 Deployment controllers</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Controller</th>
+<th>Estrategias</th>
+<th>Quién lo gestiona</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ECS</code></td>
+<td>Rolling, blue/green, linear y canary <strong>nativos</strong></td>
+<td>ECS</td>
+</tr>
+<tr>
+<td><code>CODE_DEPLOY</code></td>
+<td>Blue/green con all-at-once, canary y linear</td>
+<td>CodeDeploy</td>
+</tr>
+<tr>
+<td><code>EXTERNAL</code></td>
+<td>Lo que implemente un tercero, mediante task sets</td>
+<td>Herramienta externa</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-2-rolling-update">3.2 Rolling update</h3>
+<p>Dos parámetros controlan el ritmo, ambos como porcentaje de <code>desiredCount</code>:</p>
+<ul>
+<li><code>minimumHealthyPercent</code>: tareas que deben seguir en <code>RUNNING</code>. Se redondea <strong>hacia arriba</strong>.</li>
+<li><code>maximumPercent</code>: tope de tareas en <code>RUNNING</code> o <code>PENDING</code>. Se redondea <strong>hacia abajo</strong>.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>desired</th>
+<th>min / max</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>4</td>
+<td>100 / 200</td>
+<td>Lanza 4 nuevas, después retira 4. Sin pérdida de capacidad</td>
+</tr>
+<tr>
+<td>4</td>
+<td>50 / 100</td>
+<td>Para 2, lanza 2, y repite. Sin capacidad extra, útil en clústeres EC2 llenos</td>
+</tr>
+<tr>
+<td>2</td>
+<td>75 / 100</td>
+<td>Mínimo = 2 (1,5 redondeado) y máximo = 2: <strong>bloqueado</strong></td>
+</tr>
+<tr>
+<td>3</td>
+<td>100 / 125</td>
+<td>Máximo = 3 (3,75 redondeado): <strong>bloqueado</strong></td>
+</tr>
+<tr>
+<td>1</td>
+<td>0 / 100</td>
+<td>Para la única tarea y lanza otra: hay downtime</td>
+</tr>
+</tbody></table></div>
+<p>&quot;El despliegue no avanza y no hay errores en la aplicación&quot; con pocas tareas suele ser este redondeo. En EC2 también puede ser falta de CPU, memoria o puertos en el clúster (<code>unable to place a task</code>); la solución es un capacity provider con managed scaling, o reducir <code>minimumHealthyPercent</code>.</p>
+<h3 id="3-3-deployment-circuit-breaker">3.3 Deployment circuit breaker</h3>
+<p>Sin él, un despliegue rolling cuyas tareas nunca arrancan sigue intentándolo indefinidamente. Con él, ECS lo marca como <code>FAILED</code> al superar un umbral de tareas fallidas.</p>
+<pre><code class="hljs"><span class="hljs-attr">Service:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ECS::Service</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">Cluster:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Cluster</span>
+    <span class="hljs-attr">TaskDefinition:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">TaskDefinition</span>
+    <span class="hljs-attr">DesiredCount:</span> <span class="hljs-number">6</span>
+    <span class="hljs-attr">HealthCheckGracePeriodSeconds:</span> <span class="hljs-number">60</span>
+    <span class="hljs-attr">DeploymentConfiguration:</span>
+      <span class="hljs-attr">MinimumHealthyPercent:</span> <span class="hljs-number">100</span>
+      <span class="hljs-attr">MaximumPercent:</span> <span class="hljs-number">200</span>
+      <span class="hljs-attr">DeploymentCircuitBreaker:</span>
+        <span class="hljs-attr">Enable:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">Rollback:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">Alarms:</span>
+        <span class="hljs-attr">AlarmNames:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Target5xxAlarm</span>
+        <span class="hljs-attr">Enable:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">Rollback:</span> <span class="hljs-literal">true</span></code></pre>
+<ul>
+<li><code>rollback: true</code> vuelve al último despliegue en estado <code>COMPLETED</code>. Si no hay ninguno (primer despliegue), no hay a dónde volver y el despliegue se detiene.</li>
+<li>El umbral por defecto es proporcional al número de tareas deseadas, con un mínimo de 3 y un máximo de 200 fallos. Estado actual: el umbral es configurable.</li>
+<li>Emite a EventBridge <code>SERVICE_DEPLOYMENT_FAILED</code>.</li>
+</ul>
+<p><strong>Circuit breaker frente a alarmas</strong>:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Detecta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Circuit breaker</td>
+<td>Tareas que no arrancan o no pasan el health check</td>
+</tr>
+<tr>
+<td>CloudWatch alarms</td>
+<td>Tareas que arrancan bien pero dan errores o latencia</td>
+</tr>
+</tbody></table></div>
+<p>Se pueden combinar. Detalle: si una alarma ya está en <code>ALARM</code> al empezar, ECS la ignora durante ese despliegue.</p>
+<h3 id="3-4-blue-green-linear-y-canary-nativos">3.4 Blue/green, linear y canary nativos</h3>
+<p>Estado actual: ECS incorpora estas estrategias con el controller <code>ECS</code>, sin CodeDeploy, y AWS las recomienda para servicios nuevos. Usan <strong>service revisions</strong> en vez de task sets.</p>
+<pre><code class="hljs">aws ecs update-service \
+  <span class="hljs-attr">--cluster</span> production <span class="hljs-attr">--service</span> payments \
+  <span class="hljs-attr">--task-definition</span> payments:43 \
+  <span class="hljs-attr">--deployment-configuration</span> <span class="hljs-string">&#x27;{
+    &quot;strategy&quot;: &quot;CANARY&quot;,
+    &quot;canaryConfiguration&quot;: {&quot;canaryPercent&quot;: 5, &quot;canaryBakeTimeInMinutes&quot;: 20},
+    &quot;bakeTimeInMinutes&quot;: 15,
+    &quot;maximumPercent&quot;: 200,
+    &quot;minimumHealthyPercent&quot;: 100,
+    &quot;alarms&quot;: {&quot;alarmNames&quot;: [&quot;payments-errors&quot;], &quot;enable&quot;: true, &quot;rollback&quot;: true}
+  }&#x27;</span></code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th><code>strategy</code></th>
+<th>Configuración</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ROLLING</code></td>
+<td>min/max percent</td>
+<td>Sustitución de tareas</td>
+</tr>
+<tr>
+<td><code>BLUE_GREEN</code></td>
+<td><code>bakeTimeInMinutes</code></td>
+<td>100 % del tráfico de una vez, conservando blue durante el bake time</td>
+</tr>
+<tr>
+<td><code>LINEAR</code></td>
+<td><code>linearConfiguration</code>: <code>stepPercent</code>, <code>stepBakeTimeInMinutes</code></td>
+<td>Incrementos iguales</td>
+</tr>
+<tr>
+<td><code>CANARY</code></td>
+<td><code>canaryConfiguration</code>: <code>canaryPercent</code>, <code>canaryBakeTimeInMinutes</code></td>
+<td>Un porcentaje y después el resto</td>
+</tr>
+</tbody></table></div>
+<p>Requisitos con ALB: dos target groups, una production listener rule, una test listener rule opcional y un rol de infraestructura para que ECS cambie los pesos. Se indican en <code>loadBalancers[].advancedConfiguration</code> (<code>alternateTargetGroupArn</code>, <code>productionListenerRule</code>, <code>testListenerRule</code>, <code>roleArn</code>). También funciona con NLB, Service Connect y VPC Lattice. Un servicio sin gestión de tráfico puede usar blue/green, pero sin desplazamiento gradual.</p>
+<p><strong>Lifecycle stages</strong>, en orden:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph P1[&quot;1: Escalar&quot;]
+    direction TB
+    A[&quot;RECONCILE_SERVICE&lt;br/&gt;solo si hay más de una&lt;br/&gt;revisión activa&quot;] --&gt; B[&quot;PRE_SCALE_UP&quot;] --&gt; C[&quot;SCALE_UP&quot;]:::res --&gt; D[&quot;POST_SCALE_UP&quot;]
+  end
+  subgraph P2[&quot;2: Tráfico de test&quot;]
+    direction TB
+    E[&quot;TEST_TRAFFIC_SHIFT&quot;] --&gt; F[&quot;POST_TEST_TRAFFIC_SHIFT&lt;br/&gt;pruebas contra el&lt;br/&gt;tráfico de test&quot;]:::key
+  end
+  subgraph P3[&quot;3: Producción&quot;]
+    direction TB
+    G[&quot;PRE_PRODUCTION_&lt;br/&gt;TRAFFIC_SHIFT&quot;] --&gt; H[&quot;PRODUCTION_&lt;br/&gt;TRAFFIC_SHIFT&quot;] --&gt; I[&quot;POST_PRODUCTION_&lt;br/&gt;TRAFFIC_SHIFT&quot;] --&gt; J[&quot;BAKE_TIME&quot;]:::res --&gt; K[&quot;CLEAN_UP&quot;]:::res
+  end
+  P1 --&gt; P2 --&gt; P3
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef res stroke-dasharray:5 4</pre></div>
+<p>Borde discontinuo: etapa sin hook (<code>SCALE_UP</code>, <code>BAKE_TIME</code>, <code>CLEAN_UP</code>).</p>
+<p>Hooks:</p>
+<ul>
+<li><strong>Lambda</strong>: devuelve <code>hookStatus</code> con <code>SUCCEEDED</code>, <code>FAILED</code> o <code>IN_PROGRESS</code>. Con <code>IN_PROGRESS</code>, ECS vuelve a llamar. A diferencia de CodeDeploy, <strong>no</strong> hay que llamar a ninguna API: basta el valor de retorno.</li>
+<li><strong>Pause</strong>: detiene el despliegue hasta que alguien llama a <code>ContinueServiceDeployment</code>. Sirve como aprobación manual. Tiene timeout de hasta 14 días y una acción por defecto (<code>ROLLBACK</code> o <code>CONTINUE</code>).</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>CodeDeploy (<code>CODE_DEPLOY</code>)</th>
+<th>ECS nativo (<code>ECS</code>)</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Recursos adicionales</td>
+<td>Application, deployment group, AppSpec</td>
+<td>Ninguno</td>
+</tr>
+<tr>
+<td>Hooks</td>
+<td>En el AppSpec, con <code>PutLifecycleEventHookExecutionStatus</code></td>
+<td>En el servicio, con <code>hookStatus</code></td>
+</tr>
+<tr>
+<td>Pruebas previas</td>
+<td><code>AfterAllowTestTraffic</code></td>
+<td><code>POST_TEST_TRAFFIC_SHIFT</code></td>
+</tr>
+<tr>
+<td>Unidad</td>
+<td>Task set</td>
+<td>Service revision</td>
+</tr>
+<tr>
+<td>Balanceadores</td>
+<td>ALB, NLB (solo all-at-once)</td>
+<td>ALB, NLB, Service Connect, VPC Lattice</td>
+</tr>
+<tr>
+<td>Acción de CodePipeline</td>
+<td>Amazon ECS (Blue/Green)</td>
+<td>Amazon ECS estándar o CloudFormation</td>
+</tr>
+</tbody></table></div>
+<p>Nota sobre la documentación: una página indica que las alarmas y el circuit breaker solo aplican a rolling, mientras que las páginas de blue/green y el blog oficial muestran alarmas con linear y canary. Para el examen: las alarmas con rollback son válidas en ambos casos; el circuit breaker es la respuesta asociada a <strong>rolling</strong>.</p>
+<h3 id="3-5-tags-e-imagenes">3.5 Tags e imágenes</h3>
+<p>ECS resuelve el tag a un digest al desplegar (<code>versionConsistency</code>), de modo que todas las tareas de un despliegue usan la misma imagen. Subir una imagen nueva a <code>latest</code> no cambia nada hasta forzar un despliegue con <code>--force-new-deployment</code> o registrar otra task definition.</p>
+<h2 id="4-amazon-eks">4. Amazon EKS</h2>
+<h3 id="4-1-estrategias-de-kubernetes">4.1 Estrategias de Kubernetes</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estrategia</th>
+<th>Implementación</th>
+<th>Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Rolling</td>
+<td><code>Deployment</code> con <code>RollingUpdate</code> (<code>maxUnavailable</code>, <code>maxSurge</code>)</td>
+<td>Por defecto. Necesita una readiness probe correcta</td>
+</tr>
+<tr>
+<td>Recreate</td>
+<td><code>strategy.type: Recreate</code></td>
+<td>Downtime; evita convivencia de versiones</td>
+</tr>
+<tr>
+<td>Blue/green</td>
+<td>Dos Deployments y cambio del <code>selector</code> del Service, o Argo Rollouts</td>
+<td>Corte inmediato</td>
+</tr>
+<tr>
+<td>Canary</td>
+<td>Argo Rollouts o Flagger con ALB, o pesos en el Ingress</td>
+<td>Kubernetes no lo ofrece de serie con porcentaje de tráfico</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-attr">apiVersion:</span> <span class="hljs-string">apps/v1</span>
+<span class="hljs-attr">kind:</span> <span class="hljs-string">Deployment</span>
+<span class="hljs-attr">metadata:</span>
+  <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+<span class="hljs-attr">spec:</span>
+  <span class="hljs-attr">replicas:</span> <span class="hljs-number">6</span>
+  <span class="hljs-attr">strategy:</span>
+    <span class="hljs-attr">type:</span> <span class="hljs-string">RollingUpdate</span>
+    <span class="hljs-attr">rollingUpdate:</span>
+      <span class="hljs-attr">maxUnavailable:</span> <span class="hljs-number">0</span>      <span class="hljs-comment"># nunca por debajo de 6 pods listos</span>
+      <span class="hljs-attr">maxSurge:</span> <span class="hljs-number">2</span>            <span class="hljs-comment"># hasta 8 durante el despliegue</span>
+  <span class="hljs-attr">selector:</span>
+    <span class="hljs-attr">matchLabels:</span> { <span class="hljs-attr">app:</span> <span class="hljs-string">web</span> }
+  <span class="hljs-attr">template:</span>
+    <span class="hljs-attr">metadata:</span>
+      <span class="hljs-attr">labels:</span> { <span class="hljs-attr">app:</span> <span class="hljs-string">web</span> }
+    <span class="hljs-attr">spec:</span>
+      <span class="hljs-attr">containers:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">web</span>
+          <span class="hljs-attr">image:</span> <span class="hljs-number">111122223333.</span><span class="hljs-string">dkr.ecr.us-east-1.amazonaws.com/web:3f9c2a1b</span>
+          <span class="hljs-attr">ports:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">containerPort:</span> <span class="hljs-number">8080</span>
+          <span class="hljs-attr">readinessProbe:</span>       <span class="hljs-comment"># sin ella, un pod roto recibe tráfico</span>
+            <span class="hljs-attr">httpGet:</span> { <span class="hljs-attr">path:</span> <span class="hljs-string">/healthz</span>, <span class="hljs-attr">port:</span> <span class="hljs-number">8080</span> }
+            <span class="hljs-attr">periodSeconds:</span> <span class="hljs-number">5</span>
+          <span class="hljs-attr">lifecycle:</span>
+            <span class="hljs-attr">preStop:</span>            <span class="hljs-comment"># margen para salir del target group</span>
+              <span class="hljs-attr">exec:</span> { <span class="hljs-attr">command:</span> [<span class="hljs-string">&quot;sleep&quot;</span>, <span class="hljs-string">&quot;15&quot;</span>] }</code></pre>
+<p><code>kubectl rollout undo deployment/web</code> revierte a la ReplicaSet anterior. Kubernetes <strong>no revierte solo</strong>: si la readiness probe no pasa, el rollout se queda detenido hasta que alguien (o Helm con <code>--atomic</code>, o Argo Rollouts) actúe.</p>
+<p>CodeDeploy <strong>no</strong> despliega en EKS. En un pipeline se usa CodeBuild con <code>kubectl</code> o <code>helm</code>, la acción de despliegue a EKS de CodePipeline, o GitOps.</p>
+<h3 id="4-2-helm-y-gitops">4.2 Helm y GitOps</h3>
+<ul>
+<li><strong>Helm</strong>: <code>helm upgrade --install --atomic --timeout 5m</code> instala o actualiza, y revierte si falla. Los charts se pueden guardar como artefactos OCI en ECR.</li>
+<li><strong>GitOps</strong> (Argo CD, Flux): un controlador en el clúster compara el estado con un repositorio Git y lo reconcilia. El pipeline de CI termina con un commit que cambia el tag de la imagen; no necesita credenciales del clúster. El rollback es un <code>git revert</code>, y el drift se corrige solo.</li>
+</ul>
+<p>Estado actual: Amazon EKS ofrece Argo CD como <strong>EKS Capability</strong> administrada, que se ejecuta fuera de los nodos del clúster.</p>
+<p>&quot;Auditar todo cambio, corregir drift y no dar acceso al clúster desde el sistema de CI&quot; apunta a GitOps.</p>
+<h3 id="4-3-actualizacion-de-managed-node-groups">4.3 Actualización de managed node groups</h3>
+<p>Fases: preparación, scale up, upgrade y scale down.</p>
+<ul>
+<li><code>updateConfig.maxUnavailable</code> (1 por defecto) o <code>maxUnavailablePercentage</code> define cuántos nodos se actualizan en paralelo; máximo 100.</li>
+<li>Estrategia <strong>default</strong>: crea nodos nuevos antes de retirar los antiguos. Estrategia <strong>minimal</strong>: retira primero, para cuando no hay capacidad extra (GPU, reservas).</li>
+<li>Los nodos nuevos deben unirse en 15 minutos; si no, <code>NodeCreationFailure</code>.</li>
+<li>Los pods deben desalojarse en 15 minutos; si no, <strong><code>PodEvictionFailure</code></strong>. Causa habitual: un PodDisruptionBudget que no permite ninguna interrupción. Soluciones: ajustar el PDB o el número de réplicas, o usar la opción <strong>force</strong>, que ignora el PDB.</li>
+</ul>
+<p>Alternativa de mayor aislamiento: un node group nuevo (blue/green de nodos), <code>kubectl cordon</code> y <code>drain</code> del antiguo, y después borrarlo.</p>
+<p>Orden de actualización del clúster: primero el control plane (una versión menor cada vez), después los add-ons y los nodos.</p>
+<h2 id="5-aws-lambda">5. AWS Lambda</h2>
+<h3 id="5-1-versiones-y-alias">5.1 Versiones y alias</h3>
+<ul>
+<li><code>$LATEST</code> es mutable. <code>publish-version</code> crea una versión numerada <strong>inmutable</strong> (código y configuración).</li>
+<li>Un <strong>alias</strong> apunta a una versión, o a dos con pesos. Tiene ARN propio: los clientes, event source mappings y permisos deben usar ese ARN.</li>
+<li>Reglas del reparto de tráfico: máximo <strong>dos</strong> versiones, ambas publicadas (no <code>$LATEST</code>), con el mismo execution role y la misma configuración de DLQ.</li>
+</ul>
+<pre><code class="hljs">VERSION=$(aws lambda publish-version <span class="hljs-attr">--function-name</span> checkout <span class="hljs-attr">--query</span> Version <span class="hljs-attr">--output</span> text)
+
+<span class="hljs-comment"># 5 % a la nueva, 95 % a la actual</span>
+aws lambda update-alias <span class="hljs-attr">--function-name</span> checkout <span class="hljs-attr">--name</span> live \
+  <span class="hljs-attr">--routing-config</span> <span class="hljs-string">&quot;AdditionalVersionWeights={\&quot;<span class="hljs-variable">$VERSION</span>\&quot;=0.05}&quot;</span>
+
+<span class="hljs-comment"># Promocionar</span>
+aws lambda update-alias <span class="hljs-attr">--function-name</span> checkout <span class="hljs-attr">--name</span> live \
+  <span class="hljs-attr">--function-version</span> <span class="hljs-string">&quot;<span class="hljs-variable">$VERSION</span>&quot;</span> <span class="hljs-attr">--routing-config</span> <span class="hljs-string">&#x27;AdditionalVersionWeights={}&#x27;</span></code></pre>
+<ul>
+<li>El reparto es probabilístico: con poco tráfico, los porcentajes reales pueden diferir mucho.</li>
+<li>Para saber qué versión respondió: cabecera <code>x-amz-executed-version</code> en invocaciones síncronas, y la dimensión <code>ExecutedVersion</code> en CloudWatch.</li>
+<li>La provisioned concurrency se asigna a una versión o alias; en un despliegue gradual hay que prever la de la versión nueva.</li>
+</ul>
+<h3 id="5-2-aws-sam">5.2 AWS SAM</h3>
+<p>SAM crea por ti la versión, el alias, la aplicación de CodeDeploy y el deployment group:</p>
+<pre><code class="hljs"><span class="hljs-attr">Transform:</span> <span class="hljs-string">AWS::Serverless-2016-10-31</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Checkout:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">app.handler</span>
+      <span class="hljs-attr">Runtime:</span> <span class="hljs-string">python3.13</span>
+      <span class="hljs-attr">CodeUri:</span> <span class="hljs-string">src/</span>
+      <span class="hljs-attr">AutoPublishAlias:</span> <span class="hljs-string">live</span>            <span class="hljs-comment"># publica una versión al cambiar CodeUri</span>
+      <span class="hljs-attr">DeploymentPreference:</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">Canary10Percent10Minutes</span>  <span class="hljs-comment"># sin el prefijo CodeDeployDefault.Lambda</span>
+        <span class="hljs-attr">Alarms:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CheckoutErrors</span>
+        <span class="hljs-attr">Hooks:</span>
+          <span class="hljs-attr">PreTraffic:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PreTrafficCheck</span>
+          <span class="hljs-attr">PostTraffic:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PostTrafficCheck</span>
+
+  <span class="hljs-attr">PreTrafficCheck:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">hooks.pre_traffic</span>
+      <span class="hljs-attr">Runtime:</span> <span class="hljs-string">python3.13</span>
+      <span class="hljs-attr">CodeUri:</span> <span class="hljs-string">hooks/</span>
+      <span class="hljs-attr">FunctionName:</span> <span class="hljs-string">CodeDeployHook_checkoutPreTraffic</span>
+      <span class="hljs-attr">DeploymentPreference:</span>
+        <span class="hljs-attr">Enabled:</span> <span class="hljs-literal">false</span>                  <span class="hljs-comment"># el hook no se despliega gradualmente</span>
+      <span class="hljs-attr">Policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+          <span class="hljs-attr">Statement:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+              <span class="hljs-attr">Action:</span> <span class="hljs-string">codedeploy:PutLifecycleEventHookExecutionStatus</span>
+              <span class="hljs-attr">Resource:</span> <span class="hljs-string">&quot;*&quot;</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+              <span class="hljs-attr">Action:</span> <span class="hljs-string">lambda:InvokeFunction</span>
+              <span class="hljs-attr">Resource:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:*&quot;</span>
+
+  <span class="hljs-attr">CheckoutErrors:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudWatch::Alarm</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Namespace:</span> <span class="hljs-string">AWS/Lambda</span>
+      <span class="hljs-attr">MetricName:</span> <span class="hljs-string">Errors</span>
+      <span class="hljs-attr">Dimensions:</span>
+        <span class="hljs-bullet">-</span> { <span class="hljs-attr">Name:</span> <span class="hljs-string">FunctionName</span>, <span class="hljs-attr">Value:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Checkout</span> }
+        <span class="hljs-bullet">-</span> { <span class="hljs-attr">Name:</span> <span class="hljs-string">Resource</span>, <span class="hljs-attr">Value:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;${Checkout}:live&quot;</span> }
+      <span class="hljs-attr">Statistic:</span> <span class="hljs-string">Sum</span>
+      <span class="hljs-attr">Period:</span> <span class="hljs-number">60</span>
+      <span class="hljs-attr">EvaluationPeriods:</span> <span class="hljs-number">2</span>
+      <span class="hljs-attr">Threshold:</span> <span class="hljs-number">1</span>
+      <span class="hljs-attr">ComparisonOperator:</span> <span class="hljs-string">GreaterThanOrEqualToThreshold</span>
+      <span class="hljs-attr">TreatMissingData:</span> <span class="hljs-string">notBreaching</span></code></pre>
+<ul>
+<li>El prefijo <code>CodeDeployHook_</code> importa: la política administrada del rol que SAM crea para CodeDeploy solo permite invocar funciones con ese prefijo.</li>
+<li>El <strong>primer</strong> despliegue no es gradual: antes debe existir un alias con una versión.</li>
+<li>Por defecto, <code>AutoPublishAlias</code> publica una versión nueva solo si cambian el código, <code>Environment</code>, <code>MemorySize</code> o <code>SnapStart</code> en el template. Con <code>AutoPublishAliasAllProperties: true</code> lo hace ante cualquier propiedad modificada.</li>
+<li>SAM compara el template sin resolver los intrinsics. Si solo cambia el valor de un parámetro usado con <code>!Ref</code>, no se publica versión y el cambio queda en <code>$LATEST</code>. La solución es añadir el transform <code>AWS::LanguageExtensions</code> antes de <code>AWS::Serverless-2016-10-31</code>.</li>
+<li>Un fallo o una alarma provoca que CodeDeploy revierta el alias <strong>y</strong> que CloudFormation revierta el stack.</li>
+</ul>
+<h2 id="6-aws-elastic-beanstalk">6. AWS Elastic Beanstalk</h2>
+<p>Estado actual: en 2026 se anunció <strong>Cluster Mode</strong>, que ejecuta entornos sobre EKS; el modo clásico sobre EC2 se llama ahora Standard. Immutable, traffic splitting, rolling with additional batch y saved configurations son del modo Standard. Todo lo que sigue se refiere a él, que es lo que pregunta el examen.</p>
+<h3 id="6-1-deployment-policies">6.1 Deployment policies</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Downtime</th>
+<th>Capacidad</th>
+<th>Rollback si falla</th>
+<th>Dónde se despliega</th>
+<th>Coste extra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>All at once</strong></td>
+<td><strong>Sí</strong></td>
+<td>0 durante el cambio</td>
+<td>Redesplegar a mano</td>
+<td>Instancias existentes</td>
+<td>No</td>
+</tr>
+<tr>
+<td><strong>Rolling</strong></td>
+<td>No</td>
+<td>Reducida en un lote</td>
+<td>Redesplegar a mano</td>
+<td>Instancias existentes</td>
+<td>No</td>
+</tr>
+<tr>
+<td><strong>Rolling with additional batch</strong></td>
+<td>No</td>
+<td>Completa</td>
+<td>Redesplegar a mano</td>
+<td>Nuevas (primer lote) y existentes</td>
+<td>Un lote</td>
+</tr>
+<tr>
+<td><strong>Immutable</strong></td>
+<td>No</td>
+<td>Hasta el doble</td>
+<td><strong>Terminar las nuevas</strong></td>
+<td>ASG temporal</td>
+<td>Hasta el doble</td>
+</tr>
+<tr>
+<td><strong>Traffic splitting</strong></td>
+<td>No</td>
+<td>Completa</td>
+<td><strong>Devolver tráfico y terminar las nuevas</strong></td>
+<td>ASG temporal</td>
+<td>Hasta el doble</td>
+</tr>
+<tr>
+<td><strong>Blue/green</strong> (swap URL)</td>
+<td>No</td>
+<td>Dos entornos</td>
+<td><strong>Volver a intercambiar</strong></td>
+<td>Entorno nuevo</td>
+<td>El doble</td>
+</tr>
+</tbody></table></div>
+<p>Datos clave:</p>
+<ul>
+<li>All at once es el valor por defecto de la consola y la API. La EB CLI crea entornos escalables con Rolling.</li>
+<li>Los entornos de <strong>una sola instancia</strong> solo admiten All at once e Immutable.</li>
+<li>Traffic splitting exige <strong>Application Load Balancer</strong>.</li>
+<li>Si un rolling falla a medias, <strong>los lotes ya completados se quedan con la versión nueva</strong> y el resto con la antigua. Hay que desplegar una versión correcta. Las instancias que se terminen se sustituyen con la última versión desplegada con éxito.</li>
+<li>Immutable y traffic splitting sustituyen todas las instancias: se pierden los créditos de ráfaga de EC2 acumulados.</li>
+<li>Immutable lanza primero <strong>una</strong> instancia; si pasa los health checks, lanza el resto. Al fallar, los logs de las instancias nuevas quedan una hora en S3.</li>
+<li>Immutable no se puede combinar con ciertos cambios de configuración de recursos en la misma operación: haz dos actualizaciones, o un blue/green.</li>
+<li>Con enhanced health, cada instancia necesita 12 comprobaciones seguidas correctas en 2 minutos (web) o 18 en 3 minutos (worker).</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-comment"># .ebextensions/deploy.config</span>
+<span class="hljs-attr">option_settings:</span>
+  <span class="hljs-attr">aws:elasticbeanstalk:command:</span>
+    <span class="hljs-attr">DeploymentPolicy:</span> <span class="hljs-string">TrafficSplitting</span>
+    <span class="hljs-attr">Timeout:</span> <span class="hljs-string">&quot;600&quot;</span>
+  <span class="hljs-attr">aws:elasticbeanstalk:trafficsplitting:</span>
+    <span class="hljs-attr">NewVersionPercent:</span> <span class="hljs-string">&quot;15&quot;</span>
+    <span class="hljs-attr">EvaluationTime:</span> <span class="hljs-string">&quot;10&quot;</span></code></pre>
+<p>Las deployment policies afectan a <strong>versiones de la aplicación</strong>. Los cambios de <strong>configuración</strong> que sustituyen instancias (instance type, AMI) siguen otra opción, <code>aws:autoscaling:updatepolicy:rollingupdate</code>, con <code>RollingUpdateType</code> igual a <code>Health</code>, <code>Time</code> o <code>Immutable</code>.</p>
+<h3 id="6-2-blue-green-con-swap-environment-urls">6.2 Blue/green con Swap environment URLs</h3>
+<ol>
+<li>Clonar el entorno (o crear otro, por ejemplo con una plataforma nueva).</li>
+<li>Desplegar y probar la versión nueva en su propia URL.</li>
+<li><strong>Swap environment URLs</strong>: intercambia los CNAME.</li>
+<li>Mantener el entorno antiguo hasta que expire el TTL de DNS.</li>
+<li>Terminar el antiguo.</li>
+</ol>
+<p>Es <strong>la opción obligada</strong> para cambiar de rama de plataforma mayor (por ejemplo, de una versión de runtime a otra incompatible) sin downtime.</p>
+<p>Requisito: la base de datos debe estar <strong>fuera</strong> del entorno.</p>
+<h3 id="6-3-base-de-datos-desacoplada">6.3 Base de datos desacoplada</h3>
+<p>Una base de datos creada dentro del entorno comparte su ciclo de vida: al terminar el entorno se aplica su deletion policy (<code>Snapshot</code>, <code>Delete</code> o <code>Retain</code>).</p>
+<p>Para desacoplar una existente:</p>
+<ol>
+<li>Tomar un snapshot y activar la protección contra borrado.</li>
+<li>Cambiar la deletion policy a <code>Retain</code> y desacoplar la base de datos.</li>
+<li>Crear el entorno nuevo sin base de datos, con el endpoint en variables de entorno o en Secrets Manager.</li>
+<li>Ajustar el security group de RDS para admitir al entorno nuevo.</li>
+<li>Swap de URL y retirada del antiguo.</li>
+</ol>
+<h3 id="6-4-ebextensions">6.4 .ebextensions</h3>
+<p>Ficheros YAML o JSON con extensión <code>.config</code> en el directorio <code>.ebextensions</code> de la raíz del bundle. Se procesan por orden alfabético. Las claves se aplican así:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph P1[&quot;Sistema&quot;]
+    direction TB
+    A[&quot;packages&quot;] --&gt; B[&quot;groups&quot;] --&gt; C[&quot;users&quot;]
+  end
+  subgraph P2[&quot;Contenido&quot;]
+    direction TB
+    D[&quot;sources&quot;] --&gt; E[&quot;files&quot;]
+  end
+  subgraph P3[&quot;Ejecución&quot;]
+    direction TB
+    F[&quot;commands&quot;] --&gt; G[&quot;services&quot;] --&gt; H[&quot;container_commands&quot;]
+  end
+  P1 --&gt; P2 --&gt; P3</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Clave</th>
+<th>Cuándo se ejecuta</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>option_settings</code></td>
+<td>Al configurar el entorno</td>
+<td>Opciones y variables</td>
+</tr>
+<tr>
+<td><code>Resources</code></td>
+<td>CloudFormation</td>
+<td>Recursos adicionales (SQS, alarmas, DynamoDB)</td>
+</tr>
+<tr>
+<td><code>commands</code></td>
+<td><strong>Antes</strong> de extraer la aplicación</td>
+<td>Preparar el sistema</td>
+</tr>
+<tr>
+<td><code>container_commands</code></td>
+<td><strong>Después</strong> de extraer, <strong>antes</strong> de desplegar; en el directorio de staging, como root</td>
+<td>Migraciones, ajustes del código</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-attr">container_commands:</span>
+  <span class="hljs-attr">01_migrate:</span>
+    <span class="hljs-attr">command:</span> <span class="hljs-string">&quot;python manage.py migrate --noinput&quot;</span>
+    <span class="hljs-attr">leader_only:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">02_static:</span>
+    <span class="hljs-attr">command:</span> <span class="hljs-string">&quot;python manage.py collectstatic --noinput&quot;</span></code></pre>
+<p><code>leader_only: true</code> ejecuta el comando en <strong>una sola instancia</strong> por despliegue. Es la respuesta a &quot;la migración se ejecuta varias veces, una por instancia&quot;. Matices:</p>
+<ul>
+<li>Solo hay líder en la creación del entorno y en los despliegues, no cuando el ASG añade instancias.</li>
+<li>No se puede combinar con <code>test</code>: con <code>leader_only</code>, <code>test</code> no se evalúa.</li>
+<li><code>commands</code> no admite <code>leader_only</code>.</li>
+</ul>
+<h3 id="6-5-platform-hooks">6.5 Platform hooks</h3>
+<p>En Amazon Linux 2 y 2023 se prefieren a los scripts dentro de <code>.ebextensions</code>:</p>
+<pre><code class="hljs">.platform/
+  hooks/
+    prebuild/      tras descargar y extraer, antes de construir la aplicación y configurar el proxy
+    predeploy/     tras configurar, antes de activar la versión
+    postdeploy/    con la aplicación y el proxy ya en marcha
+  confighooks/     los mismos subdirectorios, para cambios de configuración
+  nginx/conf.d/    fragmentos de configuración de nginx</code></pre>
+<p>Se ejecutan en orden lexicográfico, como root, y un código de salida distinto de cero hace fallar el despliegue. Los <code>confighooks</code> son necesarios porque un cambio de configuración no ejecuta los <code>hooks</code> de despliegue.</p>
+<p><code>Buildfile</code> sirve para comandos de build y <code>Procfile</code> para los procesos de larga duración.</p>
+<h3 id="6-6-worker-tier">6.6 Worker tier</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  W[&quot;Web tier&quot;] --&gt;|&quot;SendMessage&quot;| Q[[&quot;SQS&quot;]]
+  subgraph WK[&quot;Cada worker&quot;]
+    D[&quot;sqsd (daemon)&quot;]:::key --&gt;|&quot;POST http://localhost/&quot;| APP[&quot;Aplicación HTTP local&quot;]
+  end
+  D --&gt;|&quot;poll&quot;| Q
+  APP --&gt;|&quot;200 OK&quot;| OK[&quot;sqsd borra el mensaje&quot;]:::ok
+  APP --&gt;|&quot;otro código&quot;| KO[&quot;Reintento tras&lt;br/&gt;ErrorVisibilityTimeout&quot;]:::bad
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<ul>
+<li>La aplicación no usa el SDK de SQS: recibe peticiones HTTP.</li>
+<li>Tras <code>MaxRetries</code>, el mensaje pasa a la dead-letter queue.</li>
+<li><code>cron.yaml</code> define tareas periódicas. sqsd elige un líder para que cada tarea se encole <strong>una sola vez</strong> aunque haya varias instancias. No funciona con colas FIFO.</li>
+<li>Si el proceso tarda más que <code>InactivityTimeout</code> o que el visibility timeout, el mensaje se procesa dos veces.</li>
+</ul>
+<p>&quot;Peticiones que tardan minutos y agotan el timeout del ALB&quot; en Beanstalk apunta a mover ese trabajo a un worker tier.</p>
+<h3 id="6-7-precedencia-saved-configurations-y-actualizaciones">6.7 Precedencia, saved configurations y actualizaciones</h3>
+<ul>
+<li>Precedencia, de mayor a menor: ajustes aplicados directamente al entorno (consola, CLI, API), <strong>saved configurations</strong>, <code>.ebextensions</code> y valores por defecto. Por eso un cambio en <code>.ebextensions</code> &quot;no hace efecto&quot; si la opción se fijó antes desde la consola. La EB CLI y la consola aplican además valores recomendados, que hay que quitar para usar ficheros.</li>
+<li>Las <strong>saved configurations</strong> guardan los ajustes de un entorno en S3 como YAML y permiten crear entornos idénticos.</li>
+<li><strong>Managed platform updates</strong>: actualizan versiones <strong>minor y patch</strong> de la plataforma en una ventana semanal de 2 horas, con immutable updates. No cambian de rama de plataforma. Exigen enhanced health y un service role.</li>
+<li>Conviene una <strong>application version lifecycle policy</strong> para no alcanzar el límite de versiones guardadas.</li>
+</ul>
+<h2 id="7-ec2-auto-scaling-y-cloudformation">7. EC2 Auto Scaling y CloudFormation</h2>
+<h3 id="7-1-instance-refresh">7.1 Instance refresh</h3>
+<p>Sustituye las instancias de un ASG de forma gradual para aplicar una AMI, user data o tipo de instancia nuevos.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Preferencia</th>
+<th>Por defecto</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MinHealthyPercentage</code></td>
+<td>90</td>
+<td>Capacidad mínima</td>
+</tr>
+<tr>
+<td><code>MaxHealthyPercentage</code></td>
+<td>100</td>
+<td>Con más de 100, lanza antes de terminar</td>
+</tr>
+<tr>
+<td><code>InstanceWarmup</code></td>
+<td>El del grupo</td>
+<td>Espera antes de contar la instancia como lista</td>
+</tr>
+<tr>
+<td><code>SkipMatching</code></td>
+<td><code>false</code> en CLI, <code>true</code> en consola</td>
+<td>No sustituye instancias que ya coinciden</td>
+</tr>
+<tr>
+<td><code>CheckpointPercentages</code> y <code>CheckpointDelay</code></td>
+<td>Sin checkpoints; retardo de 1 h</td>
+<td>Canary: parar en el 10 %, 50 %, 100 %</td>
+</tr>
+<tr>
+<td><code>AutoRollback</code></td>
+<td><code>false</code></td>
+<td>Volver a la configuración anterior</td>
+</tr>
+<tr>
+<td><code>AlarmSpecification</code></td>
+<td>Ninguna</td>
+<td>Hasta 10 alarmas que hacen fallar el refresh</td>
+</tr>
+<tr>
+<td><code>BakeTime</code></td>
+<td>Ninguno</td>
+<td>Observación al final</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws autoscaling start-instance-refresh \
+  <span class="hljs-attr">--auto-scaling-group-name</span> web-asg \
+  <span class="hljs-attr">--desired-configuration</span> <span class="hljs-string">&#x27;{&quot;LaunchTemplate&quot;:{&quot;LaunchTemplateId&quot;:&quot;lt-0123456789abcdef0&quot;,&quot;Version&quot;:&quot;12&quot;}}&#x27;</span> \
+  <span class="hljs-attr">--preferences</span> <span class="hljs-string">&#x27;{
+    &quot;MinHealthyPercentage&quot;: 100,
+    &quot;MaxHealthyPercentage&quot;: 110,
+    &quot;CheckpointPercentages&quot;: [10, 50, 100],
+    &quot;CheckpointDelay&quot;: 900,
+    &quot;AutoRollback&quot;: true,
+    &quot;AlarmSpecification&quot;: {&quot;Alarms&quot;: [&quot;web-5xx&quot;]}
+  }&#x27;</span></code></pre>
+<ul>
+<li>El rollback exige una <strong>desired configuration</strong> con una versión <strong>numerada</strong> del launch template: no sirve con <code>$Latest</code>, <code>$Default</code> ni AMI resuelta desde SSM. Solo es posible mientras el refresh está en curso.</li>
+<li>No arranca si alguna alarma está en <code>ALARM</code> o <code>INSUFFICIENT_DATA</code>.</li>
+<li><code>MaxHealthyPercentage</code> menos <code>MinHealthyPercentage</code> no puede superar 100.</li>
+<li>Skip matching no detecta cambios en el código que descarga el user data.</li>
+<li>Estado actual: existe una estrategia que sustituye solo el volumen raíz, sin cambiar la instancia.</li>
+</ul>
+<h3 id="7-2-updatepolicy-de-cloudformation">7.2 UpdatePolicy de CloudFormation</h3>
+<p>Cambiar el launch template de un ASG en una plantilla <strong>no</strong> sustituye las instancias existentes si no hay <code>UpdatePolicy</code>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Policy</th>
+<th>Comportamiento</th>
+<th>Rollback</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AutoScalingRollingUpdate</code></td>
+<td>Por lotes en el mismo ASG. Termina antes de lanzar</td>
+<td>El stack vuelve atrás con otro rolling</td>
+</tr>
+<tr>
+<td><code>AutoScalingReplacingUpdate</code> (<code>WillReplace: true</code>)</td>
+<td>Crea un ASG nuevo completo y borra el antiguo al acabar</td>
+<td>Borra el ASG nuevo: rápido</td>
+</tr>
+<tr>
+<td><code>AutoScalingInstanceRefresh</code></td>
+<td>Ejecuta un instance refresh (alarmas, checkpoints, lanzar antes de terminar)</td>
+<td>Rollback del stack con otro refresh</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-attr">WebASG:</span>
+  <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AutoScaling::AutoScalingGroup</span>
+  <span class="hljs-attr">CreationPolicy:</span>
+    <span class="hljs-attr">ResourceSignal:</span> { <span class="hljs-attr">Count:</span> <span class="hljs-number">4</span>, <span class="hljs-attr">Timeout:</span> <span class="hljs-string">PT15M</span> }
+  <span class="hljs-attr">UpdatePolicy:</span>
+    <span class="hljs-attr">AutoScalingRollingUpdate:</span>
+      <span class="hljs-attr">MinInstancesInService:</span> <span class="hljs-number">4</span>      <span class="hljs-comment"># MaxSize debe ser mayor que este valor</span>
+      <span class="hljs-attr">MaxBatchSize:</span> <span class="hljs-number">2</span>
+      <span class="hljs-attr">PauseTime:</span> <span class="hljs-string">PT15M</span>              <span class="hljs-comment"># con señales, es el tiempo máximo de espera</span>
+      <span class="hljs-attr">WaitOnResourceSignals:</span> <span class="hljs-literal">true</span>   <span class="hljs-comment"># espera a cfn-signal de cada instancia</span>
+      <span class="hljs-attr">SuspendProcesses:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">HealthCheck</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">ReplaceUnhealthy</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">AZRebalance</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">AlarmNotification</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">ScheduledActions</span>
+  <span class="hljs-attr">Properties:</span>
+    <span class="hljs-attr">MinSize:</span> <span class="hljs-string">&quot;4&quot;</span>
+    <span class="hljs-attr">MaxSize:</span> <span class="hljs-string">&quot;8&quot;</span>
+    <span class="hljs-attr">VPCZoneIdentifier:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Subnets</span>
+    <span class="hljs-attr">LaunchTemplate:</span>
+      <span class="hljs-attr">LaunchTemplateId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">LaunchTemplate</span>
+      <span class="hljs-attr">Version:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">LaunchTemplate.LatestVersionNumber</span></code></pre>
+<ul>
+<li>Sin <code>WaitOnResourceSignals</code>, CloudFormation solo espera <code>PauseTime</code> y da por buena una instancia aunque la aplicación no arranque.</li>
+<li><code>AutoScalingRollingUpdate</code> y <code>AutoScalingInstanceRefresh</code> no pueden coexistir en el mismo ASG.</li>
+<li>Con instance refresh no se usa <code>cfn-signal</code>; la disponibilidad se controla con health checks, warmup o lifecycle hooks.</li>
+<li>&quot;Immutable con CloudFormation&quot; suele significar <code>AutoScalingReplacingUpdate</code>.</li>
+</ul>
+<h3 id="7-3-lifecycle-hooks-y-warm-pools">7.3 Lifecycle hooks y warm pools</h3>
+<ul>
+<li>Hook de <strong>lanzamiento</strong> (<code>Pending:Wait</code>): esperar a que la aplicación esté lista antes de <code>InService</code>.</li>
+<li>Hook de <strong>terminación</strong> (<code>Terminating:Wait</code>): subir logs, drenar conexiones.</li>
+<li><strong>Warm pool</strong>: instancias preinicializadas y paradas, para aplicaciones con arranque lento.</li>
+</ul>
+<h2 id="8-amazon-api-gateway">8. Amazon API Gateway</h2>
+<p><strong>Canary release</strong> (REST APIs) sobre un stage:</p>
+<ul>
+<li><code>canarySettings</code>: <code>percentTraffic</code> (0 a 100), el deployment nuevo, stage variables propias y caché propia opcional.</li>
+<li>Logs y métricas separados, en el log group <code>API-Gateway-Execution-Logs/{api-id}/{stage}/Canary</code>.</li>
+<li><strong>Promover</strong> convierte el deployment canary en el del stage; <strong>desactivarlo</strong> devuelve todo el tráfico.</li>
+</ul>
+<p>Uso combinado con Lambda: una stage variable indica el alias, de modo que el canary de API Gateway llame a <code>beta</code> mientras el resto llama a <code>live</code>. Cada alias necesita su propio permiso <code>lambda:InvokeFunction</code> para API Gateway.</p>
+<p>Cuál elegir: si cambia la <strong>API</strong> (modelos, mapping templates, autorizadores), canary de API Gateway. Si cambia solo el <strong>código de la función</strong>, alias con pesos y CodeDeploy.</p>
+<p>Un cambio en la API no llega a los clientes hasta crear un <strong>deployment</strong> hacia el stage. Con CloudFormation, el recurso <code>AWS::ApiGateway::Deployment</code> es inmutable y no se regenera solo: hace falta un logical ID nuevo en cada cambio. SAM lo resuelve.</p>
+<h2 id="9-feature-flags-con-aws-appconfig">9. Feature flags con AWS AppConfig</h2>
+<p>AppConfig despliega <strong>configuración</strong>, no código:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Application&quot;] --&gt; E[&quot;Environment&lt;br/&gt;(con alarmas)&quot;]
+  A --&gt; C[&quot;Configuration profile&quot;] --&gt; V[&quot;Version&quot;]
+  S[&quot;Deployment strategy&lt;br/&gt;tipo, growth factor,&lt;br/&gt;duración, bake time&quot;]
+  E --&gt; D[&quot;Deployment&quot;]:::key
+  V --&gt; D
+  S --&gt; D
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li><strong>Deployment strategy</strong>: <code>Linear</code> o <code>Exponential</code>, porcentaje por paso, duración y <strong>bake time</strong>, durante el que se vigilan las alarmas.</li>
+<li><strong>Validators</strong>: JSON Schema o una función Lambda. Impiden desplegar una configuración inválida.</li>
+<li><strong>Rollback automático</strong> si una alarma de CloudWatch del environment salta durante el despliegue o el bake time. Requiere un rol que permita leer las alarmas.</li>
+<li>Los clientes leen a través del AppConfig Agent o de la extensión de Lambda, que cachean localmente.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Servicio</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Activar una función por porcentaje, con validación y rollback</td>
+<td>AppConfig</td>
+</tr>
+<tr>
+<td>Un valor de configuración simple</td>
+<td>SSM Parameter Store</td>
+</tr>
+<tr>
+<td>Credenciales con rotación</td>
+<td>Secrets Manager</td>
+</tr>
+</tbody></table></div>
+<p>Pista: &quot;sin redesplegar&quot;, &quot;desactivar de inmediato&quot;, &quot;activar para el 5 % de usuarios&quot;. Parameter Store no ofrece despliegue gradual ni rollback por alarmas.</p>
+<h2 id="10-app-runner">10. App Runner</h2>
+<p>App Runner despliega contenedores o código con rolling interno y balanceo incluido, con despliegue automático al detectar una imagen nueva en ECR.</p>
+<p>Estado actual: <strong>cerrado a clientes nuevos desde el 30 de abril de 2026</strong>; AWS recomienda Amazon ECS Express Mode. Si aparece en el examen, será como opción de &quot;mínimo esfuerzo operativo para un contenedor web&quot;.</p>
+<h2 id="11-patrones-de-almacenamiento-en-los-despliegues">11. Patrones de almacenamiento en los despliegues</h2>
+<p>La guía del examen menciona estrategias de almacenamiento para despliegues.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Almacenamiento</th>
+<th>Encaja cuando</th>
+<th>Riesgo en despliegues</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Amazon S3</strong></td>
+<td>Artefactos, contenido estático, bundles</td>
+<td>Al servir estáticos, conserva los de la versión anterior: usa nombres con hash</td>
+</tr>
+<tr>
+<td><strong>Amazon EFS</strong></td>
+<td>Contenido compartido entre instancias, tareas o Lambda</td>
+<td>Es compartido: blue y green ven los mismos ficheros. Un cambio de contenido afecta a ambos</td>
+</tr>
+<tr>
+<td><strong>Amazon EBS</strong></td>
+<td>Datos por instancia, bases de datos autogestionadas</td>
+<td>Ligado a una AZ y, en general, a una instancia. Se pierde con la instancia si <code>DeleteOnTermination</code></td>
+</tr>
+<tr>
+<td><strong>Instance store</strong></td>
+<td>Caché o datos temporales</td>
+<td>Se pierde al parar o terminar</td>
+</tr>
+</tbody></table></div>
+<p>Patrones:</p>
+<ul>
+<li><strong>Instancias sin estado</strong>: sesiones en ElastiCache o DynamoDB, ficheros en S3 o EFS. Es el requisito previo de immutable y blue/green.</li>
+<li><strong>EFS en blue/green</strong>: guardar cada versión en un directorio distinto (<code>/releases/42</code>) y montar la ruta que toque, o usar access points diferentes. Así el rollback no depende de restaurar ficheros.</li>
+<li><strong>EFS y arranque rápido</strong>: con el código en EFS, las instancias nuevas no necesitan despliegue, a cambio de latencia y de un punto compartido.</li>
+<li><strong>Montaje</strong>: security group con NFS (2049) desde los clientes y un mount target en cada AZ. Un despliegue que falla solo en una AZ sugiere que falta uno.</li>
+</ul>
+<h2 id="12-permisos-para-llegar-a-los-artefactos">12. Permisos para llegar a los artefactos</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Plataforma</th>
+<th>Quién descarga</th>
+<th>Permisos</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EC2 con CodeDeploy</td>
+<td>Instance profile</td>
+<td><code>s3:GetObject</code>, <code>kms:Decrypt</code></td>
+</tr>
+<tr>
+<td>ECS</td>
+<td>Task execution role</td>
+<td>Pull de ECR, <code>logs:*</code> de escritura, <code>secretsmanager:GetSecretValue</code> si aplica</td>
+</tr>
+<tr>
+<td>EKS</td>
+<td>Rol del nodo o Fargate pod execution role</td>
+<td><code>AmazonEC2ContainerRegistryPullOnly</code> o equivalente</td>
+</tr>
+<tr>
+<td>Lambda (zip)</td>
+<td>Quien crea o actualiza la función</td>
+<td><code>s3:GetObject</code> sobre el zip</td>
+</tr>
+<tr>
+<td>Lambda (imagen)</td>
+<td>Servicio Lambda</td>
+<td>Repository policy</td>
+</tr>
+<tr>
+<td>Beanstalk</td>
+<td>Instance profile</td>
+<td><code>AWSElasticBeanstalkWebTier</code> / <code>WorkerTier</code></td>
+</tr>
+<tr>
+<td>CloudFormation</td>
+<td>Rol de ejecución o identidad que llama</td>
+<td>Lectura de plantillas y artefactos</td>
+</tr>
+</tbody></table></div>
+<p>En cross-account siempre se cumple la misma fórmula: identidad + política del recurso + clave KMS.</p>
+<h2 id="13-tablas-de-decision">13. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Beanstalk, sin perder capacidad, coste mínimo</td>
+<td>Rolling with additional batch</td>
+<td>Immutable duplica instancias</td>
+</tr>
+<tr>
+<td>Beanstalk, rollback rápido sin instancias mezcladas</td>
+<td>Immutable</td>
+<td>Rolling deja una flota mixta al fallar</td>
+</tr>
+<tr>
+<td>Beanstalk, probar con el 10 % de usuarios</td>
+<td>Traffic splitting (ALB)</td>
+<td>Swap URL mueve todo</td>
+</tr>
+<tr>
+<td>Beanstalk, cambio de plataforma mayor</td>
+<td>Blue/green con swap URL</td>
+<td>Managed updates no cambia de rama</td>
+</tr>
+<tr>
+<td>Migración de base de datos una sola vez por despliegue</td>
+<td><code>container_commands</code> con <code>leader_only</code></td>
+<td><code>commands</code> corre en todas las instancias</td>
+</tr>
+<tr>
+<td>ECS rolling que no se queda reintentando</td>
+<td>Circuit breaker con rollback</td>
+<td>Las alarmas no detectan bien tareas que no arrancan</td>
+</tr>
+<tr>
+<td>ECS, errores de negocio tras desplegar</td>
+<td>CloudWatch alarms con rollback</td>
+<td>El circuit breaker solo ve el estado de las tareas</td>
+</tr>
+<tr>
+<td>ECS, blue/green con mínimo esfuerzo</td>
+<td>Blue/green nativo</td>
+<td>CodeDeploy añade recursos</td>
+</tr>
+<tr>
+<td>Lambda gradual con rollback y poco código</td>
+<td>SAM <code>DeploymentPreference</code> con alarmas</td>
+<td>Mover pesos con scripts</td>
+</tr>
+<tr>
+<td>AMI nueva en un ASG, gradual y con alarmas</td>
+<td>Instance refresh con rollback</td>
+<td>Terminar instancias a mano</td>
+</tr>
+<tr>
+<td>CloudFormation, ASG nuevo antes de borrar el antiguo</td>
+<td><code>AutoScalingReplacingUpdate</code></td>
+<td>Rolling termina antes de lanzar</td>
+</tr>
+<tr>
+<td>Activar una función sin desplegar</td>
+<td>AppConfig</td>
+<td>Un canary de código exige despliegue</td>
+</tr>
+<tr>
+<td>EKS, auditoría en Git y corrección de drift</td>
+<td>Argo CD o Flux</td>
+<td><code>kubectl</code> desde CI no corrige drift</td>
+</tr>
+<tr>
+<td>Canary de cambios en la definición de la API</td>
+<td>API Gateway canary</td>
+<td>El alias de Lambda no versiona la API</td>
+</tr>
+<tr>
+<td>Clientes que ignoran el TTL</td>
+<td>ALB weighted target groups</td>
+<td>Route 53 depende del DNS</td>
+</tr>
+</tbody></table></div>
+<h2 id="14-trampas-y-distractores-tipicos">14. Trampas y distractores típicos</h2>
+<ol>
+<li>Swap URL de Beanstalk es un cambio de <strong>DNS</strong>: no es instantáneo para todos los clientes.</li>
+<li>&quot;Rolling&quot; en Beanstalk <strong>reduce</strong> capacidad. &quot;With additional batch&quot; no.</li>
+<li>Traffic splitting con NLB o CLB: no se puede.</li>
+<li><code>leader_only</code> en <code>commands</code>: no existe ahí.</li>
+<li>Alias de Lambda con pesos hacia <code>$LATEST</code> o entre tres versiones: no se puede.</li>
+<li>Circuit breaker como solución a errores 5xx de una aplicación que arranca bien.</li>
+<li>Actualizar el launch template y esperar que la flota cambie sola.</li>
+<li>Rollback automático de instance refresh con <code>$Latest</code>.</li>
+<li>CodeDeploy para EKS.</li>
+<li>Blue/green sin haber desacoplado RDS del entorno de Beanstalk.</li>
+<li>Confiar en que un rollback deshaga la migración del esquema.</li>
+<li>Canary con una alarma cuyo periodo es más largo que el intervalo del canary.</li>
+<li>Un canary con tráfico mínimo: 10 % de 20 peticiones por hora no da información.</li>
+</ol>
+<h2 id="15-troubleshooting">15. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ECS: despliegue parado sin errores de aplicación</td>
+<td>Redondeo de min/max percent o falta de capacidad</td>
+<td>Ajustar porcentajes; capacity provider</td>
+</tr>
+<tr>
+<td>ECS: las tareas arrancan y se paran en bucle, <code>failed ELB health checks</code></td>
+<td>Arranque lento, ruta o puerto erróneos</td>
+<td><code>healthCheckGracePeriodSeconds</code>; corregir health check y SG</td>
+</tr>
+<tr>
+<td>ECS: <code>CannotPullContainerError</code></td>
+<td>Red, permisos o tag inexistente</td>
+<td>Revisar endpoints/NAT, execution role y tag</td>
+</tr>
+<tr>
+<td>ECS: <code>ResourceInitializationError: unable to pull secrets</code></td>
+<td>Execution role o ruta a Secrets Manager</td>
+<td>Permisos y endpoint o NAT</td>
+</tr>
+<tr>
+<td>ECS: el circuit breaker no revierte</td>
+<td>No hay ningún despliegue <code>COMPLETED</code> previo</td>
+<td>Corregir y redesplegar</td>
+</tr>
+<tr>
+<td>Lambda: la versión nueva no recibe tráfico</td>
+<td>El cliente invoca <code>$LATEST</code> o un ARN sin alias</td>
+<td>Invocar el alias</td>
+</tr>
+<tr>
+<td>API Gateway: 500 tras pasar a un alias</td>
+<td>Falta <code>lambda add-permission</code> con <code>--qualifier</code></td>
+<td>Añadir el permiso al alias</td>
+</tr>
+<tr>
+<td>SAM: no se inicia un despliegue gradual</td>
+<td>No cambió el código, o es el primer despliegue</td>
+<td>Verificar que se publica otra versión</td>
+</tr>
+<tr>
+<td>Beanstalk: el despliegue termina, pero el entorno está en Severe</td>
+<td>Falla la aplicación o el health check</td>
+<td><code>eb logs</code>, health check URL</td>
+</tr>
+<tr>
+<td>Beanstalk: <code>container_commands</code> falla</td>
+<td>Código de salida distinto de 0</td>
+<td><code>/var/log/cfn-init-cmd.log</code> y <code>eb-engine.log</code></td>
+</tr>
+<tr>
+<td>Beanstalk: <code>.ebextensions</code> sin efecto</td>
+<td>Opción fijada en la consola con más precedencia</td>
+<td>Quitar el ajuste directo</td>
+</tr>
+<tr>
+<td>Beanstalk: las instancias tienen versiones distintas</td>
+<td>Rolling fallido a medias</td>
+<td>Desplegar una versión correcta</td>
+</tr>
+<tr>
+<td>ASG: el refresh no avanza</td>
+<td>Instancias no sanas, en standby o protegidas</td>
+<td>Revisar health checks y las opciones <code>StandbyInstances</code> y <code>ScaleInProtectedInstances</code></td>
+</tr>
+<tr>
+<td>CloudFormation: <code>Received 0 SUCCESS signal(s) out of 1</code></td>
+<td>La instancia no envía <code>cfn-signal</code>: error en user data o sin red</td>
+<td><code>cloud-init-output.log</code>; NAT o endpoint</td>
+</tr>
+<tr>
+<td>EKS: <code>PodEvictionFailure</code></td>
+<td>PDB demasiado estricto</td>
+<td>Ajustar PDB, más réplicas, o force</td>
+</tr>
+<tr>
+<td>EKS: rollout detenido, <code>ImagePullBackOff</code></td>
+<td>Imagen o permisos del nodo</td>
+<td>Corregir; <code>kubectl rollout undo</code></td>
+</tr>
+<tr>
+<td>Errores 502/503 breves en cada despliegue</td>
+<td>Conexiones cortadas al retirar destinos</td>
+<td>Deregistration delay, gestión de SIGTERM, <code>preStop</code></td>
+</tr>
+<tr>
+<td>El canary no revierte pese a los errores</td>
+<td>Alarma lenta, sin datos o sobre otra dimensión</td>
+<td>Periodo corto; dimensión de alias o target group correcta</td>
+</tr>
+</tbody></table></div>
+<p>Método general:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;¿Qué falló primero?&lt;br/&gt;eventos del servicio, del stack&lt;br/&gt;o del despliegue&quot;]:::key --&gt; B[&quot;¿La unidad&lt;br/&gt;arrancó?&quot;]
+  B --&gt;|&quot;no&quot;| B1[&quot;Imagen, permisos,&lt;br/&gt;red, configuración&quot;]
+  B --&gt;|&quot;sí&quot;| C[&quot;¿Pasa el&lt;br/&gt;health check?&quot;]
+  C --&gt;|&quot;no&quot;| C1[&quot;Ruta, puerto, SG,&lt;br/&gt;grace period&quot;]
+  C --&gt;|&quot;sí&quot;| D[&quot;¿Falla con&lt;br/&gt;tráfico real?&quot;]
+  D --&gt;|&quot;sí&quot;| D1[&quot;Dependencias, configuración,&lt;br/&gt;versión de datos&quot;]
+  D1 --&gt; E[&quot;¿El rollback funcionó?&lt;br/&gt;¿Qué queda sin revertir&lt;br/&gt;(esquema, ficheros, colas)?&quot;]
+  B1 --&gt; E
+  C1 --&gt; E
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<h2 id="16-laboratorio-opcional">16. Laboratorio opcional</h2>
+<p>Coste: bajo si se borra el mismo día. El primero es casi gratuito; el segundo crea instancias EC2 y un ALB, que se facturan por hora.</p>
+<p><strong>A. Canary de Lambda con rollback</strong></p>
+<ol>
+<li><code>sam init</code>, añade <code>AutoPublishAlias</code> y <code>DeploymentPreference: Canary10Percent5Minutes</code> con la alarma del apartado 5.2.</li>
+<li>Despliega dos veces: la primera crea el alias; la segunda es gradual.</li>
+<li>Introduce una excepción en el código, despliega e invoca el alias en bucle.</li>
+<li>Observa la alarma, el rollback de CodeDeploy y el del stack.</li>
+</ol>
+<p><strong>B. Policies de Elastic Beanstalk</strong></p>
+<ol>
+<li>Crea un entorno con ALB y 4 instancias.</li>
+<li>Despliega con <code>Rolling</code>, <code>RollingWithAdditionalBatch</code>, <code>Immutable</code> y <code>TrafficSplitting</code>, observando número de instancias y eventos.</li>
+<li>Rompe la aplicación y despliega con Rolling y con Immutable. Compara el estado final de la flota.</li>
+<li>Clona el entorno y haz un swap de URL.</li>
+</ol>
+<p>Limpieza: <code>sam delete</code>; terminar los dos entornos, borrar la aplicación y sus versiones en S3.</p>
+<h2 id="17-repaso-rapido">17. Repaso rápido</h2>
+<ul>
+<li>Rolling reduce capacidad; additional batch la mantiene; immutable y traffic splitting usan un ASG temporal.</li>
+<li>Beanstalk de una instancia: solo All at once e Immutable.</li>
+<li>Traffic splitting: ALB obligatorio.</li>
+<li><code>leader_only</code>: solo en <code>container_commands</code>.</li>
+<li>Orden: <code>commands</code> antes de extraer, <code>container_commands</code> después y antes de desplegar.</li>
+<li>Precedencia en Beanstalk: ajuste directo, saved configuration, <code>.ebextensions</code>.</li>
+<li>Managed updates: minor y patch, ventana de 2 horas.</li>
+<li>ECS: mínimo redondea hacia arriba, máximo hacia abajo.</li>
+<li>Circuit breaker: tareas que no arrancan. Alarmas: métricas de la aplicación.</li>
+<li>ECS nativo: <code>ROLLING</code>, <code>BLUE_GREEN</code>, <code>LINEAR</code>, <code>CANARY</code>. Pruebas en <code>POST_TEST_TRAFFIC_SHIFT</code>.</li>
+<li>Alias de Lambda: dos versiones publicadas como máximo.</li>
+<li>SAM: <code>AutoPublishAlias</code> + <code>DeploymentPreference</code>; hooks con prefijo <code>CodeDeployHook_</code>.</li>
+<li>Instance refresh: 90 % por defecto; rollback con versión numerada.</li>
+<li><code>AutoScalingReplacingUpdate</code> = ASG nuevo; <code>AutoScalingRollingUpdate</code> = lotes.</li>
+<li>API Gateway canary: REST, con logs separados.</li>
+<li>AppConfig: validators, bake time y rollback por alarma.</li>
+<li>Managed node groups: 15 minutos para desalojar pods, si no <code>PodEvictionFailure</code>.</li>
+</ul>
+<h2 id="18-fuentes">18. Fuentes</h2>
+<p>Amazon ECS:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-ecs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-circuit-breaker.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-alarm-failure.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-alarm-failure.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-blue-green.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-blue-green.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/blue-green-deployment-how-it-works.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/blue-green-deployment-how-it-works.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/blue-green-deployment-implementation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/blue-green-deployment-implementation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/canary-deployment.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/canary-deployment.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-linear.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-type-linear.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-lifecycle-hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/deployment-lifecycle-hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/alb-resources-for-blue-green.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/alb-resources-for-blue-green.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/migrate-codedeploy-to-ecs-bluegreen.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/migrate-codedeploy-to-ecs-bluegreen.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECS/latest/developerguide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECS/latest/developerguide/troubleshooting.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/containers/migrating-from-aws-codedeploy-to-amazon-ecs-for-blue-green-deployments/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/containers/migrating-from-aws-codedeploy-to-amazon-ecs-for-blue-green-deployments/</a></li>
+<li><a href="https://aws.amazon.com/blogs/containers/gradual-deployments-in-amazon-ecs-with-linear-and-canary-strategies/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/containers/gradual-deployments-in-amazon-ecs-with-linear-and-canary-strategies/</a></li>
+</ul>
+<p>Amazon EKS:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/managed-node-update-behavior.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/argocd-comparison.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/argocd-comparison.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/architecture/use-amazon-eks-and-argo-rollouts-for-progressive-delivery/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/architecture/use-amazon-eks-and-argo-rollouts-for-progressive-delivery/</a></li>
+</ul>
+<p>Lambda, SAM, API Gateway y AppConfig:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/configuring-alias-routing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/automating-updates-to-serverless-apps.html</a></li>
+<li><a href="https://docs.aws.amazon.com/apigateway/latest/developerguide/canary-release.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apigateway/latest/developerguide/canary-release.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/deploying-feature-flags.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/deploying-feature-flags.html</a></li>
+<li><a href="https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/appconfig/latest/userguide/appconfig-creating-deployment-strategy.html</a></li>
+</ul>
+<p>Elastic Beanstalk:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.deploy-existing-version.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.deploy-existing-version.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.rolling-version-deploy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environmentmgmt-updates-immutable.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environmentmgmt-updates-immutable.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.CNAMESwap.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.CNAMESwap.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.managing.db.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features.managing.db.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/customize-containers-ec2.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/customize-containers-ec2.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/platforms-linux-extend.hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/platforms-linux-extend.hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features-managing-env-tiers.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/using-features-managing-env-tiers.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environment-configuration-savedconfig.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environment-configuration-savedconfig.html</a></li>
+<li><a href="https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environment-platform-update-managed.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/elasticbeanstalk/latest/dg/environment-platform-update-managed.html</a></li>
+<li><a href="https://aws.amazon.com/about-aws/whats-new/2026/09/elastic-beanstalk-cluster-mode/" target="_blank" rel="noopener">https://aws.amazon.com/about-aws/whats-new/2026/09/elastic-beanstalk-cluster-mode/</a></li>
+</ul>
+<p>Auto Scaling, CloudFormation y otros:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-instance-refresh.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-instance-refresh.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-rollback.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-refresh-rollback.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-instance-refresh-default-values.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/understand-instance-refresh-default-values.html</a></li>
+<li><a href="https://docs.aws.amazon.com/autoscaling/ec2/userguide/using-systems-manager-parameters.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/autoscaling/ec2/userguide/using-systems-manager-parameters.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/auto-scaling-group-rolling-updates" target="_blank" rel="noopener">https://repost.aws/knowledge-center/auto-scaling-group-rolling-updates</a></li>
+<li><a href="https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/apprunner/latest/dg/apprunner-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoint-groups-traffic-dial.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/global-accelerator/latest/dg/about-endpoint-groups-traffic-dial.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudfront-continuousdeploymentpolicy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudfront-continuousdeploymentpolicy.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/devops/blue-green-deployment-with-aws-developer-tools-on-amazon-ec2-using-amazon-efs-to-host-application-source-code/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/devops/blue-green-deployment-with-aws-developer-tools-on-amazon-ec2-using-amazon-efs-to-host-application-source-code/</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="04b-sdlc-estrategias-despliegue"> Capítulo estudiado</label><div class="pn"><a href="04a-sdlc-codedeploy.html">Anterior: Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="05a-iac-cloudformation-fundamentos.html">Siguiente: CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</a><a class="d2" href="#2-las-estrategias">2. Las estrategias</a><a class="d3" href="#2-1-como-elegir-a-partir-de-las-restricciones">2.1 Cómo elegir a partir de las restricciones</a><a class="d3" href="#2-2-bases-de-datos">2.2 Bases de datos</a><a class="d3" href="#2-3-mecanismos-para-mover-trafico">2.3 Mecanismos para mover tráfico</a><a class="d2" href="#3-amazon-ecs">3. Amazon ECS</a><a class="d3" href="#3-1-deployment-controllers">3.1 Deployment controllers</a><a class="d3" href="#3-2-rolling-update">3.2 Rolling update</a><a class="d3" href="#3-3-deployment-circuit-breaker">3.3 Deployment circuit breaker</a><a class="d3" href="#3-4-blue-green-linear-y-canary-nativos">3.4 Blue/green, linear y canary nativos</a><a class="d3" href="#3-5-tags-e-imagenes">3.5 Tags e imágenes</a><a class="d2" href="#4-amazon-eks">4. Amazon EKS</a><a class="d3" href="#4-1-estrategias-de-kubernetes">4.1 Estrategias de Kubernetes</a><a class="d3" href="#4-2-helm-y-gitops">4.2 Helm y GitOps</a><a class="d3" href="#4-3-actualizacion-de-managed-node-groups">4.3 Actualización de managed node groups</a><a class="d2" href="#5-aws-lambda">5. AWS Lambda</a><a class="d3" href="#5-1-versiones-y-alias">5.1 Versiones y alias</a><a class="d3" href="#5-2-aws-sam">5.2 AWS SAM</a><a class="d2" href="#6-aws-elastic-beanstalk">6. AWS Elastic Beanstalk</a><a class="d3" href="#6-1-deployment-policies">6.1 Deployment policies</a><a class="d3" href="#6-2-blue-green-con-swap-environment-urls">6.2 Blue/green con Swap environment URLs</a><a class="d3" href="#6-3-base-de-datos-desacoplada">6.3 Base de datos desacoplada</a><a class="d3" href="#6-4-ebextensions">6.4 .ebextensions</a><a class="d3" href="#6-5-platform-hooks">6.5 Platform hooks</a><a class="d3" href="#6-6-worker-tier">6.6 Worker tier</a><a class="d3" href="#6-7-precedencia-saved-configurations-y-actualizaciones">6.7 Precedencia, saved configurations y actualizaciones</a><a class="d2" href="#7-ec2-auto-scaling-y-cloudformation">7. EC2 Auto Scaling y CloudFormation</a><a class="d3" href="#7-1-instance-refresh">7.1 Instance refresh</a><a class="d3" href="#7-2-updatepolicy-de-cloudformation">7.2 UpdatePolicy de CloudFormation</a><a class="d3" href="#7-3-lifecycle-hooks-y-warm-pools">7.3 Lifecycle hooks y warm pools</a><a class="d2" href="#8-amazon-api-gateway">8. Amazon API Gateway</a><a class="d2" href="#9-feature-flags-con-aws-appconfig">9. Feature flags con AWS AppConfig</a><a class="d2" href="#10-app-runner">10. App Runner</a><a class="d2" href="#11-patrones-de-almacenamiento-en-los-despliegues">11. Patrones de almacenamiento en los despliegues</a><a class="d2" href="#12-permisos-para-llegar-a-los-artefactos">12. Permisos para llegar a los artefactos</a><a class="d2" href="#13-tablas-de-decision">13. Tablas de decisión</a><a class="d2" href="#14-trampas-y-distractores-tipicos">14. Trampas y distractores típicos</a><a class="d2" href="#15-troubleshooting">15. Troubleshooting</a><a class="d2" href="#16-laboratorio-opcional">16. Laboratorio opcional</a><a class="d2" href="#17-repaso-rapido">17. Repaso rápido</a><a class="d2" href="#18-fuentes">18. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

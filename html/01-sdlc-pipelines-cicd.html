@@ -1,0 +1,1707 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html" class="on" aria-current="page">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="pipelines-de-ci-cd-codepipeline-codebuild-y-repositorios">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</h1>
+<h2 id="1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</h2>
+<p>Este capítulo desarrolla el task statement 1.1, &quot;Implement CI/CD pipelines&quot;, del dominio 1 (SDLC Automation, 22% del examen, el de mayor peso).</p>
+<p>Conocimientos que pide el exam guide:</p>
+<ul>
+<li>Conceptos, fases y modelos del SDLC.</li>
+<li>Patrones de despliegue de pipelines en entornos de una y de varias cuentas.</li>
+</ul>
+<p>Habilidades que pide:</p>
+<ul>
+<li>Configurar repositorios de código, imágenes y artefactos.</li>
+<li>Usar control de versiones para integrar pipelines con los entornos de aplicación.</li>
+<li>Configurar procesos de build (CodeBuild).</li>
+<li>Gestionar secretos de build y despliegue (Secrets Manager, Parameter Store).</li>
+<li>Elegir estrategias de despliegue (CodeDeploy). Aquí se trata solo la conexión con el pipeline; el detalle está en el capítulo de estrategias de despliegue.</li>
+</ul>
+<p>Las preguntas de esta parte casi nunca piden una definición. Describen un pipeline que falla o que hay que diseñar y te dan cuatro soluciones que &quot;funcionan&quot;; la correcta es la que cumple todas las restricciones con menos piezas propias. Para acertar hay que conocer quién asume qué rol, qué clave cifra los artefactos, qué evento arranca el pipeline y qué pasa cuando algo falla.</p>
+<h3 id="mapa-mental-del-flujo">Mapa mental del flujo</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  DEV[&quot;Desarrollador&quot;] --&gt;|&quot;git push / pull request&quot;| REPO[&quot;Repositorio&lt;br/&gt;CodeCommit, GitHub, GitLab,&lt;br/&gt;Bitbucket, S3 o ECR&quot;]
+  REPO --&gt;|&quot;EventBridge (CodeCommit, S3, ECR)&lt;br/&gt;o webhook (CodeConnections)&quot;| CP[&quot;&lt;b&gt;CodePipeline&lt;/b&gt;&lt;br/&gt;stages, actions,&lt;br/&gt;aprobaciones, rollback&quot;]:::key
+  CP --&gt; CB[&quot;&lt;b&gt;CodeBuild&lt;/b&gt;&lt;br/&gt;compila, prueba, empaqueta,&lt;br/&gt;publica en ECR / CodeArtifact&quot;]
+  CP &lt;--&gt;|&quot;artefactos (ZIP)&quot;| S3[(&quot;S3&lt;br/&gt;cifrado con KMS&quot;)]
+  CB --&gt; DEP[&quot;&lt;b&gt;Deploy&lt;/b&gt;&lt;br/&gt;CloudFormation, CodeDeploy, ECS,&lt;br/&gt;EKS, Lambda, S3, Beanstalk&quot;]
+  DEP --&gt; CW[&quot;&lt;b&gt;CloudWatch / EventBridge&lt;/b&gt;&lt;br/&gt;alarmas, notificaciones, rollback&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>CodePipeline no compila ni despliega: mueve revisiones y artefactos entre proveedores. CodeBuild ejecuta comandos. CodeDeploy reparte la revisión y controla el tráfico. Cuando una pregunta mezcla responsabilidades (&quot;configura CodePipeline para ejecutar unit tests&quot;), busca la opción que añade una action con el proveedor adecuado.</p>
+<h2 id="2-conceptos-de-sdlc">2. Conceptos de SDLC</h2>
+<h3 id="2-1-fases">2.1 Fases</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Fase</th>
+<th>Qué se hace</th>
+<th>Servicios habituales</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Plan</td>
+<td>Requisitos, historias, criterios de aceptación</td>
+<td>Herramienta externa</td>
+</tr>
+<tr>
+<td>Code</td>
+<td>Escribir código, revisar, integrar</td>
+<td>CodeCommit, GitHub, GitLab, Bitbucket</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>Compilar, unit tests, análisis estático, empaquetar</td>
+<td>CodeBuild, CodeArtifact, ECR</td>
+</tr>
+<tr>
+<td>Test</td>
+<td>Integración, UI, carga, seguridad</td>
+<td>CodeBuild, Device Farm, Step Functions, Synthetics</td>
+</tr>
+<tr>
+<td>Release</td>
+<td>Aprobar y versionar</td>
+<td>CodePipeline, manual approval</td>
+</tr>
+<tr>
+<td>Deploy</td>
+<td>Llevar la versión al entorno</td>
+<td>CodeDeploy, CloudFormation, ECS, EKS</td>
+</tr>
+<tr>
+<td>Operate / Monitor</td>
+<td>Observar y responder</td>
+<td>CloudWatch, X-Ray, Systems Manager</td>
+</tr>
+</tbody></table></div>
+<h3 id="2-2-ci-continuous-delivery-y-continuous-deployment">2.2 CI, continuous delivery y continuous deployment</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Término</th>
+<th>Qué se automatiza</th>
+<th>Qué queda manual</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Continuous integration</td>
+<td>Cada merge a la rama compartida dispara build y tests</td>
+<td>Todo lo posterior</td>
+</tr>
+<tr>
+<td>Continuous delivery</td>
+<td>Lo anterior más despliegue a entornos previos; cada versión queda lista para producción</td>
+<td>La decisión de ir a producción</td>
+</tr>
+<tr>
+<td>Continuous deployment</td>
+<td>Toda la cadena, producción incluida</td>
+<td>Nada; los gates son automáticos</td>
+</tr>
+</tbody></table></div>
+<p>Pista de examen: &quot;business must approve before production&quot; significa continuous delivery, con una manual approval action. &quot;Every change that passes tests is released without human intervention&quot; significa continuous deployment y descarta cualquier opción con aprobación manual.</p>
+<p>Principio que aparece en muchas respuestas correctas: <strong>build once, deploy many</strong>. Se construye un único artefacto inmutable y ese mismo artefacto pasa por dev, staging y producción. Lo que cambia por entorno es la configuración (parámetros de CloudFormation, Parameter Store, AppConfig), no el binario. Recompilar por entorno invalida las pruebas anteriores, porque producción recibe algo que nadie probó.</p>
+<h3 id="2-3-estrategias-de-branching">2.3 Estrategias de branching</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estrategia</th>
+<th>Cómo funciona</th>
+<th>Cuándo encaja</th>
+<th>Coste</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Trunk-based</td>
+<td>Todos integran en <code>main</code> a diario; ramas de horas; feature flags para lo incompleto</td>
+<td>CI/CD de alta frecuencia</td>
+<td>Exige buenos tests y flags (AppConfig)</td>
+</tr>
+<tr>
+<td>GitHub Flow</td>
+<td><code>main</code> siempre desplegable; rama corta y pull request</td>
+<td>Equipos web, un solo entorno de producción</td>
+<td>Requiere tests en cada PR</td>
+</tr>
+<tr>
+<td>GitFlow</td>
+<td><code>develop</code>, <code>feature/*</code>, <code>release/*</code>, <code>hotfix/*</code>, <code>main</code></td>
+<td>Releases programadas, varias versiones soportadas</td>
+<td>Ramas largas, merges difíciles</td>
+</tr>
+<tr>
+<td>Rama por entorno</td>
+<td><code>dev</code>, <code>staging</code>, <code>prod</code> disparan pipelines distintos</td>
+<td>Equipos pequeños o legado</td>
+<td>Las ramas divergen; rompe build once</td>
+</tr>
+</tbody></table></div>
+<p>El examen suele valorar que se integre pronto y en cambios pequeños. Si el problema es &quot;merge conflicts frequent, long-lived branches&quot;, la respuesta va hacia trunk-based con feature flags. Si dice &quot;test each feature branch in isolation&quot;, piensa en un pipeline V2 en modo <code>PARALLEL</code> con triggers por rama, o en entornos efímeros por rama.</p>
+<h3 id="2-4-patrones-de-pipeline-segun-cuentas">2.4 Patrones de pipeline según cuentas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Patrón</th>
+<th>Descripción</th>
+<th>Ventaja</th>
+<th>Inconveniente</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Todo en una cuenta</td>
+<td>Pipeline y entornos juntos</td>
+<td>Simple</td>
+<td>Sin aislamiento de producción</td>
+</tr>
+<tr>
+<td>Cuenta de tooling central</td>
+<td>Pipeline en una cuenta compartida; despliega en dev, staging y prod asumiendo roles</td>
+<td>Un único punto de control y auditoría</td>
+<td>Necesita roles cross-account, CMK y bucket policy</td>
+</tr>
+<tr>
+<td>Pipeline por cuenta</td>
+<td>Cada cuenta tiene el suyo y consume el artefacto publicado</td>
+<td>Aislamiento máximo</td>
+<td>Duplicación, promoción más difícil</td>
+</tr>
+</tbody></table></div>
+<p>El patrón de referencia en AWS, y el que más aparece, es la cuenta de tooling central. La sección 4 lo detalla.</p>
+<h2 id="3-aws-codepipeline-a-fondo">3. AWS CodePipeline a fondo</h2>
+<h3 id="3-1-componentes">3.1 Componentes</h3>
+<ul>
+<li><strong>Pipeline</strong>: define nombre, service role, artifact store, stages, tipo y modo de ejecución. Cada <code>UpdatePipeline</code> incrementa <code>version</code>.</li>
+<li><strong>Stage</strong>: unidad lógica (Source, Build, Staging, Prod). Un stage procesa una sola ejecución a la vez en modo <code>SUPERSEDED</code> y <code>QUEUED</code>; mientras la procesa está bloqueado.</li>
+<li><strong>Action</strong>: tarea dentro del stage. <code>runOrder</code> decide el orden: mismo número, en paralelo; números crecientes, en serie.</li>
+<li><strong>Transition</strong>: enlace de entrada a un stage. Se puede deshabilitar para retener ejecuciones.</li>
+<li><strong>Pipeline execution</strong>: conjunto de cambios que recorre el pipeline, con un <code>pipelineExecutionId</code>.</li>
+<li><strong>Artifact</strong>: ZIP que una action produce y otra consume, guardado en el artifact store.</li>
+</ul>
+<p>Reglas de estructura que se convierten en preguntas:</p>
+<ul>
+<li>Mínimo dos stages.</li>
+<li>El primer stage solo contiene source actions, y las source actions solo pueden estar en el primer stage.</li>
+<li>Al menos un stage debe tener una action que no sea source.</li>
+<li>Los nombres de stage son únicos. El nombre del pipeline no se puede cambiar: se exporta con <code>get-pipeline</code> y se crea otro.</li>
+<li>Se usa <code>artifactStore</code> (una Region) o <code>artifactStores</code> (varias), nunca los dos.</li>
+</ul>
+<h3 id="3-2-v1-frente-a-v2">3.2 V1 frente a V2</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Característica</th>
+<th>V1</th>
+<th>V2</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Variables a nivel de action</td>
+<td>Sí</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Variables a nivel de pipeline</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Triggers con filtros (branch, tag, file path, pull request)</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Modos <code>QUEUED</code> y <code>PARALLEL</code></td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Rollback de stage</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Stage conditions (entry, on success, on failure)</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Retry automático de stage</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Source revision overrides</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Commands action</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+</tbody></table></div>
+<p>También son solo V2 las actions <code>ECRBuildAndPublish</code>, EC2 deploy y EKS deploy.</p>
+<p>El modelo de precio difiere: V1 se cobra por pipeline activo y V2 por tiempo de ejecución de actions. AWS publica un script para estimar el coste de migrar. Consecuencia práctica: un pipeline muy usado y con actions largas puede salir más caro en V2; uno que apenas corre, más barato.</p>
+<p>Pista: cualquier enunciado con &quot;only when files under <code>services/orders/</code> change&quot;, &quot;start on Git tags&quot;, &quot;roll back the stage automatically&quot; o &quot;pass a parameter when starting the pipeline&quot; apunta a V2.</p>
+<h3 id="3-3-actions-y-proveedores">3.3 Actions y proveedores</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Categoría</th>
+<th>Proveedores destacados</th>
+<th>Artefactos de entrada / salida</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Source</td>
+<td>S3, CodeCommit, ECR, <code>CodeStarSourceConnection</code> (GitHub, GitLab, Bitbucket)</td>
+<td>0 / 1</td>
+</tr>
+<tr>
+<td>Build</td>
+<td>CodeBuild, <code>ECRBuildAndPublish</code> (V2), Jenkins (custom)</td>
+<td>CodeBuild: 1 a 5 / 0 a 5</td>
+</tr>
+<tr>
+<td>Test</td>
+<td>CodeBuild, Device Farm, Jenkins, terceros</td>
+<td>Device Farm: 1 / 0</td>
+</tr>
+<tr>
+<td>Deploy</td>
+<td>CloudFormation, CodeDeploy, ECS, <code>CodeDeployToECS</code>, EKS (V2), EC2 (V2), S3, Elastic Beanstalk, AppConfig, Service Catalog, OpsWorks</td>
+<td>CloudFormation: 0 a 10 / 0 a 1; CodeDeploy: 1 / 0</td>
+</tr>
+<tr>
+<td>Approval</td>
+<td>Manual</td>
+<td>0 / 0</td>
+</tr>
+<tr>
+<td>Invoke</td>
+<td>Lambda, Step Functions, InspectorScan, otro pipeline de CodePipeline</td>
+<td>Lambda: 0 a 5 / 0 a 5</td>
+</tr>
+<tr>
+<td>Compute</td>
+<td><code>Commands</code> (V2)</td>
+<td>1 a 10 / 0 a 1</td>
+</tr>
+</tbody></table></div>
+<p><code>Owner</code> admite tres valores: <code>AWS</code>, <code>ThirdParty</code> y <code>Custom</code>.</p>
+<p>Detalles que distinguen opciones:</p>
+<ul>
+<li><strong>Commands</strong> ejecuta comandos de shell sin crear un proyecto de CodeBuild. Usa cómputo de CodeBuild gestionado por CodePipeline, factura como CodeBuild, cuenta para el límite de builds concurrentes, tiene un timeout de 55 minutos y solo admite comandos de una línea. Los permisos salen del <strong>service role del pipeline</strong>, no de un rol de CodeBuild. Admite VPC y variables de Secrets Manager.</li>
+<li><strong>CodeDeployToECS</strong> hace blue/green y necesita <code>taskdef.json</code> y <code>appspec.yaml</code>, con <code>imageDetail.json</code> para sustituir la imagen. La action <strong>ECS</strong> estándar hace rolling y necesita <code>imagedefinitions.json</code>. Confundir ambos ficheros es una trampa clásica.</li>
+<li><strong>CloudFormation</strong> puede crear o actualizar un stack, crear un change set, ejecutarlo o borrar el stack. El patrón seguro es <code>CHANGE_SET_REPLACE</code>, aprobación manual y <code>CHANGE_SET_EXECUTE</code>.</li>
+<li><strong>OpsWorks</strong> sigue en la lista de proveedores, pero OpsWorks Stacks llegó a fin de vida. No lo elijas para un diseño nuevo.</li>
+</ul>
+<h3 id="3-4-como-arranca-un-pipeline">3.4 Cómo arranca un pipeline</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Origen</th>
+<th>Detección recomendada</th>
+<th>Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CodeCommit</td>
+<td>EventBridge rule (<code>referenceCreated</code>, <code>referenceUpdated</code>)</td>
+<td>La consola la crea; con CLI o CloudFormation la creas tú</td>
+</tr>
+<tr>
+<td>S3</td>
+<td>EventBridge con eventos del bucket activados, o EventBridge sobre CloudTrail data events</td>
+<td>El bucket fuente debe tener versioning</td>
+</tr>
+<tr>
+<td>ECR</td>
+<td>EventBridge</td>
+<td>Dispara por push de una imagen con el tag configurado</td>
+</tr>
+<tr>
+<td>GitHub, GitLab, Bitbucket</td>
+<td>Conexión de CodeConnections</td>
+<td>No hay que montar webhooks</td>
+</tr>
+<tr>
+<td>Programado</td>
+<td>EventBridge con schedule</td>
+<td>Destino: el pipeline</td>
+</tr>
+<tr>
+<td>Manual / API</td>
+<td><code>StartPipelineExecution</code></td>
+<td>Admite variables y source overrides</td>
+</tr>
+</tbody></table></div>
+<p><code>PollForSourceChanges</code> (polling) está desaconsejado: tiene un límite fijo de 300 pipelines por Region y <strong>se desactiva en pipelines inactivos más de 30 días</strong>. Síntoma típico: &quot;el pipeline dejó de arrancar tras semanas sin uso&quot;. Solución: migrar a detección por eventos. Al crear con CloudFormation un source de CodeCommit con EventBridge hay que poner <code>PollForSourceChanges: false</code>; si no, cada commit genera dos ejecuciones.</p>
+<p>La regla de EventBridge necesita un rol con <code>codepipeline:StartPipelineExecution</code>. Si la regla existe, el evento coincide y el pipeline no arranca, revisa ese rol.</p>
+<p>Event pattern para CodeCommit:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.codecommit&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CodeCommit Repository State Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;resources&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:codecommit:us-east-1:111122223333:orders&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;referenceCreated&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;referenceUpdated&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;referenceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;branch&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;referenceName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;main&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="3-5-triggers-y-filtros-v2">3.5 Triggers y filtros (V2)</h3>
+<p>Los triggers se definen en el pipeline y solo funcionan con source actions de tipo <code>CodeStarSourceConnection</code>. Con CodeCommit el filtrado se hace en EventBridge.</p>
+<ul>
+<li><strong>Push</strong>: filtra por branch, file path o tag. La ejecución usa el commit de la rama destino.</li>
+<li><strong>Pull request</strong>: filtra por eventos (<code>OPEN</code>, <code>UPDATED</code>, <code>CLOSED</code>), rama destino y file path. La ejecución usa el commit de la rama origen.</li>
+<li>Entre filtros distintos se aplica OR; dentro de un filtro, AND. Si include y exclude coinciden, gana exclude.</li>
+<li>Los patrones son glob: <code>services/orders/**</code>, <code>release/**</code>.</li>
+<li>Con triggers definidos, <code>BranchName</code> de la action deja de decidir el arranque automático, pero sigue siendo la rama por defecto al arrancar a mano.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">&quot;triggers&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+  <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;providerType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CodeStarSourceConnection&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;gitConfiguration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;sourceActionName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AppSource&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;push&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;branches&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;includes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;main&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;filePaths&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+            <span class="hljs-attr">&quot;includes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;services/orders/**&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+            <span class="hljs-attr">&quot;excludes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;**/README.md&quot;</span><span class="hljs-punctuation">]</span>
+          <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;pullRequest&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;events&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;OPEN&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;UPDATED&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;branches&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;includes&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;main&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">]</span></code></pre>
+<p>Caso típico: monorepo con varios microservicios. Respuesta de menor esfuerzo: un pipeline V2 por servicio con filtro de <code>filePaths</code>. El distractor habitual es una Lambda que analiza el diff y llama a <code>StartPipelineExecution</code>; funciona, pero es código propio que mantener. Esa Lambda sí tiene sentido con CodeCommit, porque el evento no incluye las rutas cambiadas.</p>
+<h3 id="3-6-variables">3.6 Variables</h3>
+<p>Hay tres orígenes:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Namespace</th>
+<th>Ejemplo</th>
+<th>Origen</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>codepipeline</code></td>
+<td><code>#{codepipeline.PipelineExecutionId}</code></td>
+<td>Implícitas</td>
+</tr>
+<tr>
+<td><code>variables</code></td>
+<td><code>#{variables.TARGET_ENV}</code></td>
+<td>A nivel de pipeline (V2), con valor al arrancar</td>
+</tr>
+<tr>
+<td>El que asignes a la action</td>
+<td><code>#{SourceVariables.CommitId}</code></td>
+<td>Salida de una action</td>
+</tr>
+</tbody></table></div>
+<p>Reglas:</p>
+<ul>
+<li>Para referenciar la salida de una action hay que darle un <code>namespace</code>, único en el pipeline.</li>
+<li>Una variable de pipeline sin <code>defaultValue</code> es obligatoria: arrancar sin ella falla con error de validación.</li>
+<li>No se pueden usar variables de pipeline en source actions.</li>
+<li>CodeBuild expone como variables lo que el buildspec lista en <code>exported-variables</code>. Lambda expone lo que envía en <code>outputVariables</code> de <code>PutJobSuccessResult</code>. CloudFormation expone los outputs del stack.</li>
+<li>Las variables se muestran en texto plano. No pases secretos por ellas.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Build&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;namespace&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;BuildVars&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;actionTypeId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Build&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;owner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;provider&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CodeBuild&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;configuration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;ProjectName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders-build&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;EnvironmentVariables&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;[{\&quot;name\&quot;:\&quot;COMMIT_ID\&quot;,\&quot;value\&quot;:\&quot;#{SourceVariables.CommitId}\&quot;,\&quot;type\&quot;:\&quot;PLAINTEXT\&quot;}]&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;inputArtifacts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SourceOutput&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;outputArtifacts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;BuildOutput&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;runOrder&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Después, una aprobación manual puede mostrar <code>Deploy #{BuildVars.IMAGE_TAG} from commit #{SourceVariables.CommitId}</code>.</p>
+<h3 id="3-7-modos-de-ejecucion">3.7 Modos de ejecución</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Modo</th>
+<th>Comportamiento</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>SUPERSEDED</code> (por defecto)</td>
+<td>Una ejecución más nueva adelanta a la que espera entre stages; la antigua queda <code>SUPERSEDED</code></td>
+<td>Solo importa desplegar lo último</td>
+</tr>
+<tr>
+<td><code>QUEUED</code> (V2)</td>
+<td>Las ejecuciones esperan en orden y ninguna se salta</td>
+<td>Auditoría, migraciones de base de datos, cada release debe desplegarse</td>
+</tr>
+<tr>
+<td><code>PARALLEL</code> (V2)</td>
+<td>Ejecuciones independientes, sin colas ni bloqueo</td>
+<td>Ramas de feature con destinos distintos</td>
+</tr>
+</tbody></table></div>
+<p>Matices:</p>
+<ul>
+<li>El adelantamiento solo ocurre <strong>entre</strong> stages, nunca dentro de uno.</li>
+<li>En <code>QUEUED</code> y <code>PARALLEL</code> hay un máximo de 50 ejecuciones concurrentes por pipeline.</li>
+<li>En <code>PARALLEL</code> <strong>no hay rollback de stage</strong> ni condiciones con resultado <code>ROLLBACK</code>.</li>
+<li>En <code>PARALLEL</code> con source CodeCommit o S3, la action clona el HEAD o el último objeto en el momento de arrancar, que puede no ser el que disparó la ejecución. Se corrige pasando la revisión con un source override desde el input transformer de EventBridge.</li>
+<li>Cambiar de modo cancela las ejecuciones en curso que no eran <code>PARALLEL</code>.</li>
+</ul>
+<p>Enunciado revelador: &quot;some commits never reached production even though the pipeline succeeded&quot;. Es <code>SUPERSEDED</code> funcionando como está diseñado; la solución es <code>QUEUED</code>.</p>
+<h3 id="3-8-artifacts-artifact-store-y-kms">3.8 Artifacts, artifact store y KMS</h3>
+<p>Cada action descarga sus artefactos de entrada del bucket y sube los de salida. El bucket debe estar en la Region del pipeline. La consola crea uno por Region con cifrado SSE-KMS usando la clave gestionada <code>aws/s3</code>; con CLI o CloudFormation debes configurar bucket y cifrado tú mismo. Solo se admiten claves KMS <strong>simétricas</strong>.</p>
+<p>La clave <code>aws/s3</code> basta mientras todo ocurre en una cuenta. Su key policy no se puede editar, así que otra cuenta nunca podrá descifrar. Por eso el paso a cross-account obliga a una <strong>customer managed key</strong>.</p>
+<p>Límites de tamaño de artefacto que se usan como trampa:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Caso</th>
+<th>Máximo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Source en S3</td>
+<td>7 GB</td>
+</tr>
+<tr>
+<td>Source en CodeCommit o GitHub</td>
+<td>1 GB</td>
+</tr>
+<tr>
+<td>Despliegue con Elastic Beanstalk</td>
+<td>512 MB</td>
+</tr>
+<tr>
+<td>Despliegue con CloudFormation</td>
+<td>256 MB</td>
+</tr>
+<tr>
+<td><code>CodeDeployToECS</code></td>
+<td>3 MB</td>
+</tr>
+</tbody></table></div>
+<p>El último explica un fallo común: se pasa todo el código fuente como entrada de <code>CodeDeployToECS</code>. Solución: generar en CodeBuild un artefacto secundario que contenga solo <code>taskdef.json</code>, <code>appspec.yaml</code> e <code>imageDetail.json</code>.</p>
+<p>Con conexiones hay dos formatos de salida del source:</p>
+<ul>
+<li><code>CODE_ZIP</code> (por defecto): copia sin historial de Git.</li>
+<li><code>CODEBUILD_CLONE_REF</code>: referencia para que CodeBuild haga un clone completo, necesaria si el build usa <code>git describe</code>, tags o submódulos. Solo la pueden consumir actions de CodeBuild, y el service role de CodeBuild necesita <code>codestar-connections:UseConnection</code> o <code>codeconnections:UseConnection</code> según el prefijo del ARN.</li>
+</ul>
+<h3 id="3-9-aprobacion-manual">3.9 Aprobación manual</h3>
+<ul>
+<li>El pipeline se detiene hasta aprobar o rechazar. Rechazo y expiración equivalen a un fallo.</li>
+<li>Timeout por defecto: 7 días. Se puede ajustar por action entre 5 minutos y 86.400 minutos (60 días).</li>
+<li>Puede publicar en un topic SNS de la <strong>misma Region</strong> que el pipeline, con URL de revisión y comentarios. El service role necesita <code>sns:Publish</code>.</li>
+<li>Quien aprueba necesita <code>codepipeline:PutApprovalResult</code>; la managed policy <code>AWSCodePipelineApproverAccess</code> lo incluye junto con permisos de lectura.</li>
+<li>Un stage con una aprobación pendiente está bloqueado.</li>
+</ul>
+<p>Permiso de mínimo privilegio para que un grupo apruebe solo una action:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;codepipeline:GetPipeline&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codepipeline:GetPipelineState&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codepipeline:GetPipelineExecution&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:codepipeline:us-east-1:111122223333:orders&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;codepipeline:PutApprovalResult&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:codepipeline:us-east-1:111122223333:orders/Prod/ApproveRelease&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El ARN tiene la forma <code>pipeline/stage/action</code>. Una aprobación se puede automatizar: SNS invoca una Lambda que consulta un sistema de tickets y llama a <code>PutApprovalResult</code> con el token recibido.</p>
+<h3 id="3-10-retry-stop-y-rollback">3.10 Retry, stop y rollback</h3>
+<p><strong>Retry de stage</strong></p>
+<ul>
+<li>Manual, desde consola o <code>retry-stage-execution</code>, con modo <code>FAILED_ACTIONS</code> o <code>ALL_ACTIONS</code>.</li>
+<li>Automático en V2, con un único reintento por fallo. No se combina con condiciones on failure en el mismo stage.</li>
+<li>No se puede si cambió la estructura del pipeline desde el fallo.</li>
+<li>Un reintento usa los artefactos de esa ejecución. Si el arreglo es un commit nuevo, no reintentes: el push crea otra ejecución.</li>
+</ul>
+<p><strong>Stop</strong></p>
+<ul>
+<li><em>Stop and wait</em>: deja terminar las actions en curso. Es la opción recomendada.</li>
+<li><em>Stop and abandon</em>: las abandona. El proveedor sigue trabajando: un stack de CloudFormation puede seguir actualizándose tras &quot;parar&quot; el pipeline.</li>
+</ul>
+<p><strong>Rollback de stage (V2)</strong></p>
+<ul>
+<li>Crea una ejecución nueva de tipo rollback que vuelve a ejecutar el stage con las revisiones, artefactos y variables de una ejecución anterior con éxito.</li>
+<li>No se puede aplicar al source stage.</li>
+<li>La ejecución destino debe pertenecer a la <strong>versión de estructura actual</strong> del pipeline. Editar el pipeline deja sin destino al rollback hasta que haya un nuevo éxito.</li>
+<li>El destino no puede ser a su vez un rollback.</li>
+<li>No existe en modo <code>PARALLEL</code>.</li>
+</ul>
+<p>Diferencia útil: el rollback de stage repite el despliegue con el artefacto anterior. El rollback automático de CodeDeploy crea un deployment nuevo de la última revisión buena y lo dispara un fallo o una alarma del deployment group. El de CloudFormation devuelve el stack a su estado previo. Pueden coexistir.</p>
+<h3 id="3-11-stage-conditions-v2">3.11 Stage conditions (V2)</h3>
+<p>Una condición contiene reglas y un resultado.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Se evalúa</th>
+<th>Resultados documentados</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entry (<code>beforeEntry</code>)</td>
+<td>Antes de entrar en el stage</td>
+<td>Fail, Skip</td>
+</tr>
+<tr>
+<td>On success</td>
+<td>Cuando el stage termina bien</td>
+<td>Rollback, Fail</td>
+</tr>
+<tr>
+<td>On failure</td>
+<td>Cuando el stage falla</td>
+<td>Rollback; además, Retry como configuración de reintento</td>
+</tr>
+</tbody></table></div>
+<p>Reglas gestionadas: <code>CloudWatchAlarm</code>, <code>LambdaInvoke</code>, <code>DeploymentWindow</code> (expresión cron), <code>VariableCheck</code> y <code>Commands</code>. Una condición admite de 1 a 5 reglas; si falla una, falla la condición. El resultado <code>Skip</code> solo admite <code>LambdaInvoke</code> y <code>VariableCheck</code>.</p>
+<p>Usos de examen:</p>
+<ul>
+<li><strong>No desplegar si producción ya está en alarma</strong>: entry condition con <code>CloudWatchAlarm</code> y resultado Fail.</li>
+<li><strong>Vigilar 60 minutos tras el despliegue y revertir</strong>: on success con <code>CloudWatchAlarm</code>, <code>WaitTime</code> 60 y resultado Rollback.</li>
+<li><strong>Desplegar solo en ventana de mantenimiento</strong>: <code>DeploymentWindow</code>.</li>
+<li><strong>Saltar un stage según una variable</strong>: entry con <code>VariableCheck</code> y Skip.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">&quot;onSuccess&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;conditions&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;result&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ROLLBACK&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;rules&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;WatchErrors&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;ruleTypeId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Rule&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;owner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;provider&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CloudWatchAlarm&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;configuration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AlarmName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders-prod-5xx&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;WaitTime&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;60&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;region&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;us-east-1&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El service role del pipeline necesita <code>cloudwatch:DescribeAlarms</code>. Antes de esta función, lo mismo se hacía con una Lambda que consultaba alarmas; esa opción sigue apareciendo como distractor o como respuesta en preguntas antiguas.</p>
+<h3 id="3-12-lambda-invoke-action">3.12 Lambda invoke action</h3>
+<p>CodePipeline invoca la función de forma asíncrona y espera un aviso explícito:</p>
+<ul>
+<li><code>codepipeline:PutJobSuccessResult</code> para éxito, con <code>outputVariables</code> opcional.</li>
+<li><code>codepipeline:PutJobFailureResult</code> para fallo.</li>
+</ul>
+<p>Si la función termina sin llamar a ninguna de las dos, la action queda en curso hasta el timeout. Devolver un valor o lanzar una excepción <strong>no</strong> basta. El rol que necesita esos permisos es el <strong>execution role de la Lambda</strong>; el del pipeline necesita <code>lambda:InvokeFunction</code>.</p>
+<p>Tiempos: si no hay respuesta en 20 minutos, la action expira. Si la función contesta &quot;en progreso&quot; con un <code>continuationToken</code>, el contador se reinicia, hasta un máximo de 24 horas. Así se vigilan tareas de más de 15 minutos sin chocar con el límite de Lambda.</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> json
+<span class="hljs-keyword">import</span> boto3
+
+cp = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;codepipeline&quot;</span>)
+cfn = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;cloudformation&quot;</span>)
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    job = event[<span class="hljs-string">&quot;CodePipeline.job&quot;</span>]          <span class="hljs-comment"># no registrar el evento: lleva credenciales temporales</span>
+    job_id = job[<span class="hljs-string">&quot;id&quot;</span>]
+    <span class="hljs-keyword">try</span>:
+        params = json.<span class="hljs-title function_ invoke__">loads</span>(
+            job[<span class="hljs-string">&quot;data&quot;</span>][<span class="hljs-string">&quot;actionConfiguration&quot;</span>][<span class="hljs-string">&quot;configuration&quot;</span>][<span class="hljs-string">&quot;UserParameters&quot;</span>]
+        )
+        stack = cfn.<span class="hljs-title function_ invoke__">describe_stacks</span>(StackName=params[<span class="hljs-string">&quot;stack&quot;</span>])[<span class="hljs-string">&quot;Stacks&quot;</span>][<span class="hljs-number">0</span>]
+        status = stack[<span class="hljs-string">&quot;StackStatus&quot;</span>]
+
+        <span class="hljs-keyword">if</span> status.<span class="hljs-title function_ invoke__">endswith</span>(<span class="hljs-string">&quot;_IN_PROGRESS&quot;</span>):
+            <span class="hljs-comment"># CodePipeline volvera a invocar la funcion mas tarde</span>
+            cp.<span class="hljs-title function_ invoke__">put_job_success_result</span>(
+                jobId=job_id,
+                continuationToken=json.<span class="hljs-title function_ invoke__">dumps</span>({<span class="hljs-string">&quot;stack&quot;</span>: params[<span class="hljs-string">&quot;stack&quot;</span>]}),
+            )
+        <span class="hljs-keyword">elif</span> status <span class="hljs-keyword">in</span> (<span class="hljs-string">&quot;CREATE_COMPLETE&quot;</span>, <span class="hljs-string">&quot;UPDATE_COMPLETE&quot;</span>):
+            cp.<span class="hljs-title function_ invoke__">put_job_success_result</span>(
+                jobId=job_id, outputVariables={<span class="hljs-string">&quot;StackStatus&quot;</span>: status}
+            )
+        <span class="hljs-keyword">else</span>:
+            <span class="hljs-keyword">raise</span> RuntimeError(<span class="hljs-string">f&quot;Stack in state <span class="hljs-subst">{status}</span>&quot;</span>)
+    <span class="hljs-keyword">except</span> Exception <span class="hljs-keyword">as</span> exc:
+        cp.<span class="hljs-title function_ invoke__">put_job_failure_result</span>(
+            jobId=job_id,
+            failureDetails={<span class="hljs-string">&quot;type&quot;</span>: <span class="hljs-string">&quot;JobFailed&quot;</span>, <span class="hljs-string">&quot;message&quot;</span>: <span class="hljs-built_in">str</span>(exc)[:<span class="hljs-number">500</span>]},
+        )</code></pre>
+<p>En una action de Lambda cross-Region, el resultado se envía a la Region <strong>donde está la función</strong>, no a la del pipeline.</p>
+<h3 id="3-13-custom-actions">3.13 Custom actions</h3>
+<p>Sirven para integrar un sistema que no tiene proveedor, por ejemplo una herramienta on-premises.</p>
+<ol>
+<li>Se registra el tipo con <code>create-custom-action-type</code> (Build, Deploy, Test o Invoke).</li>
+<li>Se añade la action con <code>owner: Custom</code>.</li>
+<li>Un <strong>job worker</strong> propio hace polling con <code>PollForJobs</code>, confirma con <code>AcknowledgeJob</code> y responde con <code>PutJobSuccessResult</code> o <code>PutJobFailureResult</code>.</li>
+</ol>
+<p>El worker inicia la conexión, así que sirve para sistemas sin entrada desde internet: solo necesita salir por HTTPS al endpoint de CodePipeline. Timeout de 24 horas. No admite cross-Region. Si el enunciado dice &quot;on-premises build server behind a firewall, no inbound connectivity&quot;, una custom action con job worker es la respuesta natural. Si el sistema expone una API accesible, una Lambda invoke cuesta menos.</p>
+<h3 id="3-14-eventos-y-notificaciones">3.14 Eventos y notificaciones</h3>
+<p>CodePipeline emite tres <code>detail-type</code>, con entrega al menos una vez:</p>
+<ul>
+<li><code>CodePipeline Pipeline Execution State Change</code>: <code>STARTED</code>, <code>SUCCEEDED</code>, <code>FAILED</code>, <code>SUPERSEDED</code>, <code>STOPPING</code>, <code>STOPPED</code>, <code>RESUMED</code>, <code>CANCELED</code>.</li>
+<li><code>CodePipeline Stage Execution State Change</code>.</li>
+<li><code>CodePipeline Action Execution State Change</code>: incluye <code>ABANDONED</code>. Una aprobación rechazada aparece como <code>FAILED</code>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.codepipeline&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CodePipeline Action Execution State Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;pipeline&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;orders&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;state&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;FAILED&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Approval&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Dos vías para avisar:</p>
+<ul>
+<li><strong>EventBridge</strong>: filtrado fino, transformación, cualquier destino, entrega a otra cuenta.</li>
+<li><strong>Notification rules</strong> de Developer Tools: configuración mínima hacia SNS o chat (Slack, Microsoft Teams) a través de Amazon Q Developer in chat applications, antes AWS Chatbot.</li>
+</ul>
+<p>&quot;Notify Slack with the least operational overhead&quot; apunta a la segunda. &quot;Trigger remediation&quot; o &quot;only failures in the approval stage&quot; apunta a la primera. Si SNS no recibe nada, revisa que la topic policy permita <code>events.amazonaws.com</code> o <code>codestar-notifications.amazonaws.com</code>.</p>
+<h2 id="4-pipelines-cross-account-y-cross-region">4. Pipelines cross-account y cross-Region</h2>
+<h3 id="4-1-las-piezas-en-cross-account">4.1 Las piezas en cross-account</h3>
+<p>Escenario: la cuenta A (tooling, <code>111122223333</code>) tiene el pipeline; la cuenta B (producción, <code>444455556666</code>) tiene los recursos.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph A[&quot;Cuenta A (tooling)&quot;]
+    CP[&quot;CodePipeline&lt;br/&gt;service role&quot;]
+    S3[(&quot;S3 artifact bucket&lt;br/&gt;bucket policy: permite a B&quot;)]
+    KMS[&quot;KMS CMK&lt;br/&gt;key policy: permite a B&quot;]
+  end
+  subgraph B[&quot;Cuenta B (producción)&quot;]
+    AR[&quot;Action role&lt;br/&gt;(CrossAccountRole)&quot;]:::key
+    CFN[&quot;CloudFormation execution role&lt;br/&gt;o CodeDeploy + instance profile&quot;]
+    AR --&gt;|&quot;iam:PassRole&quot;| CFN
+  end
+  CP --&gt;|&quot;AssumeRole&quot;| AR
+  AR --&gt;|&quot;Get / Put&quot;| S3
+  CFN --&gt;|&quot;Decrypt&quot;| KMS
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Cinco cosas tienen que estar bien, y el examen quita una para que la encuentres:</p>
+<ol>
+<li><strong>Customer managed KMS key</strong> en la cuenta A, en la Region del pipeline, configurada en <code>artifactStore.encryptionKey</code> por <strong>key ID o ARN</strong>. El alias solo se reconoce en la cuenta que creó la clave, y un key ID suelto se busca en la cuenta del rol asumido; usa siempre el ARN.</li>
+<li><strong>Key policy</strong> que permita a la cuenta B (mejor, a sus roles concretos) <code>kms:Decrypt</code>, <code>kms:DescribeKey</code>, <code>kms:Encrypt</code>, <code>kms:ReEncrypt*</code> y <code>kms:GenerateDataKey*</code>.</li>
+<li><strong>Bucket policy</strong> del artifact bucket que permita a B leer y, si la action produce salida, escribir.</li>
+<li><strong>Rol en B</strong> con trust policy hacia el service role de A y permisos sobre los recursos de B, el bucket de A y la clave de A.</li>
+<li><strong>Permiso <code>sts:AssumeRole</code></strong> en el service role de A, y el ARN del rol en <code>roleArn</code> de la action.</li>
+</ol>
+<p>El acceso cross-account exige permiso en ambos lados: identity policy en B y resource policy en A. Que solo uno de los dos exista es el origen de la mayoría de <code>AccessDenied</code>.</p>
+<p>Key policy (fragmento):</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowPipelineAndTargetAccount&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+      <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/CodePipelineServiceRole&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-string">&quot;arn:aws:iam::444455556666:role/CrossAccountDeployRole&quot;</span>
+    <span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;kms:Decrypt&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:DescribeKey&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:Encrypt&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:ReEncrypt*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:GenerateDataKey*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Bucket policy (fragmento):</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ArtifactObjects&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::444455556666:role/CrossAccountDeployRole&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;s3:GetObject*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;s3:PutObjectAcl&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::tooling-artifacts-us-east-1/*&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ArtifactBucket&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::444455556666:role/CrossAccountDeployRole&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;s3:ListBucket&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;s3:GetBucketLocation&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::tooling-artifacts-us-east-1&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Trust policy del rol en B:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/CodePipelineServiceRole&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRole&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Action de CloudFormation cross-account:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DeployProd&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;roleArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::444455556666:role/CrossAccountDeployRole&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;actionTypeId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deploy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;owner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;provider&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CloudFormation&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;configuration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;ActionMode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CREATE_UPDATE&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;StackName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders-prod&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Capabilities&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CAPABILITY_NAMED_IAM&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;TemplatePath&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;BuildOutput::packaged.yaml&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;RoleArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::444455556666:role/CloudFormationExecutionRole&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;inputArtifacts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;BuildOutput&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;runOrder&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="4-2-los-dos-roles-de-la-action-de-cloudformation">4.2 Los dos roles de la action de CloudFormation</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Quién lo usa</th>
+<th>Para qué</th>
+<th>¿Necesita el bucket?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>roleArn</code> (nivel de action)</td>
+<td>CodePipeline lo asume</td>
+<td>Llamar a la API de CloudFormation y generar la URL firmada de la plantilla</td>
+<td>Sí, bucket y KMS</td>
+</tr>
+<tr>
+<td><code>RoleArn</code> (dentro de <code>configuration</code>)</td>
+<td>CloudFormation lo asume</td>
+<td>Crear los recursos del stack</td>
+<td>No para leer la plantilla: recibe una URL firmada de S3</td>
+</tr>
+</tbody></table></div>
+<p>Ambos deben estar en la <strong>misma cuenta</strong>. El rol de la action necesita <code>iam:PassRole</code> sobre el de ejecución, porque entrega ese rol a un servicio. El error <code>is not authorized to perform: iam:PassRole</code> señala al rol que hace la llamada, no al que se pasa.</p>
+<p>Buenas prácticas para <code>iam:PassRole</code>: ARN concreto en <code>Resource</code> y condición <code>iam:PassedToService</code>. Un <code>PassRole</code> con <code>Resource: &quot;*&quot;</code> permite escalar privilegios.</p>
+<h3 id="4-3-restricciones-cross-account">4.3 Restricciones cross-account</h3>
+<ul>
+<li>Un artefacto no puede ir de B a C si ninguna es la cuenta del pipeline.</li>
+<li>Las actions de Jenkins no admiten cross-account.</li>
+<li>La consola de CodePipeline no permite configurar todo; se usa CLI, CloudFormation o CDK. En CDK, <code>crossAccountKeys: true</code> crea la CMK, y el support stack crea los roles.</li>
+<li>Con CodeDeploy a EC2, no basta con el rol cross-account: el <strong>instance profile</strong> de las instancias en B también necesita <code>s3:Get*</code> sobre el bucket y <code>kms:Decrypt</code>, porque el agente descarga la revisión.</li>
+</ul>
+<h3 id="4-4-source-en-otra-cuenta">4.4 Source en otra cuenta</h3>
+<p>Con CodeCommit en la cuenta de desarrollo y el pipeline en tooling:</p>
+<ol>
+<li>La source action lleva <code>roleArn</code> de un rol en la cuenta del repositorio, con permisos de CodeCommit, del bucket y de la CMK de tooling.</li>
+<li>El evento nace en la cuenta del repositorio. Allí, una regla de EventBridge lo envía al event bus de tooling.</li>
+<li>El event bus de tooling tiene una resource policy que permite <code>events:PutEvents</code> a la cuenta origen.</li>
+<li>En tooling, otra regla con ese patrón arranca el pipeline.</li>
+</ol>
+<p>Con GitHub, GitLab o Bitbucket no hace falta nada de esto: la conexión vive en la cuenta del pipeline, o se comparte desde otra cuenta con AWS RAM.</p>
+<h3 id="4-5-cross-region">4.5 Cross-Region</h3>
+<ul>
+<li>Se usa <code>artifactStores</code> con <strong>un bucket por Region</strong> en la que haya actions, además del de la Region del pipeline. Los buckets y claves están en la <strong>cuenta del pipeline</strong>.</li>
+<li>CodePipeline copia los artefactos de entrada entre Regions. No hace falta S3 Cross-Region Replication, y proponerla es un distractor habitual.</li>
+<li>KMS es regional: cada bucket usa una clave de su Region.</li>
+<li>Cada action lleva el campo <code>region</code>.</li>
+<li>No admiten cross-Region las source actions, las de terceros ni las custom.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">&quot;artifactStores&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;us-east-1&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;S3&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;location&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;tooling-artifacts-us-east-1&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;encryptionKey&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;KMS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:kms:us-east-1:111122223333:key/1111aaaa-22bb-33cc-44dd-5555eeee6666&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;eu-west-1&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;S3&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;location&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;tooling-artifacts-eu-west-1&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;encryptionKey&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;KMS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;id&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:kms:eu-west-1:111122223333:key/7777ffff-88aa-99bb-00cc-1111dddd2222&quot;</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Para desplegar la misma plantilla en muchas cuentas y Regions, compara dos opciones: actions de CloudFormation por cuenta (orden, aprobación y pruebas entre entornos) o StackSets (muchas cuentas con la misma configuración base). Para aplicaciones suele encajar la primera; para baselines de gobierno, la segunda.</p>
+<h2 id="5-aws-codebuild-a-fondo">5. AWS CodeBuild a fondo</h2>
+<h3 id="5-1-modelo-de-ejecucion">5.1 Modelo de ejecución</h3>
+<p>Cada build arranca en un entorno nuevo y aislado, ejecuta el buildspec y se destruye. No hay estado entre builds salvo caché, artefactos o recursos externos. Un proyecto define source, entorno (imagen, cómputo, variables), service role, buildspec, artefactos, logs, caché y VPC.</p>
+<p>Fases en orden:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph P1[&quot;Preparación&quot;]
+    direction TB
+    A1[&quot;SUBMITTED&quot;] --&gt; A2[&quot;QUEUED&quot;] --&gt; A3[&quot;PROVISIONING&quot;] --&gt; A4[&quot;DOWNLOAD_SOURCE&quot;]
+  end
+  subgraph P2[&quot;Fases del buildspec&quot;]
+    direction TB
+    B1[&quot;INSTALL&quot;] --&gt; B2[&quot;PRE_BUILD&quot;] --&gt; B3[&quot;BUILD&quot;] --&gt; B4[&quot;POST_BUILD&quot;]
+  end
+  subgraph P3[&quot;Cierre&quot;]
+    direction TB
+    C1[&quot;UPLOAD_ARTIFACTS&quot;] --&gt; C2[&quot;FINALIZING&quot;] --&gt; C3[&quot;COMPLETED&quot;]
+  end
+  P1 --&gt; P2 --&gt; P3</pre></div>
+<p>Los secretos de <code>parameter-store</code> y <code>secrets-manager</code> se resuelven antes de los comandos. Por eso un permiso que falta sobre un parámetro se manifiesta como fallo en <code>DOWNLOAD_SOURCE</code>, lo que despista a muchos.</p>
+<h3 id="5-2-que-pasa-cuando-falla-una-fase">5.2 Qué pasa cuando falla una fase</h3>
+<p>Un comando que devuelve un exit code distinto de cero hace fallar su fase. El resto de <code>commands</code> de esa fase se omite y se ejecuta su bloque <code>finally</code>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Falla en</th>
+<th>Comportamiento por defecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>install</code></td>
+<td>No se ejecutan <code>pre_build</code>, <code>build</code> ni <code>post_build</code></td>
+</tr>
+<tr>
+<td><code>pre_build</code></td>
+<td>No se ejecutan <code>build</code> ni <code>post_build</code></td>
+</tr>
+<tr>
+<td><code>build</code></td>
+<td><strong><code>post_build</code> sí se ejecuta</strong></td>
+</tr>
+<tr>
+<td><code>post_build</code></td>
+<td>El build termina como fallido</td>
+</tr>
+</tbody></table></div>
+<p>La guía de usuario muestra estas transiciones en un diagrama que no se pudo leer como texto en esta revisión, así que las filas de <code>install</code> y <code>pre_build</code> quedan (sin verificar); puedes comprobarlas en el laboratorio. La documentación añade que <code>UPLOAD_ARTIFACTS</code> se intenta siempre, aunque falle <code>BUILD</code>.</p>
+<p>La tercera fila es la trampa más rentable de CodeBuild: si los tests fallan en <code>build</code> y <code>docker push</code> está en <code>post_build</code>, <strong>la imagen rota se publica igualmente</strong>, aunque el build quede en rojo. Soluciones:</p>
+<ul>
+<li>Comprobar <code>CODEBUILD_BUILD_SUCCEEDING</code> (vale <code>1</code> o <code>0</code>) antes de publicar.</li>
+<li>Poner <code>on-failure: ABORT</code> en la fase <code>build</code>.</li>
+<li>Mover los tests a <code>pre_build</code>.</li>
+</ul>
+<p><code>on-failure</code> admite <code>ABORT</code>, <code>CONTINUE</code>, <code>RETRY</code>, <code>RETRY-count</code>, <code>RETRY-regex</code> y <code>RETRY-count-regex</code>. No se admite en cómputo Lambda ni en reserved capacity. Con <code>CONTINUE</code> se pasa a la fase siguiente pese al fallo, por lo que no conviene en fases de prueba.</p>
+<h3 id="5-3-buildspec-completo-comentado">5.3 Buildspec completo comentado</h3>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>                      <span class="hljs-comment"># con 0.1 cada comando corre en un shell distinto</span>
+
+<span class="hljs-attr">env:</span>
+  <span class="hljs-attr">shell:</span> <span class="hljs-string">bash</span>
+  <span class="hljs-attr">variables:</span>                      <span class="hljs-comment"># texto plano: nunca secretos</span>
+    <span class="hljs-attr">IMAGE_REPO:</span> <span class="hljs-string">orders</span>
+  <span class="hljs-attr">parameter-store:</span>                <span class="hljs-comment"># requiere ssm:GetParameters</span>
+    <span class="hljs-attr">SONAR_URL:</span> <span class="hljs-string">/cicd/orders/sonar-url</span>
+  <span class="hljs-attr">secrets-manager:</span>                <span class="hljs-comment"># secret-id:json-key:version-stage:version-id</span>
+    <span class="hljs-attr">DB_PASSWORD:</span> <span class="hljs-string">&quot;cicd/orders/db:password&quot;</span>
+  <span class="hljs-attr">exported-variables:</span>             <span class="hljs-comment"># disponibles en CodePipeline</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">IMAGE_TAG</span>
+  <span class="hljs-attr">git-credential-helper:</span> <span class="hljs-literal">yes</span>
+
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-attr">install:</span>
+    <span class="hljs-attr">runtime-versions:</span>
+      <span class="hljs-attr">nodejs:</span> <span class="hljs-number">20</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">npm</span> <span class="hljs-string">ci</span>
+  <span class="hljs-attr">pre_build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">export</span> <span class="hljs-string">IMAGE_TAG=$(echo</span> <span class="hljs-string">&quot;$CODEBUILD_RESOLVED_SOURCE_VERSION&quot;</span> <span class="hljs-string">|</span> <span class="hljs-string">cut</span> <span class="hljs-string">-c1-8)</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">export</span> <span class="hljs-string">REGISTRY=&quot;$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com&quot;</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">aws</span> <span class="hljs-string">ecr</span> <span class="hljs-string">get-login-password</span> <span class="hljs-string">--region</span> <span class="hljs-string">&quot;$AWS_REGION&quot;</span> <span class="hljs-string">|</span> <span class="hljs-string">docker</span> <span class="hljs-string">login</span> <span class="hljs-string">--username</span> <span class="hljs-string">AWS</span> <span class="hljs-string">--password-stdin</span> <span class="hljs-string">&quot;$REGISTRY&quot;</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">npm</span> <span class="hljs-string">run</span> <span class="hljs-string">lint</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">on-failure:</span> <span class="hljs-string">ABORT</span>             <span class="hljs-comment"># evita que post_build publique tras un fallo</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">npm</span> <span class="hljs-string">test</span> <span class="hljs-string">--</span> <span class="hljs-string">--ci</span> <span class="hljs-string">--coverage</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">build</span> <span class="hljs-string">-t</span> <span class="hljs-string">&quot;$REGISTRY/$IMAGE_REPO:$IMAGE_TAG&quot;</span> <span class="hljs-string">.</span>
+    <span class="hljs-attr">finally:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">echo</span> <span class="hljs-string">&quot;Se ejecuta aunque fallen los tests&quot;</span>
+  <span class="hljs-attr">post_build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">push</span> <span class="hljs-string">&quot;$REGISTRY/$IMAGE_REPO:$IMAGE_TAG&quot;</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">printf</span> <span class="hljs-string">&#x27;[{&quot;name&quot;:&quot;orders&quot;,&quot;imageUri&quot;:&quot;%s&quot;}]&#x27;</span> <span class="hljs-string">&quot;$REGISTRY/$IMAGE_REPO:$IMAGE_TAG&quot;</span> <span class="hljs-string">&gt;</span> <span class="hljs-string">imagedefinitions.json</span>
+
+<span class="hljs-attr">reports:</span>
+  <span class="hljs-attr">unit-tests:</span>                     <span class="hljs-comment"># crea el report group &lt;proyecto&gt;-unit-tests</span>
+    <span class="hljs-attr">files:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">junit.xml</span>
+    <span class="hljs-attr">base-directory:</span> <span class="hljs-string">reports</span>
+    <span class="hljs-attr">file-format:</span> <span class="hljs-string">JUNITXML</span>
+  <span class="hljs-attr">coverage:</span>
+    <span class="hljs-attr">files:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">cobertura-coverage.xml</span>
+    <span class="hljs-attr">base-directory:</span> <span class="hljs-string">coverage</span>
+    <span class="hljs-attr">file-format:</span> <span class="hljs-string">COBERTURAXML</span>
+
+<span class="hljs-attr">artifacts:</span>
+  <span class="hljs-attr">files:</span>                          <span class="hljs-comment"># obligatorio aunque solo uses secundarios</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">imagedefinitions.json</span>
+  <span class="hljs-attr">secondary-artifacts:</span>
+    <span class="hljs-attr">InfraTemplates:</span>               <span class="hljs-comment"># debe coincidir con el output artifact del pipeline</span>
+      <span class="hljs-attr">base-directory:</span> <span class="hljs-string">infra</span>
+      <span class="hljs-attr">files:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">&#x27;**/*&#x27;</span>
+
+<span class="hljs-attr">cache:</span>
+  <span class="hljs-attr">key:</span> <span class="hljs-string">npm-$(codebuild-hash-files</span> <span class="hljs-string">package-lock.json)</span>
+  <span class="hljs-attr">fallback-keys:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">npm-</span>
+  <span class="hljs-attr">paths:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">&#x27;/root/.npm/**/*&#x27;</span></code></pre>
+<p><code>AWS_ACCOUNT_ID</code> no es una variable predefinida de CodeBuild; defínela en el proyecto u obtenla con <code>aws sts get-caller-identity</code>.</p>
+<p>Detalles que se preguntan:</p>
+<ul>
+<li><strong>Ubicación</strong>: <code>buildspec.yml</code> en la raíz. Se puede usar otra ruta, un ARN de S3 en la misma Region o un buildspec inline. Solo uno por proyecto.</li>
+<li><strong>Precedencia de variables</strong>: <code>StartBuild</code> gana al proyecto, y el proyecto gana al buildspec.</li>
+<li><strong><code>CODEBUILD_</code></strong> es un prefijo reservado.</li>
+<li><strong><code>exported-variables</code></strong> no puede exportar secretos ni variables que empiecen por <code>AWS_</code>. El valor queda fijado al terminar <code>post_build</code>.</li>
+<li><strong>Enmascarado</strong>: los logs ocultan los valores exactos de Parameter Store y Secrets Manager. Si un comando los transforma, por ejemplo a Base64, el resultado se ve en claro.</li>
+<li><strong><code>run-as</code></strong> cambia el usuario; por defecto es root.</li>
+<li><strong><code>artifacts.name</code></strong> solo se usa si el proyecto tiene activado el semantic versioning (<code>overrideArtifactName</code>).</li>
+</ul>
+<h3 id="5-4-artefactos-y-sources-multiples">5.4 Artefactos y sources múltiples</h3>
+<ul>
+<li>Entre source primario y secundarios, cada uno queda en <code>CODEBUILD_SRC_DIR</code> o <code>CODEBUILD_SRC_DIR_&lt;id&gt;</code>.</li>
+<li>En CodePipeline, con varios artefactos de entrada es obligatorio <code>PrimarySource</code>: CodeBuild busca ahí el buildspec.</li>
+<li>Con varios artefactos de salida, los identificadores de <code>secondary-artifacts</code> deben coincidir con los nombres de los output artifacts de la action.</li>
+<li>Los artefactos se cifran con la clave del proyecto. Dentro de un pipeline se usa la del artifact store.</li>
+</ul>
+<h3 id="5-5-cache">5.5 Caché</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Dónde</th>
+<th>Bueno para</th>
+<th>Limitaciones</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>S3</td>
+<td>Bucket, compartido entre hosts</td>
+<td>Dependencias pequeñas o medianas, builds esporádicos</td>
+<td>Tiempo de red; requiere permisos de S3</td>
+</tr>
+<tr>
+<td>Local: source</td>
+<td>Host de build</td>
+<td>Repositorios Git grandes</td>
+<td>Best effort; el host puede cambiar</td>
+</tr>
+<tr>
+<td>Local: Docker layer</td>
+<td>Host de build</td>
+<td>Imágenes grandes</td>
+<td>Solo Linux, exige privileged mode</td>
+</tr>
+<tr>
+<td>Local: custom</td>
+<td>Host de build</td>
+<td>Directorios del buildspec</td>
+<td>Solo directorios, no ficheros</td>
+</tr>
+</tbody></table></div>
+<p>La caché local <strong>no se admite en builds con VPC</strong> ni con <code>BUILD_GENERAL1_2XLARGE</code>. &quot;Builds run several times per hour, large Docker layers&quot; sugiere caché local de capas. &quot;Builds once a day&quot; descarta la local. &quot;Runs in a VPC&quot; obliga a S3 o a tirar de ECR con <code>--cache-from</code>.</p>
+<p>Con <code>key</code>, cada caché de S3 es inmutable una vez creada; cambiar el lockfile genera otra. Se comparte entre proyectos con el mismo <code>cacheNamespace</code>, clave, rutas y bucket.</p>
+<h3 id="5-6-docker-y-privileged-mode">5.6 Docker y privileged mode</h3>
+<p>Para ejecutar <code>docker build</code> dentro de CodeBuild hay que activar <strong>privileged mode</strong>. Síntoma si falta: <code>Cannot connect to the Docker daemon</code>. Privileged da acceso a los dispositivos del host, así que actívalo solo en proyectos que lo necesiten.</p>
+<p>Permisos de ECR para el service role: <code>ecr:GetAuthorizationToken</code> sobre <code>*</code>, más <code>ecr:BatchCheckLayerAvailability</code>, <code>ecr:InitiateLayerUpload</code>, <code>ecr:UploadLayerPart</code>, <code>ecr:CompleteLayerUpload</code> y <code>ecr:PutImage</code> sobre el repositorio. Para un ECR de otra cuenta, además, la repository policy de esa cuenta.</p>
+<p>Si el error es <code>toomanyrequests</code> al tirar de Docker Hub, las opciones son autenticarse con credenciales en Secrets Manager o traer la imagen base desde ECR, incluida la pull through cache.</p>
+<h3 id="5-7-codebuild-en-una-vpc">5.7 CodeBuild en una VPC</h3>
+<p>Se indica VPC, subnets y security groups. Sirve para pruebas contra RDS privado, repositorios internos o para salir con una IP fija.</p>
+<ul>
+<li>Elige <strong>subnets privadas con NAT gateway</strong>. CodeBuild no asigna IP pública a sus interfaces, así que una subnet pública con internet gateway <strong>no da salida a internet</strong>. Es la causa clásica de timeouts al bajar dependencias tras mover el build a una VPC.</li>
+<li>Alternativa sin internet: VPC endpoints para S3, ECR, CloudWatch Logs, Secrets Manager, CodeBuild y los demás servicios que uses.</li>
+<li>El service role necesita permisos de red: <code>ec2:CreateNetworkInterface</code>, <code>ec2:DescribeNetworkInterfaces</code>, <code>ec2:DeleteNetworkInterface</code>, <code>ec2:DescribeSubnets</code>, <code>ec2:DescribeSecurityGroups</code>, <code>ec2:DescribeVpcs</code>, <code>ec2:DescribeDhcpOptions</code> y <code>ec2:CreateNetworkInterfacePermission</code>.</li>
+<li>Máximo 16 subnets y 5 security groups. La documentación indica que no se admiten shared VPCs.</li>
+<li>El security group de la base de datos debe permitir la entrada desde el de CodeBuild.</li>
+<li><code>QUEUED: INSUFFICIENT_SUBNET</code> significa que la subnet no tiene IP libres.</li>
+</ul>
+<h3 id="5-8-computo-y-fleets">5.8 Cómputo y fleets</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Modo</th>
+<th>Cuándo</th>
+<th>Límites</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>EC2 on-demand</td>
+<td>Caso general</td>
+<td>Arranque en frío</td>
+</tr>
+<tr>
+<td>Lambda</td>
+<td>Builds cortos, arranque rápido, escala sin cola</td>
+<td>15 minutos; sin Docker, root, VPC, caché ni privileged; escritura solo en <code>/tmp</code></td>
+</tr>
+<tr>
+<td>Lambda MicroVM</td>
+<td>Arranque rápido con soporte de Docker, hasta 8 horas</td>
+<td>Función reciente; poco probable en el examen</td>
+</tr>
+<tr>
+<td>Reserved capacity fleet</td>
+<td>Volumen constante, sin arranque en frío, macOS, AMI propia, tipos concretos</td>
+<td>Se paga mientras esté aprovisionada; los datos cacheados son visibles para otros proyectos de la cuenta</td>
+</tr>
+</tbody></table></div>
+<p>macOS solo existe en reserved capacity. Timeout del build: de 5 minutos a 36 horas (2.160 minutos). La espera en cola se limita aparte, con un máximo de 8 horas. El número de builds concurrentes es una cuota por tipo de cómputo que empieza baja en cuentas nuevas; si los builds se quedan en <code>QUEUED</code>, pide un aumento.</p>
+<h3 id="5-9-batch-builds">5.9 Batch builds</h3>
+<p>Lanza varios builds coordinados desde un buildspec.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Qué hace</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>build-list</code></td>
+<td>Tareas independientes en paralelo</td>
+</tr>
+<tr>
+<td><code>build-matrix</code></td>
+<td>Todas las combinaciones de buildspec, imagen, cómputo y variables</td>
+</tr>
+<tr>
+<td><code>build-graph</code></td>
+<td>Tareas con dependencias (<code>depend-on</code>)</td>
+</tr>
+<tr>
+<td><code>build-fanout</code></td>
+<td>Divide una suite de tests en N shards</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>
+<span class="hljs-attr">batch:</span>
+  <span class="hljs-attr">fast-fail:</span> <span class="hljs-literal">true</span>
+  <span class="hljs-attr">build-graph:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">identifier:</span> <span class="hljs-string">unit</span>
+      <span class="hljs-attr">buildspec:</span> <span class="hljs-string">ci/unit.yml</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">identifier:</span> <span class="hljs-string">image_amd64</span>
+      <span class="hljs-attr">buildspec:</span> <span class="hljs-string">ci/image.yml</span>
+      <span class="hljs-attr">depend-on:</span> [<span class="hljs-string">unit</span>]
+      <span class="hljs-attr">env:</span>
+        <span class="hljs-attr">type:</span> <span class="hljs-string">LINUX_CONTAINER</span>
+        <span class="hljs-attr">privileged-mode:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">identifier:</span> <span class="hljs-string">image_arm64</span>
+      <span class="hljs-attr">buildspec:</span> <span class="hljs-string">ci/image.yml</span>
+      <span class="hljs-attr">depend-on:</span> [<span class="hljs-string">unit</span>]
+      <span class="hljs-attr">env:</span>
+        <span class="hljs-attr">type:</span> <span class="hljs-string">ARM_CONTAINER</span>
+        <span class="hljs-attr">image:</span> <span class="hljs-string">aws/codebuild/amazonlinux2-aarch64-standard:3.0</span>
+        <span class="hljs-attr">privileged-mode:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">identifier:</span> <span class="hljs-string">manifest</span>
+      <span class="hljs-attr">buildspec:</span> <span class="hljs-string">ci/manifest.yml</span>
+      <span class="hljs-attr">depend-on:</span> [<span class="hljs-string">image_amd64</span>, <span class="hljs-string">image_arm64</span>]</code></pre>
+<p>Necesita un <strong>batch service role</strong> distinto del rol de build, con <code>StartBuild</code>, <code>StopBuild</code> y <code>RetryBuild</code>. En CodePipeline se activa con <code>BatchEnabled: true</code>, y <code>CombineArtifacts: true</code> une las salidas. El service role del pipeline necesita <code>codebuild:StartBuildBatch</code> y <code>codebuild:BatchGetBuildBatches</code>. &quot;Build for x86 and ARM and publish one multi-arch image&quot; es el caso de <code>build-graph</code>.</p>
+<h3 id="5-10-service-role-webhooks-y-runners">5.10 Service role, webhooks y runners</h3>
+<p>El service role es la identidad del build. Permisos base: CloudWatch Logs, bucket de artefactos, KMS, informes (<code>codebuild:CreateReportGroup</code>, <code>CreateReport</code>, <code>UpdateReport</code>, <code>BatchPutTestCases</code>, <code>BatchPutCodeCoverages</code>) y lo que el buildspec use. No metas access keys en variables: el rol ya aporta credenciales temporales. Para actuar en otra cuenta, <code>aws sts assume-role</code>.</p>
+<p>Quien pueda modificar el buildspec puede ejecutar código con ese rol. De ahí las medidas para repositorios públicos o con forks: buildspec en S3 o inline, rol mínimo y la <strong>pull request build policy</strong>, que construye automáticamente los pull requests de colaboradores de confianza y exige que uno de ellos comente <code>/codebuild_run(SHA)</code> para los demás. Está activada por defecto en proyectos nuevos.</p>
+<p>CodeBuild funciona sin CodePipeline mediante <strong>webhooks</strong> de GitHub, GitLab o Bitbucket. Los filter groups se combinan con OR y los filtros de cada grupo con AND. Eventos: <code>PUSH</code>, <code>PULL_REQUEST_CREATED</code>, <code>PULL_REQUEST_UPDATED</code>, <code>PULL_REQUEST_REOPENED</code>, <code>PULL_REQUEST_MERGED</code>, <code>RELEASED</code> y otros. Filtros con regex RE2: <code>HEAD_REF</code>, <code>BASE_REF</code>, <code>FILE_PATH</code>, <code>ACTOR_ACCOUNT_ID</code>, <code>COMMIT_MESSAGE</code>. <code>FILE_PATH</code> solo mira los primeros 100 ficheros cambiados.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">PrProject:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CodeBuild::Project</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">orders-pr</span>
+      <span class="hljs-attr">ServiceRole:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">BuildRole.Arn</span>
+      <span class="hljs-attr">Source:</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">GITHUB</span>
+        <span class="hljs-attr">Location:</span> <span class="hljs-string">https://github.com/example-org/orders.git</span>
+        <span class="hljs-attr">ReportBuildStatus:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">BuildSpec:</span> <span class="hljs-string">ci/pr.yml</span>
+      <span class="hljs-attr">Artifacts:</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">NO_ARTIFACTS</span>
+      <span class="hljs-attr">Environment:</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">LINUX_CONTAINER</span>
+        <span class="hljs-attr">ComputeType:</span> <span class="hljs-string">BUILD_GENERAL1_SMALL</span>
+        <span class="hljs-attr">Image:</span> <span class="hljs-string">aws/codebuild/amazonlinux-x86_64-standard:5.0</span>
+      <span class="hljs-attr">Triggers:</span>
+        <span class="hljs-attr">Webhook:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">FilterGroups:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-bullet">-</span> <span class="hljs-attr">Type:</span> <span class="hljs-string">EVENT</span>
+              <span class="hljs-attr">Pattern:</span> <span class="hljs-string">PULL_REQUEST_CREATED,PULL_REQUEST_UPDATED,PULL_REQUEST_REOPENED</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">Type:</span> <span class="hljs-string">BASE_REF</span>
+              <span class="hljs-attr">Pattern:</span> <span class="hljs-string">^refs/heads/main$</span></code></pre>
+<p>CodeBuild también puede actuar como <strong>self-hosted runner de GitHub Actions</strong> con el evento <code>WORKFLOW_JOB_QUEUED</code>. Encaja en &quot;keep the existing GitHub Actions workflows, but jobs must reach private resources in the VPC and use IAM roles, without managing runner instances&quot;.</p>
+<h2 id="6-repositorios-de-codigo">6. Repositorios de código</h2>
+<h3 id="6-1-codecommit">6.1 CodeCommit</h3>
+<p><strong>Estado actual.</strong> Su situación cambió dos veces. El 25 de julio de 2024 se cerró a clientes nuevos. En noviembre de 2025 AWS anunció su vuelta a disponibilidad general y admite clientes nuevos otra vez; el historial de la guía de usuario fecha el cambio el 25 de noviembre de 2025. Varias páginas de AWS, entre ellas artículos de re:Post, todavía dicen que está cerrado: están desactualizadas. Para el examen, trátalo como una opción válida.</p>
+<p>Características: Git gestionado, cifrado en reposo con KMS, control de acceso con IAM, registro en CloudTrail y VPC endpoints.</p>
+<p>Autenticación:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Método</th>
+<th>Para quién</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>git-remote-codecommit</code></td>
+<td>Roles, federación, cross-account. Recomendado con credenciales temporales</td>
+</tr>
+<tr>
+<td>Git credentials HTTPS</td>
+<td>IAM users; usuario y contraseña estáticos</td>
+</tr>
+<tr>
+<td>Claves SSH</td>
+<td>IAM users con clave pública registrada</td>
+</tr>
+<tr>
+<td>Credential helper de AWS CLI</td>
+<td>HTTPS con credenciales de AWS CLI</td>
+</tr>
+</tbody></table></div>
+<p><strong>Proteger ramas.</strong> CodeCommit no tiene un botón de &quot;branch protection&quot;: se hace con IAM y la condition key <code>codecommit:References</code>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;codecommit:GitPush&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:DeleteBranch&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:PutFile&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:DeleteFile&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:MergeBranchesByFastForward&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:MergeBranchesBySquash&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:MergeBranchesByThreeWay&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:MergePullRequestByFastForward&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:MergePullRequestBySquash&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codecommit:MergePullRequestByThreeWay&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:codecommit:us-east-1:111122223333:orders&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEqualsIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;codecommit:References&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;refs/heads/main&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;Null&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;codecommit:References&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La condición <code>Null</code> es imprescindible en un <code>Deny</code> con <code>GitPush</code>: en parte del protocolo Git la referencia aún no se conoce, y sin ella se bloquearían pushes a otras ramas. Es un <code>Deny</code> porque los desarrolladores suelen tener <code>AWSCodeCommitPowerUser</code>, que permite el push.</p>
+<p><strong>Approval rules.</strong> Una regla en un pull request fija cuántas aprobaciones hacen falta y, opcionalmente, un approval pool. Un <strong>approval rule template</strong> la aplica automáticamente a los pull requests de uno o varios repositorios de la Region, con filtro por rama destino. El pool admite comodines (<code>CodeCommitReview/*</code>) y roles de servicios como CodeBuild, lo que permite que un build apruebe si pasan los tests. No admite aprobaciones cross-account. Con <code>codecommit:OverridePullRequestApprovalRules</code> se pueden saltar; restringe ese permiso.</p>
+<p>&quot;Require two approvals on pull requests to main across 50 repositories&quot; se resuelve con approval rule template más IAM que impida el push directo. Solo el template no basta: sin la política de IAM, cualquiera puede hacer push a <code>main</code> sin pull request.</p>
+<p><strong>Triggers, eventos y notificaciones</strong></p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Destinos</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Repository triggers</td>
+<td>SNS, Lambda (misma Region), hasta 10 por repositorio</td>
+<td>Push, creación o borrado de ramas y tags</td>
+</tr>
+<tr>
+<td>EventBridge</td>
+<td>Cualquier destino</td>
+<td>Todo lo anterior, más pull requests, comentarios y aprobaciones</td>
+</tr>
+<tr>
+<td>Notification rules</td>
+<td>SNS y chat</td>
+<td>Avisos a personas</td>
+</tr>
+</tbody></table></div>
+<p>Los triggers <strong>no</strong> cubren eventos de pull request. Para probar un pull request de CodeCommit hace falta EventBridge.</p>
+<p><strong>Acceso cross-account.</strong> CodeCommit no tiene resource policy de repositorio. La cuenta dueña crea un rol, la otra cuenta concede <code>sts:AssumeRole</code> y el desarrollador clona con un perfil que asume el rol:</p>
+<pre><code class="hljs">git <span class="hljs-built_in">clone</span> codecommit::us-east-1://CrossAccountRepoRole@orders</code></pre>
+<p><strong>Cross-Region.</strong> No hay replicación nativa. El patrón es una regla de EventBridge por push que lanza CodeBuild con <code>git push --mirror</code> al repositorio de la otra Region.</p>
+<p><strong>Migrar hacia CodeCommit</strong>: <code>git clone --mirror</code> y <code>git push --mirror</code>.</p>
+<h3 id="6-2-codeconnections-con-github-gitlab-y-bitbucket">6.2 CodeConnections con GitHub, GitLab y Bitbucket</h3>
+<p>AWS CodeConnections, antes CodeStar Connections (renombrado el 29 de marzo de 2024), enlaza una cuenta de AWS con un proveedor Git. El proveedor de la action sigue llamándose <code>CodeStarSourceConnection</code>, y conviven los prefijos de IAM <code>codestar-connections</code> y <code>codeconnections</code>: el prefijo de la política debe coincidir con el del ARN del recurso.</p>
+<ul>
+<li>Admite GitHub, GitHub Enterprise Server, GitLab.com, GitLab self-managed y Bitbucket <strong>Cloud</strong>. Bitbucket Server no.</li>
+<li>Los productos autoalojados requieren además un recurso <strong>host</strong>, que puede ir por VPC.</li>
+<li>Una conexión creada con CLI, SDK o CloudFormation queda en <code>PENDING</code>. Hay que completarla <strong>en la consola</strong> para que pase a <code>AVAILABLE</code>. Es el fallo típico de &quot;we deployed the pipeline with CloudFormation and the source stage fails&quot;.</li>
+<li>El service role necesita <code>codeconnections:UseConnection</code>. Se puede acotar con la condition key <code>codeconnections:FullRepositoryId</code>.</li>
+<li>Se comparten entre cuentas con AWS RAM, solo las de prefijo <code>codeconnections</code>.</li>
+<li>Sustituye a la action GitHub versión 1, basada en OAuth. Si una opción propone guardar un personal access token y otra una conexión, gana la conexión.</li>
+</ul>
+<h3 id="6-3-github-actions-con-oidc-hacia-aws">6.3 GitHub Actions con OIDC hacia AWS</h3>
+<p>El objetivo es que un workflow obtenga credenciales temporales sin guardar access keys.</p>
+<div class="dg"><pre class="mermaid">sequenceDiagram
+  participant GH as Job de GitHub Actions
+  participant ID as GitHub OIDC provider
+  participant STS as AWS STS
+  participant AWS as Servicios de AWS
+  GH-&gt;&gt;ID: (1) Pide un JWT
+  ID--&gt;&gt;GH: JWT firmado
+  GH-&gt;&gt;STS: (2) AssumeRoleWithWebIdentity + JWT
+  Note over STS: (3) Valida firma, aud y sub&lt;br/&gt;contra la trust policy
+  STS--&gt;&gt;GH: (4) Credenciales temporales
+  GH-&gt;&gt;AWS: Llamadas a AWS</pre></div>
+<ol>
+<li>En IAM se crea un OIDC identity provider con URL <code>https://token.actions.githubusercontent.com</code> y audience <code>sts.amazonaws.com</code>.</li>
+<li>Se crea un rol cuya trust policy limita <code>aud</code> y <code>sub</code>.</li>
+<li>El workflow pide <code>id-token: write</code> y asume el rol.</li>
+</ol>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;Federated&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com&quot;</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRoleWithWebIdentity&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;token.actions.githubusercontent.com:aud&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts.amazonaws.com&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;token.actions.githubusercontent.com:sub&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;repo:example-org/orders:ref:refs/heads/main&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-attr">name:</span> <span class="hljs-string">deploy</span>
+<span class="hljs-attr">on:</span>
+  <span class="hljs-attr">push:</span>
+    <span class="hljs-attr">branches:</span> [<span class="hljs-string">main</span>]
+<span class="hljs-attr">permissions:</span>
+  <span class="hljs-attr">id-token:</span> <span class="hljs-string">write</span>     <span class="hljs-comment"># sin esto GitHub no emite el JWT</span>
+  <span class="hljs-attr">contents:</span> <span class="hljs-string">read</span>
+<span class="hljs-attr">jobs:</span>
+  <span class="hljs-attr">deploy:</span>
+    <span class="hljs-attr">runs-on:</span> <span class="hljs-string">ubuntu-latest</span>
+    <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">actions/checkout@v4</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">aws-actions/configure-aws-credentials@v4</span>   <span class="hljs-comment"># en produccion, fijar por SHA</span>
+        <span class="hljs-attr">with:</span>
+          <span class="hljs-attr">role-to-assume:</span> <span class="hljs-string">arn:aws:iam::111122223333:role/GitHubDeployOrders</span>
+          <span class="hljs-attr">aws-region:</span> <span class="hljs-string">us-east-1</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">run:</span> <span class="hljs-string">aws</span> <span class="hljs-string">cloudformation</span> <span class="hljs-string">deploy</span> <span class="hljs-string">--stack-name</span> <span class="hljs-string">orders</span> <span class="hljs-string">--template-file</span> <span class="hljs-string">infra/app.yaml</span></code></pre>
+<ul>
+<li>Si el job usa un GitHub environment, el <code>sub</code> cambia a <code>repo:example-org/orders:environment:prod</code>. Un job que funcionaba y da <code>Not authorized to perform sts:AssumeRoleWithWebIdentity</code> al añadir <code>environment:</code> es este caso.</li>
+<li>Un <code>sub</code> como <code>repo:example-org/*</code> permite que cualquier repositorio de la organización asuma el rol. IAM rechaza un <code>sub</code> ausente o formado solo por comodines.</li>
+<li><strong>Estado actual</strong>: los repositorios de GitHub.com creados, renombrados o transferidos desde el 15 de julio de 2026 emiten un subject inmutable con IDs numéricos: <code>repo:octocat@123456/my-repo@456789:ref:refs/heads/main</code>. Una trust policy con el formato clásico no coincide y <code>AssumeRoleWithWebIdentity</code> falla. Los repositorios anteriores conservan el formato clásico hasta que se activa el nuevo. El examen probablemente siga usando el clásico.</li>
+<li>Para varias cuentas: un provider y un rol por cuenta, o un rol central que encadena <code>sts:AssumeRole</code>.</li>
+</ul>
+<h2 id="7-secretos-en-build-y-despliegue">7. Secretos en build y despliegue</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>Secrets Manager</th>
+<th>Parameter Store</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Rotación automática</td>
+<td>Sí, gestionada o con Lambda</td>
+<td>No nativa</td>
+</tr>
+<tr>
+<td>Cross-account</td>
+<td>Resource policy más CMK</td>
+<td>Solo parámetros advanced, con AWS RAM</td>
+</tr>
+<tr>
+<td>Replicación multi-Region</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Tamaño</td>
+<td>Hasta 64 KB</td>
+<td>4 KB standard, 8 KB advanced</td>
+</tr>
+<tr>
+<td>Coste</td>
+<td>Por secreto y llamadas</td>
+<td>Standard sin cargo adicional</td>
+</tr>
+<tr>
+<td>Cifrado</td>
+<td>Siempre con KMS</td>
+<td>Solo <code>SecureString</code></td>
+</tr>
+<tr>
+<td>Uso típico</td>
+<td>Credenciales de base de datos, API keys que rotan</td>
+<td>Configuración, flags, IDs de AMI, secretos sin rotación</td>
+</tr>
+</tbody></table></div>
+<p>Regla: &quot;rotate automatically&quot; lleva a Secrets Manager. &quot;Most cost-effective&quot;, sin rotación, lleva a Parameter Store <code>SecureString</code>.</p>
+<p>Permisos del service role de CodeBuild:</p>
+<ul>
+<li>Parameter Store: <code>ssm:GetParameters</code>, en plural. Con <code>SecureString</code> cifrado con CMK, además <code>kms:Decrypt</code>. El rol autogenerado solo cubre nombres que empiezan por <code>/CodeBuild/</code>.</li>
+<li>Secrets Manager: <code>secretsmanager:GetSecretValue</code> y <code>kms:Decrypt</code> si hay CMK.</li>
+</ul>
+<p>Secreto de otra cuenta, cuatro requisitos: el secreto cifrado con <strong>CMK</strong> (la clave <code>aws/secretsmanager</code> no se puede compartir), resource policy en el secreto, key policy con <code>kms:Decrypt</code> e identity policy en el rol consumidor. En el buildspec se referencia por ARN completo.</p>
+<p>Dónde <strong>no</strong> van los secretos: variables <code>PLAINTEXT</code> de CodeBuild (visibles en consola y API), variables de CodePipeline, <code>UserParameters</code>, repositorio, artefactos o capas de la imagen. En CloudFormation se usan dynamic references:</p>
+<pre><code class="hljs"><span class="hljs-attr">MasterUserPassword:</span> <span class="hljs-string">&#x27;{{resolve:secretsmanager:cicd/orders/db:SecretString:password}}&#x27;</span></code></pre>
+<p>Un secreto necesario en <strong>runtime</strong> no debe pasar por el pipeline: la aplicación lo lee con su propio rol (task role de ECS, execution role de Lambda, instance profile). Así la rotación no exige redesplegar.</p>
+<h2 id="8-estado-actual-de-otros-servicios-del-exam-guide">8. Estado actual de otros servicios del exam guide</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio</th>
+<th>Qué era</th>
+<th>Estado comprobado</th>
+<th>Qué puede salir</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CodeStar</td>
+<td>Plantillas de proyecto y panel unificado</td>
+<td>Consola y creación de proyectos retiradas el 31 de julio de 2024; los recursos creados siguen funcionando</td>
+<td>Distractor. No confundir con CodeStar Connections, vigente como CodeConnections</td>
+</tr>
+<tr>
+<td>CodeGuru Reviewer</td>
+<td>Revisión automática de código Java y Python en pull requests</td>
+<td>Desde el 7 de noviembre de 2025 no admite nuevas asociaciones de repositorio</td>
+<td>&quot;Automated code quality recommendations on pull requests&quot;</td>
+</tr>
+<tr>
+<td>CodeGuru Security</td>
+<td>SAST</td>
+<td>Retirado el 20 de noviembre de 2025</td>
+<td>Hoy: Amazon Inspector Code Security</td>
+</tr>
+<tr>
+<td>CodeGuru Profiler</td>
+<td>Perfilado de CPU en ejecución</td>
+<td>No verificado en esta revisión (sin verificar)</td>
+<td>&quot;Find the most expensive lines of code in production&quot;</td>
+</tr>
+<tr>
+<td>Proton</td>
+<td>Plantillas de infraestructura y servicio para equipos de plataforma</td>
+<td>Soporte finalizado el 7 de octubre de 2026; la infraestructura desplegada permanece</td>
+<td>&quot;Self-service templates with managed pipelines&quot;</td>
+</tr>
+<tr>
+<td>Copilot CLI</td>
+<td>CLI para ECS, Fargate y App Runner</td>
+<td>Fin de soporte el 12 de junio de 2026; sigue como código abierto</td>
+<td>Alternativas: ECS Express Mode y CDK</td>
+</tr>
+<tr>
+<td>CodeCatalyst</td>
+<td>Entorno integrado de desarrollo</td>
+<td>Cerrado a clientes nuevos desde el 7 de noviembre de 2025</td>
+<td>Poco probable</td>
+</tr>
+<tr>
+<td>OpsWorks Stacks</td>
+<td>Chef gestionado</td>
+<td>Fin de vida el 26 de mayo de 2024</td>
+<td>Alternativa: Systems Manager</td>
+</tr>
+<tr>
+<td>Amazon Q Developer</td>
+<td>Asistente y revisión de código</td>
+<td>Sin altas nuevas desde el 15 de mayo de 2026; fin de los plugins el 30 de abril de 2027. AWS dirige a Kiro</td>
+<td>No figura en la lista de servicios del exam guide</td>
+</tr>
+</tbody></table></div>
+<p>El examen puede ir por detrás. Si una pregunta ofrece CodeGuru Reviewer para detectar problemas de código en pull requests y ninguna otra opción lo cumple, márcalo aunque hoy no lo elegirías.</p>
+<h2 id="9-tablas-de-decision">9. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Monorepo, solo desplegar el servicio cambiado, GitHub</td>
+<td>Pipeline V2 con <code>filePaths</code></td>
+<td>Lambda que analiza el diff: más código</td>
+</tr>
+<tr>
+<td>Todas las versiones deben llegar a producción, en orden</td>
+<td><code>QUEUED</code></td>
+<td><code>SUPERSEDED</code> descarta intermedias</td>
+</tr>
+<tr>
+<td>Probar muchas ramas de feature a la vez</td>
+<td><code>PARALLEL</code></td>
+<td><code>QUEUED</code> las serializa</td>
+</tr>
+<tr>
+<td>Volver atrás si sube el error en la hora posterior</td>
+<td>On success con <code>CloudWatchAlarm</code> y Rollback</td>
+<td>Aprobación manual: no es automática</td>
+</tr>
+<tr>
+<td>No desplegar los fines de semana</td>
+<td><code>DeploymentWindow</code></td>
+<td>Deshabilitar transiciones a mano</td>
+</tr>
+<tr>
+<td>Ejecutar un comando simple sin gestionar un proyecto</td>
+<td>Commands action</td>
+<td>CodeBuild: un recurso más</td>
+</tr>
+<tr>
+<td>Desplegar en otra cuenta</td>
+<td>CMK, bucket policy, rol cross-account</td>
+<td>Clave <code>aws/s3</code>: no se puede compartir</td>
+</tr>
+<tr>
+<td>Desplegar en otra Region</td>
+<td><code>artifactStores</code> y <code>region</code> en la action</td>
+<td>S3 CRR: CodePipeline ya copia</td>
+</tr>
+<tr>
+<td>Tarea de más de 15 minutos con lógica y ramas</td>
+<td>Step Functions invoke</td>
+<td>Lambda única: límite de 15 minutos</td>
+</tr>
+<tr>
+<td>Sistema on-premises sin entrada desde internet</td>
+<td>Custom action con job worker</td>
+<td>Lambda no lo alcanza sin red privada</td>
+</tr>
+<tr>
+<td>Build contra RDS privado</td>
+<td>CodeBuild en VPC, subnet privada</td>
+<td>Hacer pública la base de datos</td>
+</tr>
+<tr>
+<td>Imagen multi-arquitectura</td>
+<td>Batch <code>build-graph</code></td>
+<td>Dos pipelines que coordinar</td>
+</tr>
+<tr>
+<td>Builds de iOS o macOS</td>
+<td>Reserved capacity fleet</td>
+<td>On-demand no ofrece macOS</td>
+</tr>
+<tr>
+<td>GitHub Actions sin claves guardadas</td>
+<td>OIDC y rol con <code>sub</code> acotado</td>
+<td>IAM user con access keys rotadas</td>
+</tr>
+<tr>
+<td>Credencial que rota cada 30 días</td>
+<td>Secrets Manager</td>
+<td>Parameter Store no rota</td>
+</tr>
+<tr>
+<td>Dos aprobaciones en <code>main</code> en muchos repositorios de CodeCommit</td>
+<td>Approval rule template e IAM <code>Deny</code></td>
+<td>Regla por pull request: manual</td>
+</tr>
+</tbody></table></div>
+<h2 id="10-trampas-tipicas">10. Trampas típicas</h2>
+<ol>
+<li><strong><code>post_build</code> se ejecuta aunque falle <code>build</code>.</strong> El push de la imagen debe comprobar <code>CODEBUILD_BUILD_SUCCEEDING</code> o usar <code>on-failure: ABORT</code>.</li>
+<li><strong>La clave <code>aws/s3</code> en cross-account.</strong> Nunca funciona. La respuesta incluye una CMK.</li>
+<li><strong>Arreglar solo la bucket policy.</strong> Con objetos cifrados por KMS también hace falta la key policy.</li>
+<li><strong>Subnet pública para CodeBuild.</strong> No obtiene IP pública. Hace falta NAT.</li>
+<li><strong>Lambda que &quot;termina bien&quot; pero deja la action colgada.</strong> Falta <code>PutJobSuccessResult</code>.</li>
+<li><strong>Polling y EventBridge a la vez.</strong> Ejecuciones duplicadas.</li>
+<li><strong>Triggers de V2 con CodeCommit.</strong> No existen; se filtra en EventBridge.</li>
+<li><strong>Triggers de repositorio de CodeCommit para pull requests.</strong> No los cubren.</li>
+<li><strong>Approval rule template como única protección.</strong> El push directo sigue permitido.</li>
+<li><strong>Rollback de stage en <code>PARALLEL</code></strong> o tras editar el pipeline. No disponible.</li>
+<li><strong><code>imagedefinitions.json</code> frente a <code>imageDetail.json</code>.</strong> El primero es para ECS rolling, el segundo para <code>CodeDeployToECS</code>.</li>
+<li><strong>Conexión creada por CloudFormation.</strong> Queda en <code>PENDING</code> hasta completarla en la consola.</li>
+<li><strong>Reconstruir en cada entorno.</strong> Rompe el principio de artefacto único.</li>
+<li><strong>Guardar secretos en variables de entorno &quot;porque el build es privado&quot;.</strong> Son visibles con <code>BatchGetProjects</code> y <code>BatchGetBuilds</code>.</li>
+<li><strong>Dar al rol de build permisos de batch.</strong> Permitiría que un build lance otros.</li>
+</ol>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Source stage falla con conexión nueva</td>
+<td>Conexión <code>PENDING</code> o falta <code>UseConnection</code></td>
+<td>Completarla en la consola; revisar el service role y el prefijo del ARN</td>
+</tr>
+<tr>
+<td>El pipeline ya no arranca con los commits</td>
+<td>Polling desactivado tras 30 días de inactividad, o regla de EventBridge ausente</td>
+<td>Migrar a eventos</td>
+</tr>
+<tr>
+<td>La regla coincide pero el pipeline no arranca</td>
+<td>El rol de la regla no tiene <code>codepipeline:StartPipelineExecution</code></td>
+<td>Corregir el rol del target</td>
+</tr>
+<tr>
+<td>Cada commit crea dos ejecuciones</td>
+<td><code>PollForSourceChanges</code> no está en <code>false</code></td>
+<td>Ponerlo en <code>false</code></td>
+</tr>
+<tr>
+<td><code>AccessDenied</code> de S3 en la cuenta destino</td>
+<td>Falta bucket policy, identity policy o KMS</td>
+<td>Revisar los tres; un fallo de KMS suele verse como <code>AccessDenied</code> en <code>GetObject</code></td>
+</tr>
+<tr>
+<td><code>not authorized to perform: iam:PassRole</code></td>
+<td>El rol llamante no puede entregar el rol de ejecución</td>
+<td>Añadir <code>iam:PassRole</code> al rol de la action</td>
+</tr>
+<tr>
+<td><code>CodeDeployToECS</code> supera el tamaño</td>
+<td>Artefacto mayor de 3 MB</td>
+<td>Artefacto secundario con solo los ficheros necesarios</td>
+</tr>
+<tr>
+<td>CodeBuild falla en <code>DOWNLOAD_SOURCE</code> con <code>Parameter does not exist</code></td>
+<td>Falta <code>ssm:GetParameters</code>, o nombre fuera de <code>/CodeBuild/</code> con rol autogenerado</td>
+<td>Ampliar la política</td>
+</tr>
+<tr>
+<td><code>Cannot connect to the Docker daemon</code></td>
+<td>Privileged mode desactivado</td>
+<td>Activarlo</td>
+</tr>
+<tr>
+<td>Timeout descargando paquetes en VPC</td>
+<td>Subnet pública o sin NAT</td>
+<td>Subnet privada con NAT, o VPC endpoints</td>
+</tr>
+<tr>
+<td><code>BUILD_CONTAINER_UNABLE_TO_PULL_IMAGE</code></td>
+<td>Permisos de ECR, imagen grande para el disco, límite de Docker Hub</td>
+<td>Según el mensaje: repository policy, cómputo mayor o ECR</td>
+</tr>
+<tr>
+<td>Un comando no ve la variable del anterior</td>
+<td>Buildspec <code>version: 0.1</code></td>
+<td>Usar <code>0.2</code></td>
+</tr>
+<tr>
+<td>La action de Lambda queda en progreso</td>
+<td>No se llama a la API de resultado, o Lambda en VPC sin salida al endpoint</td>
+<td>Añadir la llamada; NAT o VPC endpoint</td>
+</tr>
+<tr>
+<td>Builds en <code>QUEUED</code> mucho rato</td>
+<td>Cuota de builds concurrentes</td>
+<td>Pedir aumento, fleet o cómputo Lambda</td>
+</tr>
+<tr>
+<td>El estado del build no aparece en GitHub</td>
+<td><code>ReportBuildStatus</code> desactivado o usuario sin escritura</td>
+<td>Activarlo y revisar permisos</td>
+</tr>
+</tbody></table></div>
+<p>Orden de diagnóstico: <code>get-pipeline-state</code> para localizar la action, <code>list-action-executions</code> para el error, los logs de CodeBuild para el comando y CloudTrail para ver qué identidad recibió el <code>AccessDenied</code>.</p>
+<h2 id="12-laboratorio-opcional">12. Laboratorio opcional</h2>
+<p><strong>Coste</strong>: bajo, pero no nulo. CodeBuild cobra por minuto, una CMK cobra por mes y S3 por almacenamiento. Borra todo al terminar.</p>
+<p>Objetivo: pipeline V2 con source S3, build con tests, aprobación y despliegue de un stack.</p>
+<ol>
+<li>Crea un bucket de source con versioning y activa sus eventos hacia EventBridge.</li>
+<li>Prepara <code>app.zip</code> con <code>buildspec.yml</code> y <code>template.yaml</code> (por ejemplo, un topic SNS).</li>
+<li>Crea el proyecto de CodeBuild con un service role mínimo.</li>
+<li>Crea el pipeline: Source (S3, <code>PollForSourceChanges: false</code>), Build, Approval y Deploy con CloudFormation (<code>CHANGE_SET_REPLACE</code> y <code>CHANGE_SET_EXECUTE</code>).</li>
+<li>Crea la regla de EventBridge con un rol que permita <code>codepipeline:StartPipelineExecution</code>.</li>
+<li>Provoca fallos y observa: un test que devuelve 1 con un <code>echo</code> en <code>post_build</code>, quitar <code>iam:PassRole</code>, quitar el permiso sobre un parámetro.</li>
+<li>Pon el pipeline en <code>QUEUED</code>, sube tres versiones seguidas y compara con <code>SUPERSEDED</code>.</li>
+<li>Lanza un rollback del stage Deploy: <code>aws codepipeline rollback-stage</code>.</li>
+</ol>
+<p>Limpieza:</p>
+<pre><code class="hljs">aws cloudformation delete-stack <span class="hljs-attr">--stack-name</span> lab-app
+aws codepipeline delete-pipeline <span class="hljs-attr">--name</span> lab-pipeline
+aws codebuild delete-project <span class="hljs-attr">--name</span> lab-build
+aws events remove-targets <span class="hljs-attr">--rule</span> lab-source <span class="hljs-attr">--ids</span> 1
+aws events delete-rule <span class="hljs-attr">--name</span> lab-source
+aws s3 rb s3://lab-artifacts-111122223333 <span class="hljs-attr">--force</span>   <span class="hljs-comment"># con versioning, borra antes todas las versiones</span></code></pre>
+<h2 id="13-repaso-rapido">13. Repaso rápido</h2>
+<ul>
+<li>Source actions solo en el primer stage; mínimo dos stages.</li>
+<li>V2: triggers, variables de pipeline, <code>QUEUED</code>, <code>PARALLEL</code>, rollback, conditions, retry automático, Commands.</li>
+<li>Aprobación manual: 7 días por defecto, de 5 minutos a 60 días. Permiso <code>PutApprovalResult</code>.</li>
+<li>Lambda invoke: <code>PutJobSuccessResult</code> o <code>PutJobFailureResult</code>; 20 minutos sin respuesta, 24 horas en total con <code>continuationToken</code>.</li>
+<li>Timeouts de action: CloudFormation 3 días, CodeDeploy 5 días, CodeBuild 36 horas, Step Functions 7 días, Commands 55 minutos.</li>
+<li>Polling: máximo 300 pipelines, se desactiva a los 30 días de inactividad.</li>
+<li>50 ejecuciones concurrentes en <code>QUEUED</code> y <code>PARALLEL</code>.</li>
+<li>Rollback de stage: no en source, no en <code>PARALLEL</code>, no entre versiones de estructura, no hacia otro rollback.</li>
+<li>Cross-account: CMK, key policy, bucket policy, rol con trust, <code>AssumeRole</code>. Para CloudFormation y similares, <code>PassRole</code>.</li>
+<li>El rol de ejecución de CloudFormation no necesita acceso al bucket para la plantilla; el rol de la action sí.</li>
+<li>Cross-Region: un bucket y una clave por Region, en la cuenta del pipeline. No para source ni custom.</li>
+<li>Artefactos: 256 MB CloudFormation, 512 MB Beanstalk, 3 MB <code>CodeDeployToECS</code>.</li>
+<li>CodeBuild: <code>post_build</code> corre si falla <code>build</code>; no corre si falla <code>install</code> o <code>pre_build</code>.</li>
+<li>Precedencia de variables: <code>StartBuild</code>, proyecto, buildspec.</li>
+<li>Caché local incompatible con VPC. Docker necesita privileged. VPC necesita NAT.</li>
+<li>Cómputo Lambda en CodeBuild: 15 minutos, sin Docker, VPC ni caché.</li>
+<li>CodeCommit: proteger ramas con <code>codecommit:References</code>; pull requests por EventBridge; 10 triggers por repositorio.</li>
+<li>CodeConnections: <code>PENDING</code> hasta completar en consola; Bitbucket Server no admitido.</li>
+<li>OIDC de GitHub: <code>aud</code> = <code>sts.amazonaws.com</code>, <code>sub</code> acotado, <code>id-token: write</code>.</li>
+<li>Secrets Manager rota; Parameter Store no. 4 KB standard, 8 KB advanced.</li>
+</ul>
+<h2 id="14-fuentes">14. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/pipeline-types-planning.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/pipeline-types-planning.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works-conditions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works-conditions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-conditions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-conditions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-rollback.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-rollback.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-retry.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-retry.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/execution-modes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/execution-modes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/pipeline-requirements.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/pipeline-requirements.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-filter.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-filter.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/reference-variables.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/reference-variables.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-valid-providers.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-valid-providers.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/reference-action-artifacts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/reference-action-artifacts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/change-detection-methods.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/change-detection-methods.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/detect-state-changes-cloudwatch-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/detect-state-changes-cloudwatch-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-invoke-lambda-function.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-invoke-lambda-function.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-Lambda.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-Lambda.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-Commands.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-Commands.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodeBuild.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodeBuild.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CloudFormation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CloudFormation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodestarConnectionSource.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodestarConnectionSource.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-create-custom-action.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-create-custom-action.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals-iam-permissions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals-iam-permissions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-create-cross-region.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-create-cross-region.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/S3-artifact-encryption.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/S3-artifact-encryption.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/codepipeline-codecommit-repository" target="_blank" rel="noopener">https://repost.aws/knowledge-center/codepipeline-codecommit-repository</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/view-build-details-phases.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/devops/enforcing-zero-trust-dependency-policies-in-aws-codebuild-with-jfrog-curation/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/devops/enforcing-zero-trust-dependency-policies-in-aws-codebuild-with-jfrog-curation/</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/batch-build.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/batch-build.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/caching-local.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/caching-local.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/caching-s3.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/caching-s3.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/vpc-support.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/vpc-support.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/lambda.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/lambda.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/fleets.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/fleets.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/github-webhook.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/github-webhook.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/action-runner-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/action-runner-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/troubleshooting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/history.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/history.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/devops/aws-codecommit-returns-to-general-availability/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/devops/aws-codecommit-returns-to-general-availability/</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/how-to-conditional-branch.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/how-to-conditional-branch.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/approval-rule-templates.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/approval-rule-templates.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/how-to-create-pull-request-approval-rule.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/how-to-create-pull-request-approval-rule.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/how-to-notify.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/how-to-notify.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/monitoring-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/monitoring-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/cross-account.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/cross-account.html</a></li>
+<li><a href="https://docs.aws.amazon.com/dtconsole/latest/userguide/rename.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/dtconsole/latest/userguide/rename.html</a></li>
+<li><a href="https://docs.aws.amazon.com/dtconsole/latest/userguide/connections-share.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/dtconsole/latest/userguide/connections-share.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-codeconnections-connection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-codeconnections-connection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html</a></li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/codeguru-reviewer-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/codeguru-reviewer-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/v1/reference/codeguru-security/index.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cli/v1/reference/codeguru-security/index.html</a></li>
+<li><a href="https://aws.amazon.com/proton/" target="_blank" rel="noopener">https://aws.amazon.com/proton/</a></li>
+<li><a href="https://aws.amazon.com/blogs/containers/announcing-the-end-of-support-for-the-aws-copilot-cli/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/containers/announcing-the-end-of-support-for-the-aws-copilot-cli/</a></li>
+<li><a href="https://aws.amazon.com/about-aws/whats-new/2025/10/aws-service-availability/" target="_blank" rel="noopener">https://aws.amazon.com/about-aws/whats-new/2025/10/aws-service-availability/</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/seamlessly-off-board-from-aws-opsworks-stacks-by-detaching-resources/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/seamlessly-off-board-from-aws-opsworks-stacks-by-detaching-resources/</a></li>
+<li><a href="https://aws.amazon.com/blogs/devops/amazon-q-developer-end-of-support-announcement/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/devops/amazon-q-developer-end-of-support-announcement/</a></li>
+<li><a href="https://aws.amazon.com/es/codestar/features/" target="_blank" rel="noopener">https://aws.amazon.com/es/codestar/features/</a></li>
+<li><a href="https://docs.github.com/en/actions/reference/security/oidc" target="_blank" rel="noopener">https://docs.github.com/en/actions/reference/security/oidc</a></li>
+<li><a href="https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens" target="_blank" rel="noopener">https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="01-sdlc-pipelines-cicd"> Capítulo estudiado</label><div class="pn"><a href="00b-plan-y-estrategia.html">Anterior: Plan de estudio y estrategia de examen</a><a href="02-sdlc-testing.html">Siguiente: Pruebas automatizadas en pipelines de CI/CD</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</a><a class="d3" href="#mapa-mental-del-flujo">Mapa mental del flujo</a><a class="d2" href="#2-conceptos-de-sdlc">2. Conceptos de SDLC</a><a class="d3" href="#2-1-fases">2.1 Fases</a><a class="d3" href="#2-2-ci-continuous-delivery-y-continuous-deployment">2.2 CI, continuous delivery y continuous deployment</a><a class="d3" href="#2-3-estrategias-de-branching">2.3 Estrategias de branching</a><a class="d3" href="#2-4-patrones-de-pipeline-segun-cuentas">2.4 Patrones de pipeline según cuentas</a><a class="d2" href="#3-aws-codepipeline-a-fondo">3. AWS CodePipeline a fondo</a><a class="d3" href="#3-1-componentes">3.1 Componentes</a><a class="d3" href="#3-2-v1-frente-a-v2">3.2 V1 frente a V2</a><a class="d3" href="#3-3-actions-y-proveedores">3.3 Actions y proveedores</a><a class="d3" href="#3-4-como-arranca-un-pipeline">3.4 Cómo arranca un pipeline</a><a class="d3" href="#3-5-triggers-y-filtros-v2">3.5 Triggers y filtros (V2)</a><a class="d3" href="#3-6-variables">3.6 Variables</a><a class="d3" href="#3-7-modos-de-ejecucion">3.7 Modos de ejecución</a><a class="d3" href="#3-8-artifacts-artifact-store-y-kms">3.8 Artifacts, artifact store y KMS</a><a class="d3" href="#3-9-aprobacion-manual">3.9 Aprobación manual</a><a class="d3" href="#3-10-retry-stop-y-rollback">3.10 Retry, stop y rollback</a><a class="d3" href="#3-11-stage-conditions-v2">3.11 Stage conditions (V2)</a><a class="d3" href="#3-12-lambda-invoke-action">3.12 Lambda invoke action</a><a class="d3" href="#3-13-custom-actions">3.13 Custom actions</a><a class="d3" href="#3-14-eventos-y-notificaciones">3.14 Eventos y notificaciones</a><a class="d2" href="#4-pipelines-cross-account-y-cross-region">4. Pipelines cross-account y cross-Region</a><a class="d3" href="#4-1-las-piezas-en-cross-account">4.1 Las piezas en cross-account</a><a class="d3" href="#4-2-los-dos-roles-de-la-action-de-cloudformation">4.2 Los dos roles de la action de CloudFormation</a><a class="d3" href="#4-3-restricciones-cross-account">4.3 Restricciones cross-account</a><a class="d3" href="#4-4-source-en-otra-cuenta">4.4 Source en otra cuenta</a><a class="d3" href="#4-5-cross-region">4.5 Cross-Region</a><a class="d2" href="#5-aws-codebuild-a-fondo">5. AWS CodeBuild a fondo</a><a class="d3" href="#5-1-modelo-de-ejecucion">5.1 Modelo de ejecución</a><a class="d3" href="#5-2-que-pasa-cuando-falla-una-fase">5.2 Qué pasa cuando falla una fase</a><a class="d3" href="#5-3-buildspec-completo-comentado">5.3 Buildspec completo comentado</a><a class="d3" href="#5-4-artefactos-y-sources-multiples">5.4 Artefactos y sources múltiples</a><a class="d3" href="#5-5-cache">5.5 Caché</a><a class="d3" href="#5-6-docker-y-privileged-mode">5.6 Docker y privileged mode</a><a class="d3" href="#5-7-codebuild-en-una-vpc">5.7 CodeBuild en una VPC</a><a class="d3" href="#5-8-computo-y-fleets">5.8 Cómputo y fleets</a><a class="d3" href="#5-9-batch-builds">5.9 Batch builds</a><a class="d3" href="#5-10-service-role-webhooks-y-runners">5.10 Service role, webhooks y runners</a><a class="d2" href="#6-repositorios-de-codigo">6. Repositorios de código</a><a class="d3" href="#6-1-codecommit">6.1 CodeCommit</a><a class="d3" href="#6-2-codeconnections-con-github-gitlab-y-bitbucket">6.2 CodeConnections con GitHub, GitLab y Bitbucket</a><a class="d3" href="#6-3-github-actions-con-oidc-hacia-aws">6.3 GitHub Actions con OIDC hacia AWS</a><a class="d2" href="#7-secretos-en-build-y-despliegue">7. Secretos en build y despliegue</a><a class="d2" href="#8-estado-actual-de-otros-servicios-del-exam-guide">8. Estado actual de otros servicios del exam guide</a><a class="d2" href="#9-tablas-de-decision">9. Tablas de decisión</a><a class="d2" href="#10-trampas-tipicas">10. Trampas típicas</a><a class="d2" href="#11-troubleshooting">11. Troubleshooting</a><a class="d2" href="#12-laboratorio-opcional">12. Laboratorio opcional</a><a class="d2" href="#13-repaso-rapido">13. Repaso rápido</a><a class="d2" href="#14-fuentes">14. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

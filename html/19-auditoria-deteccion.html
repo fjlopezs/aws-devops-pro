@@ -1,0 +1,1287 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>19. Auditoría, detección y respuesta de seguridad | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html" class="on" aria-current="page">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="19-auditoria-deteccion-y-respuesta-de-seguridad">19. Auditoría, detección y respuesta de seguridad</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p>Task statement <strong>6.3: Implement security monitoring and auditing solutions</strong> (dominio 6, 17 %).</p>
+<p>Conocimientos: servicios de auditoría (CloudTrail, AWS Config, VPC Flow Logs, CloudFormation drift detection), servicios para identificar vulnerabilidades y eventos (GuardDuty, Inspector, IAM Access Analyzer, Config) y amenazas comunes (tráfico web inseguro, access keys expuestas, buckets S3 públicos o sin cifrar).</p>
+<p>Skills: implementar auditoría robusta, alertar sobre eventos anómalos, configurar el logging de servicios y aplicaciones, y analizar logs, métricas y findings.</p>
+<p>La mitad de estas preguntas se resuelve sabiendo <strong>qué servicio responde a qué pregunta</strong>:</p>
+<pre><code class="hljs"> ¿Quién hizo qué llamada API y cuándo?          CloudTrail
+ ¿Cómo estaba/está configurado el recurso?      AWS Config
+ ¿Qué IP habló con qué IP y puerto?             VPC Flow Logs
+ ¿Hay comportamiento malicioso?                 GuardDuty
+ ¿Hay software vulnerable?                      Amazon Inspector
+ ¿Hay datos sensibles en S3?                    Macie
+ ¿Está compartido con alguien externo?          IAM Access Analyzer
+ ¿Cómo empezó y hasta dónde llegó?              Amazon Detective
+ ¿Cómo voy frente a CIS/PCI? ¿Todo junto?       Security Hub CSPM / Security Hub
+ ¿Logs de seguridad normalizados para mi SIEM?  Security Lake</code></pre>
+<h2 id="2-aws-cloudtrail-a-fondo">2. AWS CloudTrail a fondo</h2>
+<h3 id="2-1-tipos-de-eventos">2.1 Tipos de eventos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Ejemplos</th>
+<th>Por defecto en un trail</th>
+<th>Coste</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Management events</strong></td>
+<td><code>RunInstances</code>, <code>CreateRole</code>, <code>ConsoleLogin</code></td>
+<td>Sí</td>
+<td>Primera copia en S3 sin cargo; copias extra con cargo</td>
+</tr>
+<tr>
+<td><strong>Data events</strong></td>
+<td>S3 <code>GetObject</code>, Lambda <code>Invoke</code>, DynamoDB <code>GetItem</code></td>
+<td><strong>No</strong></td>
+<td>Por evento</td>
+</tr>
+<tr>
+<td><strong>Network activity events</strong></td>
+<td>Llamadas que cruzan un VPC endpoint, incluidas las denegadas por la endpoint policy</td>
+<td>No</td>
+<td>Por evento</td>
+</tr>
+<tr>
+<td><strong>Insights events</strong></td>
+<td>Picos anómalos de volumen o de errores</td>
+<td>No</td>
+<td>Por evento analizado</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Event history</strong>: 90 días de management events por Región, sin crear nada. No incluye data events, no sirve para retención ni consulta entre cuentas.</li>
+<li>&quot;¿Quién descargó este objeto?&quot; necesita <strong>data events</strong> de S3. No se pueden recuperar hacia atrás: si no estaban activos, no hay registro (salvo S3 server access logs).</li>
+<li>Con <strong>advanced event selectors</strong> filtras por <code>eventName</code>, <code>resources.ARN</code>, <code>readOnly</code> y otros. Así registras solo escrituras en un prefijo concreto y controlas el coste.</li>
+<li><strong>Insights</strong> crea una línea base; tarda hasta 36 horas en dar resultados. Analiza management events y ahora también data events.</li>
+<li>Los eventos de KMS son management events de mucho volumen; se pueden excluir.</li>
+</ul>
+<pre><code class="hljs">aws cloudtrail put-event-selectors <span class="hljs-attr">--trail-name</span> org-trail <span class="hljs-attr">--advanced-event-selectors</span> <span class="hljs-string">&#x27;[
+  {&quot;Name&quot;:&quot;Management&quot;,&quot;FieldSelectors&quot;:[{&quot;Field&quot;:&quot;eventCategory&quot;,&quot;Equals&quot;:[&quot;Management&quot;]}]},
+  {&quot;Name&quot;:&quot;Borrados y escrituras en el bucket critico&quot;,&quot;FieldSelectors&quot;:[
+    {&quot;Field&quot;:&quot;eventCategory&quot;,&quot;Equals&quot;:[&quot;Data&quot;]},
+    {&quot;Field&quot;:&quot;resources.type&quot;,&quot;Equals&quot;:[&quot;AWS::S3::Object&quot;]},
+    {&quot;Field&quot;:&quot;readOnly&quot;,&quot;Equals&quot;:[&quot;false&quot;]},
+    {&quot;Field&quot;:&quot;resources.ARN&quot;,&quot;StartsWith&quot;:[&quot;arn:aws:s3:::amzn-s3-demo-bucket/&quot;]}]}]&#x27;</span></code></pre>
+<h3 id="2-2-organization-trail">2.2 Organization trail</h3>
+<p>Un trail creado en la management account (o por un <strong>delegated administrator</strong> de CloudTrail) que registra todas las cuentas, <strong>incluidas las que se unan después</strong>.</p>
+<ul>
+<li>Las cuentas miembro lo ven pero <strong>no pueden modificarlo, pararlo ni borrarlo</strong>.</li>
+<li>Requiere all features y trusted access para CloudTrail.</li>
+<li>Hazlo <strong>multi-Region</strong>: cubre Regiones futuras y eventos de servicios globales (IAM, STS global, CloudFront), que se registran en us-east-1.</li>
+<li>El bucket va en la cuenta de <strong>Log Archive</strong>. Los objetos quedan bajo <code>AWSLogs/&lt;org-id&gt;/&lt;account-id&gt;/CloudTrail/&lt;region&gt;/...</code>.</li>
+</ul>
+<p>Bucket policy para el trail de organización. Observa que el ARN del trail usa el ID de la <strong>management account</strong>, aunque el bucket esté en otra:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AclCheck&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudtrail.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:GetBucketAcl&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-org-trail&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ManagementAccountWrite&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudtrail.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-org-trail/AWSLogs/111122223333/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;s3:x-amz-acl&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;bucket-owner-full-control&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;OrganizationWrite&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudtrail.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:PutObject&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-org-trail/AWSLogs/o-exampleorgid/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;s3:x-amz-acl&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;bucket-owner-full-control&quot;</span><span class="hljs-punctuation">,</span>
+          <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyInsecureTransport&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-org-trail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;arn:aws:s3:::amzn-s3-demo-org-trail/*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Bool&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SecureTransport&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="2-3-integridad-de-los-logs">2.3 Integridad de los logs</h3>
+<p>Con <strong>log file integrity validation</strong>:</p>
+<ol>
+<li>CloudTrail calcula un hash SHA-256 de cada fichero entregado.</li>
+<li>Cada <strong>hora</strong> entrega un <strong>digest file</strong> con los hashes de los ficheros de esa hora, firmado con una private key (RSA) propia de cada Región.</li>
+<li>Cada digest incluye la firma del anterior: forman una <strong>cadena</strong>. Borrar o alterar uno se detecta.</li>
+</ol>
+<pre><code class="hljs">aws cloudtrail update-trail <span class="hljs-attr">--name</span> org-trail <span class="hljs-attr">--enable-log-file-validation</span>
+aws cloudtrail validate-logs \
+  <span class="hljs-attr">--trail-arn</span> arn:aws:cloudtrail:us-east-1:111122223333:trail/org-trail \
+  <span class="hljs-attr">--start-time</span> 2026-12-01T00:00:00Z <span class="hljs-attr">--end-time</span> 2026-12-02T00:00:00Z <span class="hljs-attr">--verbose</span></code></pre>
+<p>La validación <strong>detecta</strong> manipulación, <strong>no la impide</strong>. Para impedirla: Object Lock en compliance mode, cuenta separada, bucket policy restrictiva y SCP. Un enunciado &quot;prove that logs have not been modified&quot; pide validation; &quot;prevent deletion&quot; pide Object Lock o MFA Delete.</p>
+<h3 id="2-4-cifrado-con-kms">2.4 Cifrado con KMS</h3>
+<p>SSE-KMS en el trail exige:</p>
+<ul>
+<li>La key en la <strong>misma Región que el bucket</strong>.</li>
+<li>Key policy que permita a <code>cloudtrail.amazonaws.com</code> <code>kms:GenerateDataKey*</code> y <code>kms:DescribeKey</code>, condicionado con <code>aws:SourceArn</code> y el encryption context <code>aws:cloudtrail:arn</code>.</li>
+<li><code>kms:Decrypt</code> para quien lea, además de permisos S3. Es una separación útil: el equipo que administra el bucket no puede leer los logs.</li>
+</ul>
+<h3 id="2-5-proteccion-en-capas">2.5 Protección en capas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Riesgo</th>
+<th>Control</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Un admin de cuenta para el logging</td>
+<td>Organization trail + SCP sobre <code>cloudtrail:StopLogging</code>, <code>DeleteTrail</code>, <code>UpdateTrail</code>, <code>PutEventSelectors</code></td>
+</tr>
+<tr>
+<td>Borrar los ficheros</td>
+<td>Cuenta Log Archive, Object Lock, versioning, MFA Delete</td>
+</tr>
+<tr>
+<td>Alterar los ficheros</td>
+<td>Integrity validation</td>
+</tr>
+<tr>
+<td>Leer datos sensibles</td>
+<td>SSE-KMS con key policy restrictiva</td>
+</tr>
+<tr>
+<td>Exponer el bucket</td>
+<td>Block Public Access, Access Analyzer</td>
+</tr>
+<tr>
+<td>Que no te enteres</td>
+<td>EventBridge y GuardDuty <code>Stealth:IAMUser/CloudTrailLoggingDisabled</code></td>
+</tr>
+<tr>
+<td>Coste a largo plazo</td>
+<td>Lifecycle a S3 Glacier</td>
+</tr>
+</tbody></table></div>
+<p>Remediación automática si alguien para el trail:</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">TrailStopped:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Events::Rule</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">EventPattern:</span>
+        <span class="hljs-attr">source:</span> [<span class="hljs-string">aws.cloudtrail</span>]
+        <span class="hljs-attr">detail-type:</span> [<span class="hljs-string">&quot;AWS API Call via CloudTrail&quot;</span>]
+        <span class="hljs-attr">detail:</span>
+          <span class="hljs-attr">eventSource:</span> [<span class="hljs-string">cloudtrail.amazonaws.com</span>]
+          <span class="hljs-attr">eventName:</span> [<span class="hljs-string">StopLogging</span>, <span class="hljs-string">DeleteTrail</span>, <span class="hljs-string">UpdateTrail</span>]
+      <span class="hljs-attr">Targets:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">restart</span>
+          <span class="hljs-attr">Arn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">RestartLoggingFunction.Arn</span>   <span class="hljs-comment"># llama a StartLogging</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">notify</span>
+          <span class="hljs-attr">Arn:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">SecurityTopic</span>
+  <span class="hljs-attr">AllowInvoke:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Permission</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">RestartLoggingFunction</span>
+      <span class="hljs-attr">Action:</span> <span class="hljs-string">lambda:InvokeFunction</span>
+      <span class="hljs-attr">Principal:</span> <span class="hljs-string">events.amazonaws.com</span>
+      <span class="hljs-attr">SourceArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">TrailStopped.Arn</span></code></pre>
+<p>Existe también la regla de Config <code>cloudtrail-enabled</code> (periódica) con remediación. EventBridge es más rápido; Config también cubre el caso &quot;nunca se activó&quot;.</p>
+<h3 id="2-6-alertas-eventbridge-o-metric-filters">2.6 Alertas: EventBridge o metric filters</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>EventBridge</th>
+<th>CloudWatch Logs + metric filter + alarma</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Latencia</td>
+<td>Casi inmediata</td>
+<td>Minutos (entrega del trail + período de la alarma)</td>
+</tr>
+<tr>
+<td>Mejor para</td>
+<td>Reaccionar a <strong>un evento</strong> concreto</td>
+<td><strong>Umbrales y conteos</strong> (&quot;más de 5 AccessDenied en 5 minutos&quot;)</td>
+</tr>
+<tr>
+<td>Acción</td>
+<td>Lambda, SSM, Step Functions, SNS...</td>
+<td>SNS y acciones de alarma, incluida Lambda</td>
+</tr>
+<tr>
+<td>Contexto en el aviso</td>
+<td>El evento completo</td>
+<td>Solo que la alarma cambió de estado</td>
+</tr>
+<tr>
+<td>Requisito</td>
+<td>Un trail activo para <code>AWS API Call via CloudTrail</code></td>
+<td>Trail que entregue a CloudWatch Logs</td>
+</tr>
+</tbody></table></div>
+<p>Detalles que cuestan puntos:</p>
+<ul>
+<li><strong>IAM y otros servicios globales</strong> emiten sus eventos en <strong>us-east-1</strong>. Una regla sobre <code>CreateAccessKey</code> en eu-west-1 no se dispara nunca. Crea la regla en us-east-1 (y si hace falta, reenvía a otro bus).</li>
+<li>Las reglas normales <strong>no reciben eventos read-only</strong> (<code>Get*</code>, <code>List*</code>, <code>Describe*</code>). Hay que usar el estado <code>ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS</code>.</li>
+<li>Los <strong>data events</strong> de S3 llegan a EventBridge solo si un trail los registra. Para reaccionar a objetos nuevos es más barato activar S3 Event Notifications a EventBridge.</li>
+</ul>
+<p>Patrones de metric filter habituales:</p>
+<pre><code class="hljs"># Uso del root user
+{ $.userIdentity.type = &quot;Root&quot; &amp;&amp; $.userIdentity.invokedBy NOT EXISTS &amp;&amp; $.eventType != &quot;AwsServiceEvent&quot; }
+
+# Login de consola sin MFA (con federación puede dar falsos positivos)
+{ ($.eventName = &quot;ConsoleLogin&quot;) &amp;&amp; ($.additionalEventData.MFAUsed != &quot;Yes&quot;) &amp;&amp; ($.responseElements.ConsoleLogin = &quot;Success&quot;) }
+
+# Llamadas denegadas
+{ ($.errorCode = &quot;*UnauthorizedOperation&quot;) || ($.errorCode = &quot;AccessDenied*&quot;) }
+
+# Cambios en security groups
+{ ($.eventName = AuthorizeSecurityGroupIngress) || ($.eventName = AuthorizeSecurityGroupEgress) || ($.eventName = RevokeSecurityGroupIngress) || ($.eventName = RevokeSecurityGroupEgress) || ($.eventName = CreateSecurityGroup) || ($.eventName = DeleteSecurityGroup) }</code></pre>
+<p>EventBridge para un login del root:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.signin&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS Console Sign In via CloudTrail&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;userIdentity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Root&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="2-7-cloudtrail-lake">2.7 CloudTrail Lake</h3>
+<p>Almacén gestionado e inmutable (<em>event data stores</em>) con consultas SQL, federación con Athena, dashboards e ingesta de Config y de fuentes externas.</p>
+<p><strong>Estado actual</strong>: CloudTrail Lake <strong>está cerrado a clientes nuevos desde el 31 de mayo de 2026</strong>. Los existentes siguen; una organization event data store cubre también cuentas nuevas. AWS recomienda <strong>CloudWatch</strong> (Logs con ingestión y normalización a OCSF) como alternativa. Los trails, Insights y event history <strong>no</strong> cambian. El examen todavía puede ofrecerlo como respuesta a &quot;consultar con SQL actividad de varias cuentas sin infraestructura&quot;. Las alternativas válidas hoy: Athena sobre S3, CloudWatch Logs Insights o Security Lake.</p>
+<h3 id="2-8-consultar-con-athena">2.8 Consultar con Athena</h3>
+<pre><code class="hljs"><span class="hljs-comment">-- ¿Qué hizo esta access key? Particiona por cuenta, Región y fecha</span>
+<span class="hljs-keyword">SELECT</span> eventtime, eventsource, eventname, awsregion, sourceipaddress,
+       errorcode, useridentity.arn
+<span class="hljs-keyword">FROM</span> cloudtrail_logs
+<span class="hljs-keyword">WHERE</span> useridentity.accesskeyid <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;AKIAIOSFODNN7EXAMPLE&#x27;</span>
+  <span class="hljs-keyword">AND</span> &quot;timestamp&quot; <span class="hljs-keyword">BETWEEN</span> <span class="hljs-string">&#x27;2026/12/20&#x27;</span> <span class="hljs-keyword">AND</span> <span class="hljs-string">&#x27;2026/12/26&#x27;</span>
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> eventtime;
+
+<span class="hljs-comment">-- Quién abrió un security group a Internet</span>
+<span class="hljs-keyword">SELECT</span> eventtime, useridentity.arn, requestparameters
+<span class="hljs-keyword">FROM</span> cloudtrail_logs
+<span class="hljs-keyword">WHERE</span> eventname <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;AuthorizeSecurityGroupIngress&#x27;</span>
+  <span class="hljs-keyword">AND</span> requestparameters <span class="hljs-keyword">LIKE</span> <span class="hljs-string">&#x27;%0.0.0.0/0%&#x27;</span>
+  <span class="hljs-keyword">AND</span> &quot;timestamp&quot; <span class="hljs-operator">&gt;=</span> <span class="hljs-string">&#x27;2026/12/01&#x27;</span>;</code></pre>
+<p>(<code>timestamp</code> es la columna de partición de la tabla con partition projection; el nombre depende de tu DDL.)</p>
+<p>Con la misma información en Logs Insights:</p>
+<pre><code class="hljs">fields eventTime, eventName, sourceIPAddress, errorCode
+| filter userIdentity.accessKeyId = &quot;AKIAIOSFODNN7EXAMPLE&quot;
+| stats count(*) as n by eventName, errorCode
+| sort n desc</code></pre>
+<h2 id="3-aws-config-para-compliance">3. AWS Config para compliance</h2>
+<p>Config graba <strong>configuration items</strong>: cómo está cada recurso, sus relaciones y su historial. Complementa a CloudTrail: Config dice <em>qué</em> cambió y CloudTrail <em>quién</em>.</p>
+<ul>
+<li><strong>Reglas</strong>: managed, custom con Lambda, y custom policy con Guard. Se evalúan por cambio de configuración o de forma periódica.</li>
+<li><strong>Modos</strong>: <em>detective</em> (sobre lo existente) y <em>proactive</em> (antes de desplegar, invocado desde un pipeline o hook). Config <strong>por sí solo no bloquea</strong> nada.</li>
+<li><strong>Remediación</strong>: documento de SSM Automation, manual o automática, con reintentos.</li>
+<li><strong>Conformance packs</strong>: reglas y remediaciones empaquetadas, desplegables en la organización.</li>
+<li><strong>Aggregator</strong>: vista multi-cuenta y multi-Región. Solo lectura.</li>
+<li><strong>Advanced queries</strong>: SQL sobre el estado actual.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-keyword">SELECT</span> resourceId, accountId, awsRegion
+<span class="hljs-keyword">WHERE</span> resourceType <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;AWS::EC2::Volume&#x27;</span> <span class="hljs-keyword">AND</span> configuration.encrypted <span class="hljs-operator">=</span> <span class="hljs-literal">false</span></code></pre>
+<p>Reglas que aparecen en seguridad:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Regla</th>
+<th>Comprueba</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>s3-bucket-public-read-prohibited</code>, <code>s3-bucket-level-public-access-prohibited</code></td>
+<td>Buckets públicos</td>
+</tr>
+<tr>
+<td><code>s3-bucket-ssl-requests-only</code></td>
+<td>Bucket policy que obliga TLS</td>
+</tr>
+<tr>
+<td><code>encrypted-volumes</code>, <code>rds-storage-encrypted</code></td>
+<td>Cifrado</td>
+</tr>
+<tr>
+<td><code>restricted-ssh</code>, <code>vpc-sg-open-only-to-authorized-ports</code></td>
+<td>Puertos abiertos</td>
+</tr>
+<tr>
+<td><code>access-keys-rotated</code>, <code>iam-user-mfa-enabled</code>, <code>root-account-mfa-enabled</code></td>
+<td>Identidad</td>
+</tr>
+<tr>
+<td><code>cloudtrail-enabled</code>, <code>cloud-trail-log-file-validation-enabled</code></td>
+<td>Auditoría</td>
+</tr>
+<tr>
+<td><code>vpc-flow-logs-enabled</code></td>
+<td>Flow logs</td>
+</tr>
+<tr>
+<td><code>ec2-imdsv2-check</code></td>
+<td>IMDSv2</td>
+</tr>
+<tr>
+<td><code>acm-certificate-expiration-check</code></td>
+<td>Certificados</td>
+</tr>
+<tr>
+<td><code>cloudformation-stack-drift-detection-check</code></td>
+<td>Drift</td>
+</tr>
+<tr>
+<td><code>required-tags</code>, <code>approved-amis-by-id</code></td>
+<td>Gobierno</td>
+</tr>
+</tbody></table></div>
+<p>Avisar por EventBridge cuando algo pasa a no conforme:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.config&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Config Rules Compliance Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;messageType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ComplianceChangeNotification&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;newEvaluationResult&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;complianceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;NON_COMPLIANT&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h2 id="4-drift-detection">4. Drift detection</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Nivel</th>
+<th>Herramienta</th>
+<th>Detecta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Stack de CloudFormation</td>
+<td><code>detect-stack-drift</code></td>
+<td>Propiedades cambiadas fuera del template (<code>IN_SYNC</code>, <code>DRIFTED</code>, <code>NOT_CHECKED</code>)</td>
+</tr>
+<tr>
+<td>StackSet</td>
+<td><code>detect-stack-set-drift</code></td>
+<td>Lo mismo en todas las instancias</td>
+</tr>
+<tr>
+<td>Continuo</td>
+<td>Config <code>cloudformation-stack-drift-detection-check</code></td>
+<td><code>NON_COMPLIANT</code> si <code>DRIFTED</code> o si no pudo comprobar</td>
+</tr>
+<tr>
+<td>Landing zone</td>
+<td>Control Tower</td>
+<td>SCPs, OUs o cuentas alteradas</td>
+</tr>
+<tr>
+<td>Estado del SO</td>
+<td>State Manager, Patch Manager</td>
+<td>Desviación en instancias</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Drift detection de CloudFormation es <strong>bajo demanda</strong>: por eso se automatiza con la regla de Config o con EventBridge Scheduler.</li>
+<li>Solo compara propiedades <strong>definidas explícitamente</strong> en el template y solo recursos compatibles. No corrige nada: se corrige actualizando el template, volviendo a aplicar, o importando.</li>
+<li>La regla de Config necesita un role (<code>cloudformationRoleArn</code>) con permiso para detectar drift y leer los recursos.</li>
+</ul>
+<h2 id="5-vpc-flow-logs">5. VPC Flow Logs</h2>
+<h3 id="5-1-que-registran">5.1 Qué registran</h3>
+<p>Metadatos de flujos IP a nivel de VPC, subnet o ENI. <strong>No</strong> el contenido (para eso, VPC Traffic Mirroring).</p>
+<p>Registro por defecto (versión 2):</p>
+<pre><code class="hljs">version account-id     interface-id srcaddr    dstaddr   srcport dstport protocol packets bytes start      end        action log-status
+2       111122223333   eni-0abc     203.0.113.5 10.0.1.10 51432  22      6        3       180   1766700000 1766700060 REJECT OK</code></pre>
+<p><code>protocol</code> 6 = TCP, 17 = UDP, 1 = ICMP. <code>log-status</code>: <code>OK</code>, <code>NODATA</code> (sin tráfico) y <code>SKIPDATA</code> (se saltaron registros por capacidad interna).</p>
+<p>Campos custom que valen la pena:</p>
+<ul>
+<li><code>pkt-srcaddr</code>, <code>pkt-dstaddr</code>: IP <strong>original</strong> del paquete, imprescindibles detrás de NAT gateway o Transit Gateway. <code>srcaddr</code>/<code>dstaddr</code> muestran la IP de la ENI intermedia.</li>
+<li><code>flow-direction</code>, <code>traffic-path</code> (por dónde salió; solo en egress), <code>tcp-flags</code>, <code>vpc-id</code>, <code>subnet-id</code>, <code>instance-id</code>, <code>pkt-dst-aws-service</code>.</li>
+</ul>
+<h3 id="5-2-configuracion-y-limites">5.2 Configuración y límites</h3>
+<ul>
+<li><strong>Destinos</strong>: CloudWatch Logs (necesita IAM role), S3 (texto o <strong>Parquet</strong>, con particiones por hora y compatibles con Hive) y Firehose.</li>
+<li><strong>Aggregation interval</strong>: 10 minutos por defecto o 1 minuto. En instancias Nitro es siempre de 1 minuto o menos.</li>
+<li><strong>No se puede modificar</strong> un flow log: hay que borrarlo y crearlo de nuevo para añadir campos.</li>
+<li><strong>No capturan</strong>: tráfico al DNS de Amazon, a IMDS (169.254.169.254), al Time Sync Service, DHCP, activación de licencias de Windows, tráfico a la IP reservada del router por defecto, ni tráfico espejado.</li>
+<li>No son tiempo real: unos 5 minutos a CloudWatch Logs y unos 10 a S3, best effort.</li>
+</ul>
+<p><strong>Interpretar ACCEPT/REJECT</strong>:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Lo que ves</th>
+<th>Causa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Entrada <code>REJECT</code></td>
+<td>SG o NACL de entrada lo bloquea</td>
+</tr>
+<tr>
+<td>Entrada <code>ACCEPT</code> y salida <code>REJECT</code></td>
+<td>La <strong>NACL</strong> bloquea la respuesta (el SG es stateful y no lo haría)</td>
+</tr>
+<tr>
+<td>Nada</td>
+<td>El tráfico no llega: routing, DNS, o el firewall anterior</td>
+</tr>
+<tr>
+<td>Todo <code>ACCEPT</code> y no conecta</td>
+<td>Problema en el SO o la aplicación</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-3-consultas-en-athena">5.3 Consultas en Athena</h3>
+<pre><code class="hljs"><span class="hljs-comment">-- Top de orígenes rechazados hacia SSH/RDP</span>
+<span class="hljs-keyword">SELECT</span> srcaddr, dstport, <span class="hljs-built_in">count</span>(<span class="hljs-operator">*</span>) <span class="hljs-keyword">AS</span> intentos
+<span class="hljs-keyword">FROM</span> vpc_flow_logs
+<span class="hljs-keyword">WHERE</span> action <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;REJECT&#x27;</span> <span class="hljs-keyword">AND</span> dstport <span class="hljs-keyword">IN</span> (<span class="hljs-number">22</span>, <span class="hljs-number">3389</span>) <span class="hljs-keyword">AND</span> <span class="hljs-keyword">day</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;2026/12/25&#x27;</span>
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> srcaddr, dstport
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> intentos <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">20</span>;
+
+<span class="hljs-comment">-- Posible exfiltración: volumen saliente por instancia a IPs públicas</span>
+<span class="hljs-keyword">SELECT</span> instance_id, pkt_dstaddr, <span class="hljs-built_in">sum</span>(bytes) <span class="hljs-operator">/</span> <span class="hljs-number">1e9</span> <span class="hljs-keyword">AS</span> gb
+<span class="hljs-keyword">FROM</span> vpc_flow_logs
+<span class="hljs-keyword">WHERE</span> flow_direction <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;egress&#x27;</span> <span class="hljs-keyword">AND</span> <span class="hljs-keyword">day</span> <span class="hljs-operator">=</span> <span class="hljs-string">&#x27;2026/12/25&#x27;</span>
+  <span class="hljs-keyword">AND</span> <span class="hljs-keyword">NOT</span> regexp_like(pkt_dstaddr, <span class="hljs-string">&#x27;^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)&#x27;</span>)
+<span class="hljs-keyword">GROUP</span> <span class="hljs-keyword">BY</span> instance_id, pkt_dstaddr
+<span class="hljs-keyword">ORDER</span> <span class="hljs-keyword">BY</span> gb <span class="hljs-keyword">DESC</span>
+LIMIT <span class="hljs-number">20</span>;</code></pre>
+<p>Usa <strong>partition projection</strong> por cuenta, Región y día para no mantener particiones ni escanear todo.</p>
+<p>Otros logs que se combinan: Resolver query logs (DNS), Transit Gateway Flow Logs, ALB access logs (a S3), CloudFront, WAF, S3 server access logs y audit logs de EKS.</p>
+<h2 id="6-amazon-guardduty">6. Amazon GuardDuty</h2>
+<h3 id="6-1-fuentes-y-protection-plans">6.1 Fuentes y protection plans</h3>
+<p>Detección gestionada de amenazas. <strong>No necesita agentes ni que habilites flow logs, DNS logs o CloudTrail</strong>: usa copias independientes. No aporta esos logs para que los consultes.</p>
+<ul>
+<li><strong>Fuentes base</strong>: CloudTrail management events, VPC Flow Logs y DNS query logs (los del Resolver de Amazon; si usas otro DNS, GuardDuty no ve esas consultas).</li>
+<li><strong>Protection plans</strong> opcionales:</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Plan</th>
+<th>Analiza</th>
+<th>Detecta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>S3 Protection</td>
+<td>Data events de S3</td>
+<td>Exfiltración, borrado anómalo</td>
+</tr>
+<tr>
+<td>EKS Protection</td>
+<td>Audit logs de Kubernetes</td>
+<td>Abuso de la API de Kubernetes</td>
+</tr>
+<tr>
+<td>Runtime Monitoring</td>
+<td>Agente en EC2, ECS (incluido Fargate) y EKS</td>
+<td>Procesos, reverse shells, cryptomining</td>
+</tr>
+<tr>
+<td>Malware Protection for EC2</td>
+<td>Snapshots de EBS, sin agente</td>
+<td>Malware; por finding o bajo demanda</td>
+</tr>
+<tr>
+<td>Malware Protection for S3</td>
+<td>Objetos nuevos</td>
+<td>Malware; puede etiquetar el objeto</td>
+</tr>
+<tr>
+<td>RDS Protection</td>
+<td>Actividad de login</td>
+<td>Fuerza bruta, accesos anómalos</td>
+</tr>
+<tr>
+<td>Lambda Protection</td>
+<td>Actividad de red de funciones</td>
+<td>Comunicación con C2, minería</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Extended Threat Detection</strong>: activado por defecto y sin coste. Correlaciona señales en una ventana móvil de 24 horas y genera findings de <strong>attack sequence</strong> con severidad Critical (<code>AttackSequence:IAM/CompromisedCredentials</code>, <code>AttackSequence:S3/CompromisedData</code>...). Mejora cuantos más planes actives.</li>
+</ul>
+<h3 id="6-2-findings">6.2 Findings</h3>
+<p>Formato: <code>ThreatPurpose:ResourceType/ThreatFamily.Mechanism!Artifact</code>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Finding</th>
+<th>Significado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS</code></td>
+<td>Credenciales del role de una instancia usadas desde una IP fuera de AWS</td>
+</tr>
+<tr>
+<td><code>UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.InsideAWS</code></td>
+<td>Usadas desde otra cuenta de AWS</td>
+</tr>
+<tr>
+<td><code>CryptoCurrency:EC2/BitcoinTool.B!DNS</code></td>
+<td>La instancia consulta dominios de minería</td>
+</tr>
+<tr>
+<td><code>Backdoor:EC2/C&amp;CActivity.B!DNS</code></td>
+<td>Comunicación con un command and control</td>
+</tr>
+<tr>
+<td><code>Recon:EC2/PortProbeUnprotectedPort</code></td>
+<td>Un puerto abierto está siendo sondeado</td>
+</tr>
+<tr>
+<td><code>UnauthorizedAccess:EC2/SSHBruteForce</code></td>
+<td>Fuerza bruta SSH</td>
+</tr>
+<tr>
+<td><code>Stealth:IAMUser/CloudTrailLoggingDisabled</code></td>
+<td>Alguien paró o borró un trail</td>
+</tr>
+<tr>
+<td><code>Policy:S3/BucketAnonymousAccessGranted</code></td>
+<td>Un bucket quedó accesible de forma anónima</td>
+</tr>
+<tr>
+<td><code>Policy:IAMUser/RootCredentialUsage</code></td>
+<td>Uso del root user</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Retención: <strong>90 días</strong>. Para más, export a S3 (cifrado con KMS, requiere bucket policy y key policy).</li>
+<li>A <strong>EventBridge</strong>: los nuevos, casi en tiempo real (unos 5 minutos). Las <strong>repeticiones</strong> del mismo finding, cada <strong>6 horas</strong> por defecto; el administrador puede bajar a 1 hora o 15 minutos. &quot;Las notificaciones de findings repetidos llegan tarde&quot;: este ajuste.</li>
+<li><strong>Suppression rules</strong>: archivan automáticamente los que coinciden. Los suprimidos <strong>no</strong> van a EventBridge, S3, Security Hub ni Detective, y no participan en attack sequences. Suprimir de más te deja ciego.</li>
+<li><strong>Trusted IP lists</strong> y <strong>threat lists</strong>: sin findings para IPs de confianza; con findings para las maliciosas.</li>
+</ul>
+<h3 id="6-3-multi-cuenta">6.3 Multi-cuenta</h3>
+<p>La management account designa un <strong>delegated administrator por Región</strong>, que habilita GuardDuty para todas las cuentas (<code>ALL</code>) o las nuevas (<code>NEW</code>), configura planes y ve todos los findings. Los eventos de EventBridge también se agregan en la cuenta administradora: <strong>una sola regla por Región</strong> basta. Las cuentas miembro no pueden deshabilitarlo. Actívalo en <strong>todas</strong> las Regiones habilitadas, uses o no esa Región: es donde un atacante minaría sin que mires.</p>
+<h3 id="6-4-respuesta-automatica">6.4 Respuesta automática</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.guardduty&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;GuardDuty Finding&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;severity&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;numeric&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;&gt;=&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-number">7</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;resourceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Instance&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<div class="dg"><pre class="mermaid">flowchart LR
+  G[&quot;GuardDuty&quot;] --&gt; E[&quot;EventBridge&quot;] --&gt; S[&quot;Step Functions&quot;]:::key
+  S --&gt; A[&quot;Lambda: snapshot de los&lt;br/&gt;volúmenes y tags forenses&quot;]
+  S --&gt; B[&quot;Lambda: security group&lt;br/&gt;de cuarentena&quot;]
+  S --&gt; C[&quot;Lambda: revocar&lt;br/&gt;sesiones del role&quot;]
+  S --&gt; D[&quot;SNS / ticket&lt;br/&gt;a guardia&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>GuardDuty <strong>detecta, no bloquea</strong>. Cualquier opción que diga que GuardDuty &quot;bloquea la IP&quot; sin una automatización es falsa. Para la acción de red: Lambda que actualiza un IP set de WAF, una NACL o un rule group de Network Firewall.</p>
+<h2 id="7-amazon-inspector">7. Amazon Inspector</h2>
+<h3 id="7-1-inspector-actual">7.1 Inspector actual</h3>
+<p>Gestión continua de <strong>vulnerabilidades</strong> (CVEs) y exposición de red.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Objetivo</th>
+<th>Cómo</th>
+<th>Rescan</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>EC2, agent-based</strong></td>
+<td>SSM Agent con la instancia gestionada</td>
+<td>Al instalar o actualizar paquetes y al publicarse un CVE</td>
+</tr>
+<tr>
+<td><strong>EC2, agentless</strong></td>
+<td>Snapshots de EBS (ext3, ext4, xfs)</td>
+<td>Cada 24 horas</td>
+</tr>
+<tr>
+<td><strong>ECR</strong></td>
+<td>Enhanced scanning: sistema operativo y paquetes de lenguaje</td>
+<td>Al hacer push y con cada CVE nuevo, según la duración de rescan (por último uso y por push o pull)</td>
+</tr>
+<tr>
+<td><strong>Lambda standard</strong></td>
+<td>Dependencias de la función y layers</td>
+<td>Al actualizar y con CVEs nuevos</td>
+</tr>
+<tr>
+<td><strong>Lambda code scanning</strong></td>
+<td>Código propio: inyección, secretos</td>
+<td>Al actualizar</td>
+</tr>
+<tr>
+<td><strong>Code Security</strong></td>
+<td>Repositorios (SAST, SCA, IaC)</td>
+<td>En push, PR, programado o a demanda</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><strong>Hybrid scanning</strong>: con agente donde haya SSM y agentless para el resto. Una instancia &quot;no escaneada&quot; en modo agent-based suele tener un problema de SSM (role, agente o red).</li>
+<li><strong>Inspector score</strong>: ajusta el CVSS al contexto (por ejemplo, si el puerto es alcanzable).</li>
+<li><strong>CIS scans</strong>: benchmarks CIS del sistema operativo, a demanda o programados.</li>
+<li><strong>SBOM</strong>: exportación a S3 en CycloneDX o SPDX.</li>
+<li><strong>Suppression rules</strong>, findings a EventBridge y Security Hub, delegated administrator con auto-enable.</li>
+<li><strong>Network reachability</strong> en EC2: puertos accesibles desde Internet, sin enviar tráfico.</li>
+</ul>
+<p><strong>CI/CD</strong>: <code>inspector-sbomgen</code> genera el SBOM y la <strong>Inspector Scan API</strong> devuelve las vulnerabilidades <strong>antes</strong> de publicar la imagen. Hay plugins para Jenkins, GitHub Actions, GitLab, TeamCity y una acción de CodePipeline.</p>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>
+<span class="hljs-attr">env:</span>
+  <span class="hljs-attr">variables:</span> { <span class="hljs-attr">MAX_CRITICAL:</span> <span class="hljs-string">&quot;0&quot;</span> }
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">build</span> <span class="hljs-string">-t</span> <span class="hljs-string">app:$CODEBUILD_RESOLVED_SOURCE_VERSION</span> <span class="hljs-string">.</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">./inspector-sbomgen</span> <span class="hljs-string">container</span> <span class="hljs-string">--image</span> <span class="hljs-string">app:$CODEBUILD_RESOLVED_SOURCE_VERSION</span> <span class="hljs-string">-o</span> <span class="hljs-string">sbom.json</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">aws</span> <span class="hljs-string">inspector-scan</span> <span class="hljs-string">scan-sbom</span> <span class="hljs-string">--sbom</span> <span class="hljs-string">file://sbom.json</span> <span class="hljs-string">--output-format</span> <span class="hljs-string">INSPECTOR</span> <span class="hljs-string">&gt;</span> <span class="hljs-string">scan.json</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">|
+        CRIT=$(jq &#x27;[.sbom.vulnerabilities[]? | select(.severity==&quot;critical&quot;)] | length&#x27; scan.json)
+        echo &quot;Vulnerabilidades críticas: $CRIT&quot;
+        test &quot;$CRIT&quot; -le &quot;$MAX_CRITICAL&quot;    # exit code distinto de cero detiene el pipeline</span></code></pre>
+<p>La forma exacta del JSON de salida depende del <code>output-format</code>: comprueba los campos con una ejecución real antes de poner el gate (sin verificar en este capítulo).</p>
+<p><strong>ECR basic frente a enhanced</strong>: basic escanea solo paquetes del sistema operativo, al hacer push o manual; enhanced (Inspector) añade paquetes de lenguaje y escaneo continuo. &quot;Detectar CVEs publicados <strong>después</strong> del push&quot; = enhanced con continuous scanning.</p>
+<p><strong>Inspector no parchea.</strong> Eso es Patch Manager: finding, EventBridge, SSM Automation que ejecuta <code>AWS-RunPatchBaseline</code>.</p>
+<h3 id="7-2-inspector-classic">7.2 Inspector Classic</h3>
+<p>El exam guide todavía menciona &quot;Amazon Inspector and common assessment templates&quot;: es el lenguaje de <strong>Classic</strong>, con <em>assessment targets</em>, <em>assessment templates</em> (rules packages, duración, SNS) y <em>assessment runs</em>, y agente propio. Rules packages: Common Vulnerabilities and Exposures, CIS Benchmarks, Network Reachability y Security Best Practices.</p>
+<p><strong>Estado actual</strong>: Inspector Classic terminó el <strong>20 de mayo de 2026</strong> y está en <em>full shutdown</em>. Si una pregunta habla de assessment templates, razona con el modelo antiguo: se programaba con EventBridge y notificaba por SNS. En la práctica todo es el Inspector nuevo: continuo, sin templates y con SSM Agent en lugar del agente propio.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Classic</th>
+<th>Actual</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Ejecución</td>
+<td>Runs programados</td>
+<td>Continua</td>
+</tr>
+<tr>
+<td>Agente</td>
+<td>Propio</td>
+<td>SSM Agent o agentless</td>
+</tr>
+<tr>
+<td>Cobertura</td>
+<td>Solo EC2</td>
+<td>EC2, ECR, Lambda, código</td>
+</tr>
+<tr>
+<td>Multi-cuenta</td>
+<td>No</td>
+<td>Organizations</td>
+</tr>
+</tbody></table></div>
+<h2 id="8-amazon-detective">8. Amazon Detective</h2>
+<p>Investiga <strong>después</strong> de la detección. Construye un <em>behavior graph</em> con hasta <strong>un año</strong> de CloudTrail, VPC Flow Logs y findings de GuardDuty; opcionalmente, audit logs de EKS y findings de Security Hub CSPM. No tienes que habilitar esos logs.</p>
+<ul>
+<li>Responde: ¿esta IP había aparecido antes?, ¿qué más hizo este role?, ¿qué findings están relacionados (<em>finding groups</em>)?</li>
+<li>Desde un finding de GuardDuty o Security Hub se pivota a Detective; funciona mejor si la <strong>cuenta administradora es la misma</strong> en los tres.</li>
+<li>GuardDuty era antes un requisito para habilitarlo; la documentación actual lo describe como fuente cuando la cuenta lo tiene activo.</li>
+<li>No corrige ni avisa. &quot;Root cause analysis of a security finding&quot; con mínimo esfuerzo = Detective. Con Athena también se puede, pero construyes tú las consultas.</li>
+</ul>
+<h2 id="9-security-hub-asff-y-ocsf">9. Security Hub, ASFF y OCSF</h2>
+<p>El capítulo de protección de datos y red explica la división <strong>Security Hub CSPM</strong> (el clásico, ASFF) y <strong>Security Hub</strong> (nuevo, OCSF). Aquí interesa el manejo de findings.</p>
+<p><strong>ASFF</strong>: campos que se usan en reglas:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Campo</th>
+<th>Valores</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Severity.Label</code></td>
+<td><code>INFORMATIONAL</code> a <code>CRITICAL</code></td>
+<td>Filtrar</td>
+</tr>
+<tr>
+<td><code>Workflow.Status</code></td>
+<td><code>NEW</code>, <code>NOTIFIED</code>, <code>SUPPRESSED</code>, <code>RESOLVED</code></td>
+<td>Estado de <strong>tu</strong> investigación</td>
+</tr>
+<tr>
+<td><code>RecordState</code></td>
+<td><code>ACTIVE</code>, <code>ARCHIVED</code></td>
+<td>Lo gestiona el proveedor</td>
+</tr>
+<tr>
+<td><code>Compliance.Status</code></td>
+<td><code>PASSED</code>, <code>FAILED</code>, <code>WARNING</code>, <code>NOT_AVAILABLE</code></td>
+<td>Resultado del control</td>
+</tr>
+<tr>
+<td><code>Compliance.SecurityControlId</code></td>
+<td><code>S3.8</code>, <code>IAM.6</code>...</td>
+<td>Identificar el control</td>
+</tr>
+<tr>
+<td><code>ProductName</code></td>
+<td>GuardDuty, Inspector, Macie...</td>
+<td>Origen</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Findings propios: <code>BatchImportFindings</code> (proveedores) y <code>BatchUpdateFindings</code> (clientes, para workflow y notas).</li>
+<li><strong>Cross-Region aggregation</strong>: una Región recibe los findings de las demás; una sola regla de EventBridge ahí los cubre.</li>
+<li>Diferencia clave: <strong>automation rules</strong> cambian campos; <strong>EventBridge</strong> ejecuta acciones; <strong>custom actions</strong> las lanza una persona.</li>
+</ul>
+<h2 id="10-amazon-security-lake">10. Amazon Security Lake</h2>
+<p>Centraliza logs de seguridad en <strong>tu</strong> S3, normalizados a <strong>OCSF</strong> y en Parquet (tablas Iceberg), con catálogo de Glue y Lake Formation.</p>
+<ul>
+<li><strong>Fuentes nativas</strong>: CloudTrail (management y data events de S3 y Lambda), EKS audit logs, Route 53 Resolver query logs, findings de Security Hub CSPM, VPC Flow Logs y WAF. También fuentes custom en OCSF. No tienes que configurar el logging en cada servicio, salvo CloudTrail management events, que requiere un trail de organización multi-Region.</li>
+<li><strong>Subscribers</strong>: <em>data access</em> (notificación de objetos nuevos por HTTPS o SQS, para un SIEM) y <em>query access</em> (Lake Formation, consulta con Athena).</li>
+<li><strong>Rollup Regions</strong>: consolidan varias Regiones.</li>
+<li>Delegated administrator, normalmente la cuenta de Log Archive.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio</th>
+<th>Guarda</th>
+<th>Para</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Security Hub</td>
+<td>Findings</td>
+<td>Priorizar y actuar</td>
+</tr>
+<tr>
+<td>Security Lake</td>
+<td><strong>Logs</strong> crudos normalizados, y findings</td>
+<td>Analítica, SIEM, retención</td>
+</tr>
+<tr>
+<td>Detective</td>
+<td>Grafo derivado</td>
+<td>Investigar</td>
+</tr>
+<tr>
+<td>CloudWatch Logs</td>
+<td>Logs operativos y de seguridad</td>
+<td>Alertas y consulta rápida</td>
+</tr>
+</tbody></table></div>
+<h2 id="11-otros-servicios">11. Otros servicios</h2>
+<h3 id="11-1-iam-access-analyzer">11.1 IAM Access Analyzer</h3>
+<p>Findings de acceso externo, interno y sin usar (detalle en el capítulo de identidad). En detección, su papel es avisar cuando una resource policy <strong>pasa a permitir</strong> acceso externo, sin que nadie haya accedido todavía.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.access-analyzer&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Access Analyzer Finding&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ACTIVE&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;isPublic&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-literal"><span class="hljs-keyword">true</span></span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="11-2-aws-trusted-advisor">11.2 AWS Trusted Advisor</h3>
+<p>Checks de coste, rendimiento, seguridad, tolerancia a fallos, límites y excelencia operativa.</p>
+<ul>
+<li>Con soporte Basic: checks de service limits y un grupo reducido de seguridad (permisos de buckets S3, puertos sin restringir en security groups, uso de IAM, MFA en root, snapshots públicos de EBS y RDS).</li>
+<li>El conjunto completo, la API y EventBridge requieren un plan de soporte superior. Los nombres actuales son <strong>Business Support+</strong>, <strong>Enterprise Support</strong> y <strong>Unified Operations</strong>; el examen puede decir &quot;Business or Enterprise&quot;.</li>
+<li>La API de soporte y sus eventos se usan desde <strong>us-east-1</strong>.</li>
+<li>El check de <strong>Exposed Access Keys</strong> busca keys en repositorios públicos.</li>
+<li>No es continuo ni configurable como Config. No es la respuesta para &quot;política propia de cumplimiento&quot;.</li>
+</ul>
+<h3 id="11-3-aws-audit-manager">11.3 AWS Audit Manager</h3>
+<p>Recoge <strong>evidencia</strong> de forma continua y la mapea a frameworks (SOC 2, PCI DSS, HIPAA, GDPR) para generar informes de auditoría.</p>
+<p><strong>Estado actual</strong>: en maintenance, <strong>cerrado a clientes nuevos desde el 30 de abril de 2026</strong>. Quien ya lo usaba sigue en la misma cuenta y Región. AWS sugiere <strong>conformance packs de Config</strong>. En el examen, &quot;automate evidence collection for auditors&quot; sigue siendo Audit Manager. <strong>AWS Artifact</strong> es otra cosa: descarga informes de cumplimiento <strong>de AWS</strong>, no tuyos.</p>
+<h3 id="11-4-aws-health">11.4 AWS Health</h3>
+<p>Avisa de incidencias, cambios programados y eventos de seguridad de tu cuenta, incluidos riesgos de credenciales expuestas. Regla de EventBridge con <code>source: aws.health</code>.</p>
+<h2 id="12-tabla-que-servicio-detecta-que">12. Tabla: qué servicio detecta qué</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Situación</th>
+<th>Detecta</th>
+<th>Corrige o previene</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Access key publicada en GitHub</td>
+<td>AWS Health, Trusted Advisor, GuardDuty si se usa</td>
+<td>Desactivar key; OIDC y roles</td>
+</tr>
+<tr>
+<td>Credenciales de instancia usadas desde fuera</td>
+<td>GuardDuty</td>
+<td>IMDSv2, revocar sesiones</td>
+</tr>
+<tr>
+<td>Trail desactivado</td>
+<td>GuardDuty, EventBridge, Config</td>
+<td>SCP, Lambda que reactiva</td>
+</tr>
+<tr>
+<td>Bucket público</td>
+<td>Config, Access Analyzer, Macie, GuardDuty, Security Hub CSPM</td>
+<td>Block Public Access + SCP</td>
+</tr>
+<tr>
+<td>PII en S3</td>
+<td>Macie</td>
+<td>Cuarentena automatizada</td>
+</tr>
+<tr>
+<td>Descargas masivas anómalas de S3</td>
+<td>GuardDuty S3 Protection</td>
+<td>Revocar credenciales</td>
+</tr>
+<tr>
+<td>CVE en una instancia o imagen</td>
+<td>Inspector</td>
+<td>Patch Manager, reconstruir imagen</td>
+</tr>
+<tr>
+<td>Vulnerabilidad en el código de Lambda</td>
+<td>Inspector code scanning</td>
+<td>Corregir código</td>
+</tr>
+<tr>
+<td>Puerto 22 abierto a todo Internet</td>
+<td>Config, Security Hub CSPM, Firewall Manager, Trusted Advisor</td>
+<td>Remediación de Config, Firewall Manager</td>
+</tr>
+<tr>
+<td>Cryptomining</td>
+<td>GuardDuty</td>
+<td>Aislar la instancia</td>
+</tr>
+<tr>
+<td>Malware en objetos subidos</td>
+<td>GuardDuty Malware Protection for S3</td>
+<td>Bloquear lectura por tag</td>
+</tr>
+<tr>
+<td>Permisos IAM sin usar</td>
+<td>Access Analyzer unused access</td>
+<td>Reducir la política</td>
+</tr>
+<tr>
+<td>Recurso compartido con otra cuenta</td>
+<td>Access Analyzer external access</td>
+<td>Corregir la resource policy</td>
+</tr>
+<tr>
+<td>Volumen sin cifrar</td>
+<td>Config, Security Hub CSPM</td>
+<td>Cifrado por defecto, SCP</td>
+</tr>
+<tr>
+<td>Cambio manual a un stack</td>
+<td>Drift detection, Config</td>
+<td>Reaplicar IaC</td>
+</tr>
+<tr>
+<td>Pico anómalo de llamadas API</td>
+<td>CloudTrail Insights, GuardDuty</td>
+<td>Según causa</td>
+</tr>
+<tr>
+<td>Tráfico rechazado a un puerto</td>
+<td>VPC Flow Logs</td>
+<td>SG/NACL</td>
+</tr>
+<tr>
+<td>Consultas a dominios maliciosos</td>
+<td>GuardDuty, DNS Firewall</td>
+<td>DNS Firewall en <code>BLOCK</code></td>
+</tr>
+<tr>
+<td>SQL injection</td>
+<td>Logs de WAF</td>
+<td>WAF</td>
+</tr>
+<tr>
+<td>Certificado a punto de caducar</td>
+<td>EventBridge de ACM, Config</td>
+<td>Validación DNS</td>
+</tr>
+<tr>
+<td>Violación de CIS o PCI</td>
+<td>Security Hub CSPM, conformance packs</td>
+<td>Remediación</td>
+</tr>
+</tbody></table></div>
+<h2 id="13-amenazas-comunes-y-respuesta-paso-a-paso">13. Amenazas comunes y respuesta paso a paso</h2>
+<h3 id="13-1-access-key-expuesta">13.1 Access key expuesta</h3>
+<p>Cuando AWS encuentra una key de un IAM user expuesta públicamente, puede adjuntar al usuario la política gestionada <strong><code>AWSCompromisedKeyQuarantineV3</code></strong>, que deniega acciones de alto riesgo, y abrir un caso de soporte. Reduce el daño, <strong>no</strong> termina el incidente. No la quites hasta acabar.</p>
+<ol>
+<li><strong>Contener</strong>: <em>desactivar</em> la key, no borrarla (es reversible y conserva el ID para investigar). Si una app depende de ella, crea y despliega otra primero, pero con uso malicioso confirmado manda la contención.</li>
+<li><strong>Cortar sesiones derivadas</strong>: desactivar la key no invalida las sesiones STS ya emitidas. Adjunta al user un <code>Deny *</code> y revoca sesiones en los roles que asumió.</li>
+<li><strong>Investigar</strong>: CloudTrail por <code>accessKeyId</code> en <strong>todas las Regiones</strong>. Busca <code>CreateUser</code>, <code>CreateAccessKey</code>, <code>CreateLoginProfile</code>, <code>AttachUserPolicy</code>, <code>RunInstances</code>, <code>CreateFunction</code>, cambios en trust policies. Usa Detective si está activo.</li>
+<li><strong>Erradicar</strong>: borra lo que creó el atacante (users, keys, roles, instancias, funciones, reglas).</li>
+<li><strong>Recuperar</strong>: credenciales nuevas, preferiblemente roles; comprueba el coste.</li>
+<li><strong>Prevenir</strong>: OIDC para CI/CD, Identity Center para personas, git-secrets o escaneo de secretos, SCP que niegue <code>iam:CreateAccessKey</code>.</li>
+</ol>
+<pre><code class="hljs">aws iam update-access-key <span class="hljs-attr">--user-name</span> ci <span class="hljs-attr">--access-key-id</span> AKIAIOSFODNN7EXAMPLE <span class="hljs-attr">--status</span> Inactive
+aws iam put-user-policy <span class="hljs-attr">--user-name</span> ci <span class="hljs-attr">--policy-name</span> DenyAll <span class="hljs-attr">--policy-document</span> \
+ <span class="hljs-string">&#x27;{&quot;Version&quot;:&quot;2012-10-17&quot;,&quot;Statement&quot;:[{&quot;Effect&quot;:&quot;Deny&quot;,&quot;Action&quot;:&quot;*&quot;,&quot;Resource&quot;:&quot;*&quot;}]}&#x27;</span>
+aws cloudtrail lookup-events <span class="hljs-attr">--region</span> us-east-1 \
+  <span class="hljs-attr">--lookup-attributes</span> AttributeKey=AccessKeyId,AttributeValue=AKIAIOSFODNN7EXAMPLE</code></pre>
+<p>Automatización: regla de EventBridge sobre AWS Health en la categoría de riesgo, que lanza Step Functions para desactivar la key, resumir CloudTrail y avisar.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.health&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS Health Event&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;RISK&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;eventTypeCode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS_RISK_CREDENTIALS_EXPOSED&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>(El <code>eventTypeCode</code> procede de conocimiento previo; no aparecía en las páginas consultadas: sin verificar.)</p>
+<h3 id="13-2-bucket-publico">13.2 Bucket público</h3>
+<ol>
+<li><strong>Contener</strong>: Block Public Access en el bucket (o en la cuenta, si nada debe ser público).</li>
+<li><strong>Alcance</strong>: ¿qué había dentro? Macie. ¿Quién lo leyó? CloudTrail data events o server access logs, buscando <code>userIdentity.accountId = anonymous</code>.</li>
+<li><strong>Causa</strong>: CloudTrail <code>PutBucketPolicy</code>, <code>PutBucketAcl</code>, <code>DeleteBucketPublicAccessBlock</code>.</li>
+<li><strong>Corregir</strong>: contenido web legítimo se sirve con CloudFront y OAC, no con bucket público.</li>
+<li><strong>Prevenir</strong>: BPA de cuenta + SCP; Config con remediación automática como red de seguridad.</li>
+</ol>
+<h3 id="13-3-instancia-ec2-comprometida">13.3 Instancia EC2 comprometida</h3>
+<p>El orden importa: <strong>preservar evidencia, aislar, investigar</strong>. No la termines primero.</p>
+<ol>
+<li><strong>Identificar</strong> con el finding de GuardDuty: instancia, role, IPs.</li>
+<li><strong>Evidencia</strong>: snapshots de EBS, metadatos y logs. Si necesitas la <strong>memoria</strong>, captúrala antes de apagar o reiniciar, con SSM Run Command.</li>
+<li><strong>Proteger</strong>: termination protection; shutdown behavior <code>stop</code>.</li>
+<li><strong>Sacarla de servicio</strong>: <em>detach</em> del Auto Scaling group (o suspender procesos), o el ASG la terminará al fallar el health check y perderás la evidencia; deregister del target group.</li>
+<li><strong>Aislar</strong>: sustituye <strong>todos</strong> los security groups por uno de aislamiento sin acceso general. <strong>Las conexiones ya rastreadas pueden seguir</strong>: añade una regla Deny en la NACL, sabiendo que afecta a toda la subnet y no al tráfico interno de esa subnet.</li>
+<li><strong>Credenciales</strong>: quita o restringe el instance profile <strong>y revoca las sesiones</strong> del role con <code>aws:TokenIssueTime</code>. Quitar el instance profile no invalida credenciales ya robadas.</li>
+<li><strong>Investigar</strong> en una cuenta forense: compartir el snapshot cifrado con una CMK, montar el volumen en modo lectura en una instancia limpia; Detective para el alcance.</li>
+<li><strong>Recuperar</strong>: reconstruir desde una AMI limpia y parcheada. Nunca &quot;limpiar&quot; y devolver a producción.</li>
+</ol>
+<pre><code class="hljs">aws ec2 create-snapshots <span class="hljs-attr">--instance-specification</span> InstanceId=i-0123456789abcdef0 \
+  <span class="hljs-attr">--tag-specifications</span> <span class="hljs-string">&#x27;ResourceType=snapshot,Tags=[{Key=incident,Value=IR-001}]&#x27;</span>
+aws ec2 modify-instance-attribute <span class="hljs-attr">--instance-id</span> i-0123456789abcdef0 <span class="hljs-attr">--disable-api-termination</span>
+aws autoscaling detach-instances <span class="hljs-attr">--instance-ids</span> i-0123456789abcdef0 \
+  <span class="hljs-attr">--auto-scaling-group-name</span> web <span class="hljs-attr">--no-should-decrement-desired-capacity</span>
+aws ec2 modify-instance-attribute <span class="hljs-attr">--instance-id</span> i-0123456789abcdef0 <span class="hljs-attr">--groups</span> sg-0isolation</code></pre>
+<h3 id="13-4-trafico-http-inseguro">13.4 Tráfico HTTP inseguro</h3>
+<ol>
+<li><strong>Detectar</strong>: Config <code>alb-http-to-https-redirection-check</code>, controles ELB y CloudFront de Security Hub CSPM, access logs con <code>type = http</code>, flow logs en el puerto 80.</li>
+<li><strong>Corregir</strong>: ACM; listener 443; listener 80 con redirect 301; en CloudFront, <code>redirect-to-https</code>; cabecera HSTS con una response headers policy; security policy con TLS 1.2 o superior.</li>
+<li><strong>S3</strong>: <code>Deny</code> con <code>aws:SecureTransport = false</code>; Config <code>s3-bucket-ssl-requests-only</code>.</li>
+<li><strong>Prevenir</strong>: cfn-guard, CloudFormation Hooks o controles proactivos que rechacen listeners HTTP sin redirect.</li>
+</ol>
+<h3 id="13-5-bucket-o-volumen-sin-cifrar">13.5 Bucket o volumen sin cifrar</h3>
+<p>En S3, desde 2023 los objetos nuevos siempre van cifrados; lo que se exige es el tipo (SSE-KMS con cierta key). En EBS: cifrado por defecto en todas las Regiones, Config <code>encrypted-volumes</code> para lo existente, y migración por snapshot.</p>
+<h2 id="14-arquitectura-de-alertas-centralizada">14. Arquitectura de alertas centralizada</h2>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph M[&quot;Cuentas miembro (todas las Regiones)&quot;]
+    CT[&quot;CloudTrail&lt;br/&gt;(org trail)&quot;]
+    CF[&quot;Config recorder&quot;]
+    GD[&quot;GuardDuty,&lt;br/&gt;Inspector, Macie,&lt;br/&gt;Access Analyzer&quot;]
+    EV[&quot;Eventos propios:&lt;br/&gt;EventBridge default bus&quot;]
+  end
+  LA[(&quot;&lt;b&gt;S3 Log Archive&lt;/b&gt;&lt;br/&gt;Object Lock, KMS&quot;)]
+  SL[(&quot;Security Lake&lt;br/&gt;(OCSF)&quot;)]
+  subgraph S[&quot;Cuenta de seguridad&quot;]
+    AG[&quot;Config&lt;br/&gt;Aggregator&quot;]
+    SH[&quot;&lt;b&gt;Security Hub CSPM&lt;/b&gt;&lt;br/&gt;home Region, agregación&quot;]:::key
+    EB[&quot;&lt;b&gt;EventBridge&lt;/b&gt; (bus central)&lt;br/&gt;reglas por severidad y tipo&quot;]:::key
+    AT[&quot;Athena sobre&lt;br/&gt;Log Archive&quot;]
+    DE[&quot;Detective&lt;br/&gt;(misma cuenta&lt;br/&gt;admin)&quot;]
+    R1[&quot;CRITICAL: SNS, PagerDuty,&lt;br/&gt;Amazon Q en chat&quot;]
+    R2[&quot;Conocido:&lt;br/&gt;SSM Automation&lt;br/&gt;cross-account&quot;]
+    R3[&quot;Todo: SQS y ticket&quot;]
+  end
+  CT --&gt; LA --&gt; AT
+  CT --&gt; SL
+  CF --&gt; AG
+  GD --&gt;|&quot;delegated admin&quot;| SH --&gt; EB
+  GD --&gt; DE
+  EV --&gt;|&quot;PutEvents&quot;| EB
+  EB --&gt; R1
+  EB --&gt; R2
+  EB --&gt; R3
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p><strong>Bus central de EventBridge</strong>: la resource policy permite <code>events:PutEvents</code> a la organización, y cada cuenta tiene una regla cuyo target es ese bus (con un role).</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowOrg&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;events:PutEvents&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:events:us-east-1:111122223333:event-bus/security&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Decisiones de diseño:</p>
+<ul>
+<li><strong>Delegated administrator, no management account</strong>: mínimo privilegio y los SCP sí aplican.</li>
+<li><strong>Log Archive separada de Security</strong>: quien investiga no puede borrar evidencia.</li>
+<li><strong>Despliegue de reglas por cuenta</strong> con StackSets service-managed y auto-deployment, para que las cuentas nuevas queden cubiertas.</li>
+<li><strong>DLQ</strong> en los targets de EventBridge y Lambda: una alerta perdida es un fallo silencioso.</li>
+<li><strong>SNS cifrado con CMK</strong>: la key policy debe permitir a <code>events.amazonaws.com</code> (o a CloudWatch) <code>kms:Decrypt</code> y <code>kms:GenerateDataKey*</code>. Con <code>alias/aws/sns</code> no se puede editar la política y los mensajes no llegan. Fallo clásico.</li>
+<li><strong>Agrupar por severidad</strong>: si todo avisa, nadie mira.</li>
+</ul>
+<h2 id="15-tablas-de-decision">15. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la otra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Registrar API de todas las cuentas, presentes y futuras, sin que se pueda parar</td>
+<td>Organization trail + SCP</td>
+<td>StackSets de trails: los admins locales pueden borrarlos</td>
+</tr>
+<tr>
+<td>Probar que los logs no se alteraron</td>
+<td>Integrity validation</td>
+<td>Object Lock previene, pero no es la prueba criptográfica de CloudTrail</td>
+</tr>
+<tr>
+<td>Impedir que se borren los logs durante 7 años</td>
+<td>Object Lock compliance</td>
+<td>Versioning solo no lo impide</td>
+</tr>
+<tr>
+<td>Quién descargó un objeto</td>
+<td>S3 data events</td>
+<td>Management events no incluyen <code>GetObject</code></td>
+</tr>
+<tr>
+<td>Aviso inmediato cuando se crea una access key</td>
+<td>EventBridge en us-east-1</td>
+<td>Metric filter: más lento; otra Región: no llega</td>
+</tr>
+<tr>
+<td>Aviso si hay más de N AccessDenied en 5 minutos</td>
+<td>Metric filter + alarma</td>
+<td>EventBridge no cuenta</td>
+</tr>
+<tr>
+<td>Amenazas sin agentes ni gestionar logs</td>
+<td>GuardDuty</td>
+<td>Athena sobre flow logs: hay que construirlo</td>
+</tr>
+<tr>
+<td>Vulnerabilidades en imágenes, también las nuevas tras el push</td>
+<td>Inspector / ECR enhanced</td>
+<td>ECR basic no es continuo</td>
+</tr>
+<tr>
+<td>Bloquear la imagen antes de publicarla</td>
+<td>Inspector en CI con Scan API</td>
+<td>El escaneo de ECR ocurre después del push</td>
+</tr>
+<tr>
+<td>Investigar la causa raíz de un finding</td>
+<td>Detective</td>
+<td>GuardDuty solo da el finding</td>
+</tr>
+<tr>
+<td>Enviar logs normalizados a un SIEM externo</td>
+<td>Security Lake con data access</td>
+<td>Security Hub solo tiene findings</td>
+</tr>
+<tr>
+<td>Demostrar cumplimiento con PCI</td>
+<td>Security Hub CSPM o conformance pack</td>
+<td>Trusted Advisor no cubre estándares</td>
+</tr>
+<tr>
+<td>Cambios en stacks fuera de IaC, de forma continua</td>
+<td>Config <code>cloudformation-stack-drift-detection-check</code></td>
+<td>Drift manual no es continuo</td>
+</tr>
+<tr>
+<td>Inspeccionar contenido de paquetes</td>
+<td>Traffic Mirroring o Network Firewall</td>
+<td>Flow logs no tienen payload</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-trampas-tipicas">16. Trampas típicas</h2>
+<ul>
+<li><strong>GuardDuty o Security Hub &quot;bloquean&quot; o &quot;corrigen&quot;</strong>: no sin automatización.</li>
+<li><strong>&quot;Habilita VPC Flow Logs para que GuardDuty funcione&quot;</strong>: innecesario.</li>
+<li><strong>Event history como archivo</strong>: 90 días, solo management events.</li>
+<li><strong>Integrity validation evita el borrado</strong>: no, lo detecta.</li>
+<li><strong>Terminar la instancia comprometida</strong> como primer paso: destruye evidencia.</li>
+<li><strong>Cambiar la trust policy</strong> para cortar una sesión robada: no la corta.</li>
+<li><strong>Regla de EventBridge para IAM fuera de us-east-1</strong>: no se dispara.</li>
+<li><strong>EventBridge y <code>Describe*</code></strong>: no llegan por defecto.</li>
+<li><strong>Config aggregator para desplegar reglas</strong>: solo lee.</li>
+<li><strong>Macie en RDS</strong> o <strong>Inspector para malware</strong>: ninguno de los dos.</li>
+<li><strong>Añadir un campo a un flow log</strong>: hay que recrearlo.</li>
+<li><strong>Confundir Audit Manager con Artifact</strong>.</li>
+</ul>
+<h2 id="17-troubleshooting">17. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CloudTrail no entrega en el bucket</td>
+<td>Bucket policy sin el prefijo o <code>aws:SourceArn</code> erróneo; key policy</td>
+<td>Corregir; <code>aws cloudtrail get-trail-status</code> muestra el último error</td>
+</tr>
+<tr>
+<td>Cuentas miembro sin logs en un trail de organización</td>
+<td>Trusted access deshabilitado o falta la ruta <code>AWSLogs/o-.../</code></td>
+<td>Habilitar y corregir la política</td>
+</tr>
+<tr>
+<td>Regla de EventBridge no salta</td>
+<td>Región, evento read-only, sin trail, patrón mal escrito</td>
+<td>Probar con <code>test-event-pattern</code>; métricas <code>MatchedEvents</code> y <code>FailedInvocations</code></td>
+</tr>
+<tr>
+<td>Regla coincide pero no llega el SNS</td>
+<td>Topic policy o CMK sin permiso para <code>events.amazonaws.com</code></td>
+<td>Corregir política y key policy</td>
+</tr>
+<tr>
+<td>Regla de Config en <code>No results</code></td>
+<td>El recorder no graba ese tipo o está parado</td>
+<td>Revisar recorder y role</td>
+</tr>
+<tr>
+<td>Remediación automática falla</td>
+<td><code>AutomationAssumeRole</code> sin permisos o sin confiar en <code>ssm.amazonaws.com</code></td>
+<td>Revisar la ejecución en SSM Automation</td>
+</tr>
+<tr>
+<td>Inspector: instancia sin escanear</td>
+<td>No está gestionada por SSM</td>
+<td>Role con <code>AmazonSSMManagedInstanceCore</code>, red a SSM, o modo hybrid</td>
+</tr>
+<tr>
+<td>GuardDuty no ve consultas DNS</td>
+<td>DNS propio en lugar del Resolver de Amazon</td>
+<td>Reenviar a través del Resolver</td>
+</tr>
+<tr>
+<td>Flow logs vacíos en CloudWatch</td>
+<td>IAM role sin permisos o trust a <code>vpc-flow-logs.amazonaws.com</code></td>
+<td>Corregir el role y recrear</td>
+</tr>
+<tr>
+<td>Flow logs muestran siempre la IP del NAT</td>
+<td>Faltan <code>pkt-srcaddr</code>/<code>pkt-dstaddr</code></td>
+<td>Recrear con formato custom</td>
+</tr>
+<tr>
+<td>Findings repetidos llegan tarde</td>
+<td>Frecuencia de 6 horas</td>
+<td>Bajar a 15 minutos en la cuenta administradora</td>
+</tr>
+<tr>
+<td>Avisos duplicados de Security Hub</td>
+<td>Regla sin <code>detail-type</code></td>
+<td>Filtrar <code>Imported</code> o <code>Findings Imported V2</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="18-laboratorio-opcional">18. Laboratorio opcional</h2>
+<p>Coste: GuardDuty tiene prueba de 30 días por cuenta y Región; después cobra por volumen. El segundo trail de management events y los data events cobran por evento. Usa una cuenta de pruebas.</p>
+<pre><code class="hljs"><span class="hljs-comment"># 1. GuardDuty y un finding de muestra</span>
+DET=$(aws guardduty create-detector <span class="hljs-attr">--enable</span> <span class="hljs-attr">--finding-publishing-frequency</span> FIFTEEN_MINUTES \
+      <span class="hljs-attr">--query</span> DetectorId <span class="hljs-attr">--output</span> text)
+TOPIC=$(aws sns create-topic <span class="hljs-attr">--name</span> sec-lab <span class="hljs-attr">--query</span> TopicArn <span class="hljs-attr">--output</span> text)
+aws sns subscribe <span class="hljs-attr">--topic-arn</span> <span class="hljs-variable">$TOPIC</span> <span class="hljs-attr">--protocol</span> email <span class="hljs-attr">--notification-endpoint</span> tu-correo@example.com
+
+<span class="hljs-comment"># 2. Regla para severidad alta</span>
+aws events put-rule <span class="hljs-attr">--name</span> gd-high <span class="hljs-attr">--event-pattern</span> \
+ <span class="hljs-string">&#x27;{&quot;source&quot;:[&quot;aws.guardduty&quot;],&quot;detail-type&quot;:[&quot;GuardDuty Finding&quot;],&quot;detail&quot;:{&quot;severity&quot;:[{&quot;numeric&quot;:[&quot;&gt;=&quot;,7]}]}}&#x27;</span>
+aws sns set-topic-attributes <span class="hljs-attr">--topic-arn</span> <span class="hljs-variable">$TOPIC</span> <span class="hljs-attr">--attribute-name</span> Policy <span class="hljs-attr">--attribute-value</span> \
+ <span class="hljs-string">&quot;{\&quot;Version\&quot;:\&quot;2012-10-17\&quot;,\&quot;Statement\&quot;:[{\&quot;Effect\&quot;:\&quot;Allow\&quot;,\&quot;Principal\&quot;:{\&quot;Service\&quot;:\&quot;events.amazonaws.com\&quot;},\&quot;Action\&quot;:\&quot;sns:Publish\&quot;,\&quot;Resource\&quot;:\&quot;<span class="hljs-variable">$TOPIC</span>\&quot;}]}&quot;</span>
+aws events put-targets <span class="hljs-attr">--rule</span> gd-high <span class="hljs-attr">--targets</span> Id=1,Arn=<span class="hljs-variable">$TOPIC</span>
+
+<span class="hljs-comment"># 3. Generar el finding de muestra</span>
+aws guardduty create-sample-findings <span class="hljs-attr">--detector-id</span> <span class="hljs-variable">$DET</span> \
+  <span class="hljs-attr">--finding-types</span> <span class="hljs-string">&quot;UnauthorizedAccess:IAMUser/InstanceCredentialExfiltration.OutsideAWS&quot;</span></code></pre>
+<p>Observa el JSON recibido: localiza <code>severity</code>, <code>resource.accessKeyDetails</code> y <code>service.action</code>. Luego activa la regla de Config <code>s3-bucket-level-public-access-prohibited</code> (Config cobra por configuration item y evaluación), abre un bucket <strong>vacío</strong> de prueba y mira el cambio de cumplimiento.</p>
+<p>Limpieza:</p>
+<pre><code class="hljs">aws events remove-targets <span class="hljs-attr">--rule</span> gd-high <span class="hljs-attr">--ids</span> 1 &amp;&amp; aws events delete-rule <span class="hljs-attr">--name</span> gd-high
+aws sns delete-topic <span class="hljs-attr">--topic-arn</span> <span class="hljs-variable">$TOPIC</span>
+aws guardduty delete-detector <span class="hljs-attr">--detector-id</span> <span class="hljs-variable">$DET</span></code></pre>
+<p>No borres el detector si la cuenta ya usaba GuardDuty: perderías sus findings.</p>
+<h2 id="19-repaso-rapido">19. Repaso rápido</h2>
+<ul>
+<li>CloudTrail por defecto: solo management events; event history 90 días.</li>
+<li>Organization trail: cubre cuentas nuevas, los miembros no lo modifican, <code>aws:SourceArn</code> con la management account.</li>
+<li>Integrity validation: digest cada hora, SHA-256 y firma RSA, <code>validate-logs</code>; detecta, no previene.</li>
+<li>CloudTrail Lake: cerrado a clientes nuevos desde el 31 de mayo de 2026. Audit Manager: desde el 30 de abril de 2026.</li>
+<li>Inspector Classic: terminado el 20 de mayo de 2026.</li>
+<li>EventBridge para un evento; metric filter para un conteo. IAM en us-east-1.</li>
+<li>Flow logs: metadatos, inmutables tras crear, <code>pkt-*</code> para la IP real, 10 minutos por defecto y 1 en Nitro.</li>
+<li><code>ACCEPT</code> de entrada y <code>REJECT</code> de salida = NACL.</li>
+<li>GuardDuty: CloudTrail, flow logs y DNS sin configurar nada; findings 90 días; repeticiones cada 6 horas; suprimidos no salen.</li>
+<li>Extended Threat Detection: por defecto, sin coste, ventana de 24 horas.</li>
+<li>Inspector: SSM Agent continuo o agentless cada 24 horas; ECR enhanced continuo; SBOM CycloneDX/SPDX.</li>
+<li>Detective: hasta un año, investiga. Security Lake: OCSF y Parquet, subscribers de datos o consulta.</li>
+<li>Security Hub CSPM: ASFF, automation rules cambian campos, EventBridge actúa.</li>
+<li>Key expuesta: desactivar, cortar sesiones, investigar todas las Regiones.</li>
+<li>Instancia comprometida: evidencia, detach del ASG, aislar, revocar sesiones, reconstruir.</li>
+<li>Cambiar el security group no corta conexiones rastreadas.</li>
+</ul>
+<h2 id="20-fuentes">20. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/cloudtrail-data-management-events" target="_blank" rel="noopener">https://repost.aws/knowledge-center/cloudtrail-data-management-events</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/announcing-aws-cloudtrail-event-aggregation-and-insights-for-data-events/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/announcing-aws-cloudtrail-event-aggregation-and-insights-for-data-events/</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-and-update-an-organizational-trail-by-using-the-aws-cli.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-and-update-an-organizational-trail-by-using-the-aws-cli.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-an-organizational-trail-prepare.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-an-organizational-trail-prepare.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-kms-key-policy-for-cloudtrail.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/create-kms-key-policy-for-cloudtrail.html</a></li>
+<li><a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-lake-service-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/how-to-receive-notifications-when-your-aws-accounts-root-access-keys-are-used/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/how-to-receive-notifications-when-your-aws-accounts-root-access-keys-are-used/</a></li>
+<li><a href="https://repost.aws/knowledge-center/cloudwatch-monitor-cloudtrail-events" target="_blank" rel="noopener">https://repost.aws/knowledge-center/cloudwatch-monitor-cloudtrail-events</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/s3-bucket-level-public-access-prohibited.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/s3-bucket-level-public-access-prohibited.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/implementing-an-alarm-to-automatically-detect-drift-in-aws-cloudformation-stacks/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/implementing-an-alarm-to-automatically-detect-drift-in-aws-cloudformation-stacks/</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/vpc/latest/userguide/flow-log-records.html</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-limitations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-records-examples.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-records-examples.html</a></li>
+<li><a href="https://docs.aws.amazon.com/athena/latest/ug/vpc-flow-logs-partition-projection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/athena/latest/ug/vpc-flow-logs-partition-projection.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/navigating-amazon-guardduty-protection-plans-and-extended-threat-detection/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/navigating-amazon-guardduty-protection-plans-and-extended-threat-detection/</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-extended-threat-detection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-extended-threat-detection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/findings_suppression-rule.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/findings_suppression-rule.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_exportfindings.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_exportfindings.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-iam.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/compromised-creds.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/compromised-creds.html</a></li>
+<li><a href="https://docs.aws.amazon.com/guardduty/latest/ug/compromised-ec2.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/guardduty/latest/ug/compromised-ec2.html</a></li>
+<li><a href="https://aws.amazon.com/inspector/faqs/" target="_blank" rel="noopener">https://aws.amazon.com/inspector/faqs/</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/scanning-ec2.html</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/scanning-cicd.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/scanning-cicd.html</a></li>
+<li><a href="https://docs.aws.amazon.com/managedservices/latest/userguide/inspector.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/managedservices/latest/userguide/inspector.html</a></li>
+<li><a href="https://docs.aws.amazon.com/detective/latest/userguide/detective-source-data-about.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/detective/latest/userguide/detective-source-data-about.html</a></li>
+<li><a href="https://docs.aws.amazon.com/detective/latest/userguide/detective-recommendations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/detective/latest/userguide/detective-recommendations.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-cwe-integration-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-cwe-integration-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-v2-cwe-event-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-v2-cwe-event-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/security-lake/latest/userguide/internal-sources.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/security-lake/latest/userguide/internal-sources.html</a></li>
+<li><a href="https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-management.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-management.html</a></li>
+<li><a href="https://docs.aws.amazon.com/audit-manager/latest/userguide/audit-manager-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/audit-manager/latest/userguide/audit-manager-availability-change.html</a></li>
+<li><a href="https://aws.amazon.com/premiumsupport/faqs/" target="_blank" rel="noopener">https://aws.amazon.com/premiumsupport/faqs/</a></li>
+<li><a href="https://docs.aws.amazon.com/awssupport/latest/APIReference/API_DescribeTrustedAdvisorChecks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/awssupport/latest/APIReference/API_DescribeTrustedAdvisorChecks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV3.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV3.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/what-to-do-when-you-suspect-a-security-event-in-your-aws-account/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/what-to-do-when-you-suspect-a-security-event-in-your-aws-account/</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/full_shutdown_services.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="19-auditoria-deteccion"> Capítulo estudiado</label><div class="pn"><a href="18-proteccion-datos-red.html">Anterior: 18. Protección de red y de datos</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-aws-cloudtrail-a-fondo">2. AWS CloudTrail a fondo</a><a class="d3" href="#2-1-tipos-de-eventos">2.1 Tipos de eventos</a><a class="d3" href="#2-2-organization-trail">2.2 Organization trail</a><a class="d3" href="#2-3-integridad-de-los-logs">2.3 Integridad de los logs</a><a class="d3" href="#2-4-cifrado-con-kms">2.4 Cifrado con KMS</a><a class="d3" href="#2-5-proteccion-en-capas">2.5 Protección en capas</a><a class="d3" href="#2-6-alertas-eventbridge-o-metric-filters">2.6 Alertas: EventBridge o metric filters</a><a class="d3" href="#2-7-cloudtrail-lake">2.7 CloudTrail Lake</a><a class="d3" href="#2-8-consultar-con-athena">2.8 Consultar con Athena</a><a class="d2" href="#3-aws-config-para-compliance">3. AWS Config para compliance</a><a class="d2" href="#4-drift-detection">4. Drift detection</a><a class="d2" href="#5-vpc-flow-logs">5. VPC Flow Logs</a><a class="d3" href="#5-1-que-registran">5.1 Qué registran</a><a class="d3" href="#5-2-configuracion-y-limites">5.2 Configuración y límites</a><a class="d3" href="#5-3-consultas-en-athena">5.3 Consultas en Athena</a><a class="d2" href="#6-amazon-guardduty">6. Amazon GuardDuty</a><a class="d3" href="#6-1-fuentes-y-protection-plans">6.1 Fuentes y protection plans</a><a class="d3" href="#6-2-findings">6.2 Findings</a><a class="d3" href="#6-3-multi-cuenta">6.3 Multi-cuenta</a><a class="d3" href="#6-4-respuesta-automatica">6.4 Respuesta automática</a><a class="d2" href="#7-amazon-inspector">7. Amazon Inspector</a><a class="d3" href="#7-1-inspector-actual">7.1 Inspector actual</a><a class="d3" href="#7-2-inspector-classic">7.2 Inspector Classic</a><a class="d2" href="#8-amazon-detective">8. Amazon Detective</a><a class="d2" href="#9-security-hub-asff-y-ocsf">9. Security Hub, ASFF y OCSF</a><a class="d2" href="#10-amazon-security-lake">10. Amazon Security Lake</a><a class="d2" href="#11-otros-servicios">11. Otros servicios</a><a class="d3" href="#11-1-iam-access-analyzer">11.1 IAM Access Analyzer</a><a class="d3" href="#11-2-aws-trusted-advisor">11.2 AWS Trusted Advisor</a><a class="d3" href="#11-3-aws-audit-manager">11.3 AWS Audit Manager</a><a class="d3" href="#11-4-aws-health">11.4 AWS Health</a><a class="d2" href="#12-tabla-que-servicio-detecta-que">12. Tabla: qué servicio detecta qué</a><a class="d2" href="#13-amenazas-comunes-y-respuesta-paso-a-paso">13. Amenazas comunes y respuesta paso a paso</a><a class="d3" href="#13-1-access-key-expuesta">13.1 Access key expuesta</a><a class="d3" href="#13-2-bucket-publico">13.2 Bucket público</a><a class="d3" href="#13-3-instancia-ec2-comprometida">13.3 Instancia EC2 comprometida</a><a class="d3" href="#13-4-trafico-http-inseguro">13.4 Tráfico HTTP inseguro</a><a class="d3" href="#13-5-bucket-o-volumen-sin-cifrar">13.5 Bucket o volumen sin cifrar</a><a class="d2" href="#14-arquitectura-de-alertas-centralizada">14. Arquitectura de alertas centralizada</a><a class="d2" href="#15-tablas-de-decision">15. Tablas de decisión</a><a class="d2" href="#16-trampas-tipicas">16. Trampas típicas</a><a class="d2" href="#17-troubleshooting">17. Troubleshooting</a><a class="d2" href="#18-laboratorio-opcional">18. Laboratorio opcional</a><a class="d2" href="#19-repaso-rapido">19. Repaso rápido</a><a class="d2" href="#20-fuentes">20. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

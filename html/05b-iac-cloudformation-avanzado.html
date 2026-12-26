@@ -1,0 +1,1077 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudFormation II: operación, gobierno, StackSets y extensibilidad | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html" class="on" aria-current="page">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="cloudformation-ii-operacion-gobierno-stacksets-y-extensibilidad">CloudFormation II: operación, gobierno, StackSets y extensibilidad</h1>
+<h2 id="1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</h2>
+<p>Continúa &quot;CloudFormation I&quot; y completa la <strong>task 2.1</strong>. Aquí está la parte operativa que el examen plantea en forma de escenario: un update que falla en producción, un stack atascado en <code>UPDATE_ROLLBACK_FAILED</code>, una baseline que hay que desplegar en 80 cuentas, un equipo que solo debe crear recursos a través de CloudFormation, o un recurso creado a mano que hay que adoptar sin recrearlo.</p>
+<p>Preguntas que hay que poder responder sin dudar:</p>
+<ul>
+<li>Qué mecanismo <strong>previsualiza</strong>, cuál <strong>bloquea</strong> y cuál <strong>revierte</strong>.</li>
+<li>Cuándo usar nested stacks, exports, StackSets o modules.</li>
+<li>Qué hace cada estado del stack y qué acciones admite.</li>
+<li>Cómo dar permisos mínimos a quien despliega.</li>
+</ul>
+<h2 id="2-change-sets">2. Change sets</h2>
+<p>Un change set calcula qué recursos se añadirían, modificarían, reemplazarían o quitarían.</p>
+<pre><code class="hljs">aws cloudformation create-change-set <span class="hljs-attr">--stack-name</span> web \
+  <span class="hljs-attr">--change-set-name</span> release-42 \
+  <span class="hljs-attr">--template-url</span> https://example-bucket.s3.us-east-1.amazonaws.com/web.yaml \
+  <span class="hljs-attr">--parameters</span> ParameterKey=Environment,UsePreviousValue=<span class="hljs-literal">true</span> \
+  <span class="hljs-attr">--capabilities</span> CAPABILITY_NAMED_IAM \
+  <span class="hljs-attr">--include-nested-stacks</span>
+
+aws cloudformation describe-change-set <span class="hljs-attr">--stack-name</span> web <span class="hljs-attr">--change-set-name</span> release-42 \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;Changes[].ResourceChange.{Accion:Action,Id:LogicalResourceId,Reemplazo:Replacement,Ambito:Scope}&#x27;</span>
+
+aws cloudformation execute-change-set <span class="hljs-attr">--stack-name</span> web <span class="hljs-attr">--change-set-name</span> release-42</code></pre>
+<p>Cómo leer la salida:</p>
+<ul>
+<li><code>Action</code>: <code>Add</code>, <code>Modify</code>, <code>Remove</code>, <code>Import</code>, <code>Dynamic</code>.</li>
+<li><code>Replacement</code>: <code>True</code>, <code>False</code> o <code>Conditional</code>. <code>Conditional</code> significa que no se puede saber hasta ejecutar, porque depende de un valor que cambiará.</li>
+<li><code>Scope</code> y <code>Details</code> indican si el cambio viene de <code>Properties</code>, <code>Tags</code>, <code>Metadata</code> o de un atributo.</li>
+</ul>
+<p>Tipos (<code>--change-set-type</code>): <code>CREATE</code> (crea un stack en <code>REVIEW_IN_PROGRESS</code> hasta que se ejecuta), <code>UPDATE</code> e <code>IMPORT</code>.</p>
+<p>Reglas:</p>
+<ul>
+<li>Un change set <strong>no garantiza</strong> el éxito. No comprueba todos los permisos, quotas ni limitaciones del servicio.</li>
+<li>Ejecutar uno borra <strong>todos</strong> los demás change sets del stack, porque quedan obsoletos.</li>
+<li>Los valores de SSM se fijan al crear el change set.</li>
+<li><code>aws cloudformation deploy</code> crea y ejecuta un change set en un paso. Con <code>--no-execute-changeset</code> lo deja para revisión.</li>
+<li>No se puede crear en un stack en <code>UPDATE_ROLLBACK_FAILED</code>.</li>
+</ul>
+<p><strong>Pre-deployment validation</strong>: CloudFormation valida sintaxis de propiedades, conflictos de nombres con recursos existentes y buckets no vacíos que se van a borrar. En modo FAIL detiene la operación; en modo WARN (caso del bucket) solo avisa. Desde el estado <code>FAILED</code> el change set no se puede ejecutar.</p>
+<h3 id="2-1-change-sets-con-drift">2.1 Change sets con drift</h3>
+<p>El change set normal compara el template nuevo con el <strong>template anterior</strong>. Si alguien cambió un security group a mano, el change set no lo ve. <strong>Estado actual</strong>: existe el modo <em>drift-aware</em>, que hace una comparación de tres vías (estado real, despliegue anterior, estado deseado) y puede devolver los recursos al template:</p>
+<pre><code class="hljs">aws cloudformation create-change-set <span class="hljs-attr">--stack-name</span> web <span class="hljs-attr">--change-set-name</span> fix-drift \
+  <span class="hljs-attr">--use-previous-template</span> <span class="hljs-attr">--deployment-mode</span> REVERT_DRIFT</code></pre>
+<p>Es lo más parecido a <code>terraform plan</code>. El examen puede no incluirlo todavía: la respuesta tradicional es drift detection y después un update.</p>
+<h3 id="2-2-change-sets-en-codepipeline">2.2 Change sets en CodePipeline</h3>
+<p>Es el patrón de aprobación manual por excelencia:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Source&quot;] --&gt; B[&quot;Build&lt;br/&gt;cfn-lint, cfn-guard&quot;] --&gt; C[&quot;CHANGE_SET_REPLACE&quot;] --&gt; D[&quot;Manual approval&quot;]:::key --&gt; E[&quot;CHANGE_SET_EXECUTE&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>ActionMode</th>
+<th>Hace</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CHANGE_SET_REPLACE</code></td>
+<td>Crea el change set; si existe, lo borra y lo vuelve a crear</td>
+</tr>
+<tr>
+<td><code>CHANGE_SET_EXECUTE</code></td>
+<td>Ejecuta el change set</td>
+</tr>
+<tr>
+<td><code>CREATE_UPDATE</code></td>
+<td>Crea o actualiza el stack directamente. No reemplaza un stack fallido</td>
+</tr>
+<tr>
+<td><code>REPLACE_ON_FAILURE</code></td>
+<td>Si el stack está en estado fallido, lo borra y lo recrea. AWS lo recomienda solo para pruebas</td>
+</tr>
+<tr>
+<td><code>DELETE_ONLY</code></td>
+<td>Borra el stack</td>
+</tr>
+</tbody></table></div>
+<p>La acción usa un <code>RoleArn</code> (el service role de CloudFormation), y el role del pipeline necesita <code>iam:PassRole</code> sobre él. <code>TemplateConfiguration</code> apunta a un JSON del artifact con <code>Parameters</code>, <code>Tags</code> y <code>StackPolicy</code>; <code>ParameterOverrides</code> tiene prioridad sobre él.</p>
+<h2 id="3-protecciones-stack-policy-termination-protection-iam">3. Protecciones: stack policy, termination protection, IAM</h2>
+<h3 id="3-1-stack-policy">3.1 Stack policy</h3>
+<p>Documento JSON que controla qué recursos pueden modificarse <strong>durante un update del stack</strong>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Update:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Update:Replace&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;Update:Delete&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ResourceType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;AWS::RDS::DBInstance&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li>Al asignar una stack policy, todo queda <strong>denegado por defecto</strong> salvo lo que se permite. Olvidar el <code>Allow</code> general bloquea todo el stack.</li>
+<li>Acciones: <code>Update:Modify</code>, <code>Update:Replace</code>, <code>Update:Delete</code>, <code>Update:*</code>. <code>Principal</code> solo admite <code>&quot;*&quot;</code>: no distingue usuarios.</li>
+<li><code>Resource</code> usa <code>LogicalResourceId/NombreLogico</code>.</li>
+<li>No protege contra borrar el stack ni contra cambios fuera de CloudFormation.</li>
+<li>Una vez puesta no se puede quitar, solo cambiar (por ejemplo, por una que lo permita todo).</li>
+<li>En stacks existentes se pone con CLI o API (<code>set-stack-policy</code>).</li>
+<li>Para un cambio puntual en un recurso protegido se pasa una política <strong>temporal</strong> en el mismo update, sin tocar la permanente:</li>
+</ul>
+<pre><code class="hljs">aws cloudformation update-stack <span class="hljs-attr">--stack-name</span> web <span class="hljs-attr">--use-previous-template</span> \
+  <span class="hljs-attr">--stack-policy-during-update-body</span> file://allow-db.json</code></pre>
+<h3 id="3-2-termination-protection">3.2 Termination protection</h3>
+<pre><code class="hljs">aws cloudformation update-termination-protection \
+  <span class="hljs-attr">--stack-name</span> web <span class="hljs-attr">--enable-termination-protection</span></code></pre>
+<p>Desactivada por defecto. Impide <code>DeleteStack</code>; no impide updates que borren recursos. En nested stacks se configura en el root y se hereda. En StackSets, hace fallar el borrado de instancias.</p>
+<h3 id="3-3-permisos-de-iam-sobre-stacks">3.3 Permisos de IAM sobre stacks</h3>
+<p>Condition keys útiles: <code>cloudformation:TemplateUrl</code> (solo templates de un bucket aprobado), <code>cloudformation:ResourceTypes</code>, <code>cloudformation:StackPolicyUrl</code>, <code>cloudformation:RoleArn</code>, <code>cloudformation:ChangeSetName</code>, <code>cloudformation:ImportResourceTypes</code>. Ejemplo: permitir updates solo mediante change sets.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;cloudformation:CreateChangeSet&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudformation:DescribeChangeSet&quot;</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-string">&quot;cloudformation:ExecuteChangeSet&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudformation:DescribeStack*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudformation:us-east-1:111122223333:stack/app-*/*&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;cloudformation:UpdateStack&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudformation:DeleteStack&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudformation:us-east-1:111122223333:stack/app-*/*&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="3-4-que-protege-cada-cosa">3.4 Qué protege cada cosa</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Riesgo</th>
+<th>Mecanismo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Alguien borra el stack</td>
+<td>Termination protection, o <code>Deny</code> de <code>cloudformation:DeleteStack</code></td>
+</tr>
+<tr>
+<td>Un update reemplaza la base de datos</td>
+<td>Stack policy con <code>Deny</code> de <code>Update:Replace</code></td>
+</tr>
+<tr>
+<td>Un update quita la base de datos del template</td>
+<td>Stack policy con <code>Deny</code> de <code>Update:Delete</code>, y <code>DeletionPolicy: Retain</code></td>
+</tr>
+<tr>
+<td>Alguien cambia el recurso por consola</td>
+<td>IAM o SCP; drift detection para detectarlo</td>
+</tr>
+<tr>
+<td>Se pierden datos al borrar o reemplazar</td>
+<td><code>DeletionPolicy</code> y <code>UpdateReplacePolicy</code></td>
+</tr>
+<tr>
+<td>Se despliega un recurso que incumple la norma</td>
+<td>Hooks (preventivo), cfn-guard en CI, AWS Config (detectivo)</td>
+</tr>
+</tbody></table></div>
+<h2 id="4-service-role-passrole-y-capabilities">4. Service role, PassRole y capabilities</h2>
+<h3 id="4-1-service-role">4.1 Service role</h3>
+<p>Sin service role, CloudFormation usa una sesión derivada de las credenciales de <strong>quien llama</strong>, así que esa persona necesita permisos sobre EC2, RDS, IAM y todo lo que cree. Con <code>--role-arn</code>, CloudFormation asume un role que confía en <code>cloudformation.amazonaws.com</code>, y el usuario solo necesita permisos de CloudFormation y <code>iam:PassRole</code>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudformation:*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudformation:*:111122223333:stack/app-*/*&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;iam:PassRole&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/cfn-app-deploy&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;iam:PassedToService&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;cloudformation.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Consecuencias:</p>
+<ul>
+<li>El role queda <strong>asociado al stack</strong> y se usa en todas las operaciones siguientes, aunque no se vuelva a pasar. No se puede quitar, solo sustituir por otro.</li>
+<li>Cualquier usuario con permiso para operar ese stack usa el role, <strong>aunque no tenga <code>iam:PassRole</code></strong>. Es una vía de escalado de privilegios: el role debe tener permisos mínimos.</li>
+<li>Resuelve la expiración de credenciales en operaciones largas (&quot;security token expired&quot;).</li>
+<li>Es la respuesta a &quot;los desarrolladores solo deben crear recursos por CloudFormation, no directamente&quot;.</li>
+</ul>
+<h3 id="4-2-capabilities">4.2 Capabilities</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Capability</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CAPABILITY_IAM</code></td>
+<td>El template crea recursos de IAM sin nombre fijo</td>
+</tr>
+<tr>
+<td><code>CAPABILITY_NAMED_IAM</code></td>
+<td>Recursos de IAM con nombre propio. Incluye el caso anterior</td>
+</tr>
+<tr>
+<td><code>CAPABILITY_AUTO_EXPAND</code></td>
+<td>Crear o actualizar <strong>directamente</strong> un stack con macros, o nested stacks que las contienen</td>
+</tr>
+</tbody></table></div>
+<p>Sin ellas: <code>InsufficientCapabilitiesException: Requires capabilities : [CAPABILITY_NAMED_IAM]</code>. Son un acuse de recibo, no un permiso.</p>
+<h2 id="5-fallos-y-rollback">5. Fallos y rollback</h2>
+<h3 id="5-1-comportamiento-por-defecto">5.1 Comportamiento por defecto</h3>
+<ul>
+<li><strong>Create</strong> falla: rollback, se borra lo creado, el stack queda en <code>ROLLBACK_COMPLETE</code>. Desde ahí <strong>solo se puede borrar</strong>.</li>
+<li><strong>Update</strong> falla: vuelve al template anterior y queda en <code>UPDATE_ROLLBACK_COMPLETE</code>, un estado sano que admite otro update.</li>
+</ul>
+<p>Opciones:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Opción</th>
+<th>Efecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>--on-failure ROLLBACK / DELETE / DO_NOTHING</code></td>
+<td>Solo en create</td>
+</tr>
+<tr>
+<td><code>--disable-rollback</code></td>
+<td>&quot;Preserve successfully provisioned resources&quot;: deja lo que funcionó y para en <code>CREATE_FAILED</code> o <code>UPDATE_FAILED</code>. Permite reintentar, actualizar o hacer <code>rollback-stack</code></td>
+</tr>
+<tr>
+<td><code>--retain-except-on-create</code></td>
+<td>En el rollback, borra los recursos recién creados aunque tengan <code>Retain</code></td>
+</tr>
+</tbody></table></div>
+<p>Con <code>--disable-rollback</code> no se admiten updates que impliquen reemplazo (<em>immutable updates</em>).</p>
+<h3 id="5-2-rollback-triggers">5.2 Rollback triggers</h3>
+<p>CloudFormation vigila alarmas <strong>durante la operación y un tiempo después</strong>. Si alguna pasa a <code>ALARM</code>, revierte todo.</p>
+<pre><code class="hljs">aws cloudformation update-stack <span class="hljs-attr">--stack-name</span> web <span class="hljs-attr">--template-body</span> file://web.yaml \
+  <span class="hljs-attr">--rollback-configuration</span> <span class="hljs-string">&#x27;{
+    &quot;RollbackTriggers&quot;:[{&quot;Arn&quot;:&quot;arn:aws:cloudwatch:us-east-1:111122223333:alarm:web-5xx&quot;,
+                         &quot;Type&quot;:&quot;AWS::CloudWatch::Alarm&quot;}],
+    &quot;MonitoringTimeInMinutes&quot;:15}&#x27;</span></code></pre>
+<ul>
+<li>Hasta 5 triggers, de tipo <code>AWS::CloudWatch::Alarm</code> o <code>AWS::CloudWatch::CompositeAlarm</code>.</li>
+<li><code>MonitoringTimeInMinutes</code> de 0 a 180, 0 por defecto. Es el tiempo <strong>después</strong> de desplegar todos los recursos y antes del cleanup.</li>
+<li><code>INSUFFICIENT_DATA</code> no dispara el rollback. Si la ausencia de datos es mala señal, la alarma debe tratar <em>missing data</em> como <code>breaching</code>.</li>
+<li>Si la alarma no existe, la operación falla.</li>
+</ul>
+<p>Escenario: &quot;revertir la infraestructura automáticamente si suben los 5xx durante 15 minutos tras el update&quot;. Son rollback triggers, no CodeDeploy, si el despliegue es un stack update.</p>
+<h3 id="5-3-update-rollback-failed">5.3 UPDATE_ROLLBACK_FAILED</h3>
+<p>Ocurre cuando CloudFormation no puede volver al estado anterior. Causas:</p>
+<ul>
+<li>Un recurso se cambió o borró fuera de CloudFormation.</li>
+<li>Faltan permisos (cambió el service role o el usuario).</li>
+<li>No llegan señales durante el rollback del ASG.</li>
+<li>Un recurso no se estabiliza, o se alcanzó una quota.</li>
+<li>Una custom resource Lambda que ya no responde.</li>
+</ul>
+<p>El stack <strong>no admite updates</strong> en este estado. Procedimiento:</p>
+<ol>
+<li>Leer en Events el primer <code>UPDATE_FAILED</code> <strong>de la fase de rollback</strong>.</li>
+<li>Arreglar la causa: recrear el recurso con el mismo nombre, devolver el permiso, enviar la señal a mano con <code>aws cloudformation signal-resource</code>.</li>
+<li>Continuar:</li>
+</ol>
+<pre><code class="hljs">aws cloudformation continue-update-rollback <span class="hljs-attr">--stack-name</span> web
+<span class="hljs-comment"># Si no se puede arreglar, omitir el recurso (deja inconsistencia)</span>
+aws cloudformation continue-update-rollback <span class="hljs-attr">--stack-name</span> web \
+  <span class="hljs-attr">--resources-to-skip</span> AppNested.WorkerQueue</code></pre>
+<ol start="4">
+<li>Si se omitió algo, el recurso se marca <code>UPDATE_COMPLETE</code> aunque su estado real difiere del template. Hay que reconciliarlo (corregir a mano, reimportar o ajustar el template) antes del siguiente update.</li>
+</ol>
+<p>En nested stacks, la operación se lanza desde el <strong>root</strong>, y los recursos se nombran <code>NombreDelNested.LogicalId</code>. <strong>Estado actual</strong>: hay una opción <code>--force-rollback</code>, excluyente con <code>--resources-to-skip</code>.</p>
+<p>Distractor habitual: &quot;borrar el stack y volver a crearlo&quot;. Pierde datos y causa caída.</p>
+<h3 id="5-4-delete-failed">5.4 DELETE_FAILED</h3>
+<p>Causas: bucket no vacío, security group en uso por una ENI, export importado por otro stack, custom resource sin respuesta, termination protection. Soluciones: arreglar la causa y volver a borrar, o <code>--retain-resources LogicalId</code> (solo válido si el stack ya está en <code>DELETE_FAILED</code>), o <code>--deletion-mode FORCE_DELETE_STACK</code>, que deja en la cuenta los recursos que no pudo borrar.</p>
+<h3 id="5-5-estados-y-que-admiten">5.5 Estados y qué admiten</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estado</th>
+<th>Significado</th>
+<th>Siguiente paso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>REVIEW_IN_PROGRESS</code></td>
+<td>Change set <code>CREATE</code> sin ejecutar</td>
+<td>Ejecutar o borrar el stack</td>
+</tr>
+<tr>
+<td><code>CREATE_FAILED</code></td>
+<td>Creación fallida con rollback desactivado</td>
+<td>Retry, update, rollback o delete</td>
+</tr>
+<tr>
+<td><code>ROLLBACK_COMPLETE</code></td>
+<td>Creación revertida</td>
+<td><strong>Solo delete</strong></td>
+</tr>
+<tr>
+<td><code>ROLLBACK_FAILED</code></td>
+<td>No pudo borrar lo creado</td>
+<td>Delete, reteniendo recursos si hace falta</td>
+</tr>
+<tr>
+<td><code>UPDATE_COMPLETE_CLEANUP_IN_PROGRESS</code></td>
+<td>Update correcto, borrando lo viejo</td>
+<td>Esperar</td>
+</tr>
+<tr>
+<td><code>UPDATE_ROLLBACK_COMPLETE</code></td>
+<td>Update revertido</td>
+<td>Nuevo update</td>
+</tr>
+<tr>
+<td><code>UPDATE_ROLLBACK_FAILED</code></td>
+<td>Rollback fallido</td>
+<td><code>ContinueUpdateRollback</code> (o delete)</td>
+</tr>
+<tr>
+<td><code>UPDATE_FAILED</code></td>
+<td>Update fallido con rollback desactivado</td>
+<td>Retry, update o rollback</td>
+</tr>
+<tr>
+<td><code>DELETE_FAILED</code></td>
+<td>Borrado fallido</td>
+<td>Reintentar, retener, forzar</td>
+</tr>
+<tr>
+<td><code>IMPORT_COMPLETE</code> / <code>IMPORT_ROLLBACK_*</code></td>
+<td>Resultado de un import</td>
+<td>Ejecutar drift detection tras importar</td>
+</tr>
+</tbody></table></div>
+<h3 id="5-6-express-mode">5.6 Express mode</h3>
+<p><strong>Estado actual</strong>: <code>--deployment-config &#39;{&quot;mode&quot;:&quot;EXPRESS&quot;}&#39;</code> da por terminada la operación sin esperar a la estabilización completa. Desactiva el rollback por defecto. Está pensado para iterar en desarrollo; no es la respuesta para producción cuando otros recursos dependen de que el anterior esté operativo.</p>
+<h2 id="6-drift-detection">6. Drift detection</h2>
+<p>Compara la configuración real con la esperada por el template.</p>
+<pre><code class="hljs">ID=$(aws cloudformation detect-stack-drift <span class="hljs-attr">--stack-name</span> web <span class="hljs-attr">--query</span> StackDriftDetectionId <span class="hljs-attr">--output</span> text)
+aws cloudformation describe-stack-drift-detection-status <span class="hljs-attr">--stack-drift-detection-id</span> <span class="hljs-string">&quot;<span class="hljs-variable">$ID</span>&quot;</span>
+aws cloudformation describe-stack-resource-drifts <span class="hljs-attr">--stack-name</span> web \
+  <span class="hljs-attr">--stack-resource-drift-status-filters</span> MODIFIED DELETED</code></pre>
+<ul>
+<li>Estado del stack: <code>DRIFTED</code>, <code>IN_SYNC</code>, <code>NOT_CHECKED</code>. Del recurso: <code>MODIFIED</code>, <code>DELETED</code>, <code>IN_SYNC</code>, <code>NOT_CHECKED</code>. De la propiedad: <code>ADD</code>, <code>REMOVE</code>, <code>NOT_EQUAL</code>.</li>
+<li>Solo compara propiedades <strong>definidas explícitamente</strong> en el template. Las que toman el valor por defecto no se evalúan. Si algo importa, hay que declararlo.</li>
+<li>No revisa nested stacks desde el padre: se ejecuta en cada uno.</li>
+<li>Solo tipos que lo soportan. No compara dynamic references, <code>KMSKeyId</code> ni el código de una Lambda.</li>
+<li><strong>Es a demanda</strong>: no es continuo ni corrige. Requiere permisos de lectura de los recursos.</li>
+<li>Los recursos creados fuera del stack no aparecen.</li>
+</ul>
+<h3 id="automatizar-la-deteccion">Automatizar la detección</h3>
+<ul>
+<li>AWS Config managed rule <code>cloudformation-stack-drift-detection-check</code>: ejecuta la detección en los stacks de la cuenta y marca <code>NON_COMPLIANT</code>. Se combina con EventBridge y SNS, o con una remediation de Systems Manager. En cuentas con muchos stacks puede agotar sus 15 minutos: conviene limitarla por tags.</li>
+<li>EventBridge Scheduler + Lambda que llama a <code>DetectStackDrift</code>. CloudFormation emite <code>CloudFormation Drift Detection Status Change</code>:</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.cloudformation&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CloudFormation Drift Detection Status Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;status-details&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;stack-drift-status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;DRIFTED&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="corregir-el-drift">Corregir el drift</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Situación</th>
+<th>Acción</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>El cambio manual es correcto</td>
+<td>Llevarlo al template y actualizar</td>
+</tr>
+<tr>
+<td>El cambio manual es incorrecto</td>
+<td>Revertirlo a mano, o change set con <code>REVERT_DRIFT</code></td>
+</tr>
+<tr>
+<td>Volver a ejecutar el <strong>mismo</strong> template</td>
+<td>&quot;No updates are to be performed&quot;: no corrige nada</td>
+</tr>
+<tr>
+<td>El recurso se borró fuera</td>
+<td><code>DeletionPolicy: Retain</code>, quitarlo del template, y volver a crearlo o importar otro</td>
+</tr>
+<tr>
+<td>La configuración es irreconciliable</td>
+<td>Quitar con <code>Retain</code> y reimportar con el template corregido</td>
+</tr>
+</tbody></table></div>
+<h2 id="7-reutilizar-y-componer">7. Reutilizar y componer</h2>
+<h3 id="7-1-nested-stacks">7.1 Nested stacks</h3>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Network:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudFormation::Stack</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">TemplateURL:</span> <span class="hljs-string">https://example-bucket.s3.us-east-1.amazonaws.com/network.yaml</span>
+      <span class="hljs-attr">Parameters:</span> { <span class="hljs-attr">VpcCidr:</span> <span class="hljs-number">10.20</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">/16</span> }
+      <span class="hljs-attr">TimeoutInMinutes:</span> <span class="hljs-number">30</span>
+  <span class="hljs-attr">App:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudFormation::Stack</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">TemplateURL:</span> <span class="hljs-string">https://example-bucket.s3.us-east-1.amazonaws.com/app.yaml</span>
+      <span class="hljs-attr">Parameters:</span>
+        <span class="hljs-attr">SubnetIds:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">Network.Outputs.PrivateSubnetIds</span>   <span class="hljs-comment"># lista unida con Join</span></code></pre>
+<ul>
+<li>El ciclo de vida es único: se crean, actualizan, revierten y borran con el root. <strong>Todas las operaciones se lanzan desde el root</strong>; actualizar un hijo directamente lo desincroniza.</li>
+<li><code>TemplateURL</code> debe ser de S3. <code>aws cloudformation package</code> sube los templates locales y reescribe las rutas:</li>
+</ul>
+<pre><code class="hljs">aws cloudformation package <span class="hljs-attr">--template-file</span> root.yaml \
+  <span class="hljs-attr">--s3-bucket</span> example-artifacts <span class="hljs-attr">--output-template-file</span> packaged.yaml
+aws cloudformation deploy <span class="hljs-attr">--template-file</span> packaged.yaml <span class="hljs-attr">--stack-name</span> app \
+  <span class="hljs-attr">--capabilities</span> CAPABILITY_IAM CAPABILITY_AUTO_EXPAND</code></pre>
+<ul>
+<li>Si cambia el contenido de S3 con la misma URL, un update del root detecta el cambio en el hijo.</li>
+<li>Un fallo en un hijo revierte todo el árbol.</li>
+</ul>
+<h3 id="7-2-comparacion">7.2 Comparación</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Mecanismo</th>
+<th>Relación</th>
+<th>Alcance</th>
+<th>Elige cuando</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Nested stacks</strong></td>
+<td>Padre-hijo, un ciclo de vida</td>
+<td>Una cuenta y Region</td>
+<td>Una sola aplicación, mismo equipo, componentes reutilizados, o más de 500 recursos</td>
+</tr>
+<tr>
+<td><strong>Exports / ImportValue</strong></td>
+<td>Productor-consumidor, ciclos independientes</td>
+<td>Una cuenta y Region</td>
+<td>Red compartida por varias aplicaciones de equipos distintos</td>
+</tr>
+<tr>
+<td><strong>StackSets</strong></td>
+<td>Mismo template replicado</td>
+<td>Varias cuentas y Regions</td>
+<td>Baseline de seguridad, logging, roles</td>
+</tr>
+<tr>
+<td><strong>Modules</strong> (registry)</td>
+<td>Fragmento que se expande en el template</td>
+<td>Registrados por cuenta y Region</td>
+<td>Imponer patrones con valores por defecto, sin crear otro stack</td>
+</tr>
+<tr>
+<td><strong>Macros</strong></td>
+<td>Transformación del texto</td>
+<td>Por Region</td>
+<td>Lógica que CloudFormation no expresa</td>
+</tr>
+<tr>
+<td><strong>Fn::GetStackOutput</strong></td>
+<td>Referencia débil</td>
+<td>Cross-account y cross-Region</td>
+<td>Leer un valor sin acoplar</td>
+</tr>
+</tbody></table></div>
+<p>Los <strong>modules</strong> terminan en <code>::MODULE</code> (por ejemplo <code>MyOrg::S3::SecureBucket::MODULE</code>), se publican en el CloudFormation registry con versiones, y sus recursos aparecen en el processed template con el prefijo del logical ID del module. Son lo más cercano a un <code>module</code> de Terraform: los recursos pertenecen al stack que los usa.</p>
+<h2 id="8-stacksets-a-fondo">8. StackSets a fondo</h2>
+<p>Un StackSet define un template y sus parameters en la <strong>administrator account</strong>; las <em>stack instances</em> son referencias a stacks en las <strong>target accounts</strong> y Regions. El StackSet es regional: se administra desde la Region donde se creó.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph AD[&quot;Administrator account (us-east-1)&quot;]
+    S[&quot;StackSet: org-baseline&quot;]:::key
+  end
+  S --&gt; I1[&quot;stack instance&lt;br/&gt;A / us-east-1&quot;] --&gt; K1[&quot;stack&quot;]
+  S --&gt; I2[&quot;stack instance&lt;br/&gt;A / us-west-2&quot;] --&gt; K2[&quot;stack&quot;]
+  S --&gt; I3[&quot;stack instance&lt;br/&gt;B / us-east-1&quot;] --&gt; K3[&quot;stack&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Cada stack vive en su target account y Región; la stack instance es la referencia que guarda el StackSet.</p>
+<h3 id="8-1-modelos-de-permisos">8.1 Modelos de permisos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Self-managed</th>
+<th>Service-managed</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Destinos</td>
+<td>Cuentas concretas, dentro o fuera de la organización</td>
+<td>OUs o toda la organización, con filtro de cuentas</td>
+</tr>
+<tr>
+<td>Roles</td>
+<td>Los creas tú</td>
+<td>Los crea AWS</td>
+</tr>
+<tr>
+<td>Requisito</td>
+<td><code>AWSCloudFormationStackSetAdministrationRole</code> en la administradora y <code>AWSCloudFormationStackSetExecutionRole</code> en cada destino</td>
+<td>Organizations con <em>all features</em> y trusted access activado</td>
+</tr>
+<tr>
+<td>Auto-deployment a cuentas nuevas</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Quién administra</td>
+<td>Cualquier cuenta</td>
+<td>Management account o delegated administrator</td>
+</tr>
+<tr>
+<td>Despliega en la management account</td>
+<td>Sí, si se indica como destino</td>
+<td><strong>No</strong></td>
+</tr>
+</tbody></table></div>
+<p><strong>Self-managed</strong>, en detalle: el administration role confía en <code>cloudformation.amazonaws.com</code> y puede hacer <code>sts:AssumeRole</code> sobre el execution role; el execution role confía en la cuenta administradora y tiene los permisos para crear los recursos. El usuario que opera necesita <code>iam:PassRole</code> sobre el administration role. Con roles personalizados se controla qué equipo puede usar cada StackSet. En opt-in Regions, el trust debe incluir el service principal regional.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Execution role en cada target account</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">ExecutionRole:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::IAM::Role</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">RoleName:</span> <span class="hljs-string">AWSCloudFormationStackSetExecutionRole</span>
+      <span class="hljs-attr">AssumeRolePolicyDocument:</span>
+        <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+        <span class="hljs-attr">Statement:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+            <span class="hljs-attr">Principal:</span> { <span class="hljs-attr">AWS:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:root&quot;</span> }
+            <span class="hljs-attr">Action:</span> <span class="hljs-string">sts:AssumeRole</span>
+      <span class="hljs-attr">ManagedPolicyArns:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-string">arn:aws:iam::aws:policy/AdministratorAccess</span>   <span class="hljs-comment"># reducir en la práctica</span></code></pre>
+<p><strong>Service-managed</strong>: trusted access se activa desde la management account. AWS crea el service-linked role y, en los destinos, roles <code>stacksets-exec-*</code>. Se pueden registrar hasta 5 delegated administrators, que <strong>no</strong> se pueden restringir a unas OUs.</p>
+<pre><code class="hljs">aws cloudformation create-stack-set <span class="hljs-attr">--stack-set-name</span> org-baseline \
+  <span class="hljs-attr">--template-url</span> https://example-bucket.s3.us-east-1.amazonaws.com/baseline.yaml \
+  <span class="hljs-attr">--permission-model</span> SERVICE_MANAGED <span class="hljs-attr">--call-as</span> DELEGATED_ADMIN \
+  <span class="hljs-attr">--auto-deployment</span> Enabled=<span class="hljs-literal">true</span>,RetainStacksOnAccountRemoval=<span class="hljs-literal">false</span> \
+  <span class="hljs-attr">--managed-execution</span> Active=<span class="hljs-literal">true</span> \
+  <span class="hljs-attr">--capabilities</span> CAPABILITY_NAMED_IAM
+
+aws cloudformation create-stack-instances <span class="hljs-attr">--stack-set-name</span> org-baseline \
+  <span class="hljs-attr">--call-as</span> DELEGATED_ADMIN \
+  <span class="hljs-attr">--deployment-targets</span> OrganizationalUnitIds=ou-abcd-11112222 \
+  <span class="hljs-attr">--regions</span> us-east-1 us-west-2 \
+  <span class="hljs-attr">--operation-preferences</span> RegionConcurrencyType=PARALLEL,MaxConcurrentPercentage=25,FailureTolerancePercentage=10</code></pre>
+<p><strong>Estado actual</strong>: la limitación clásica es que service-managed <strong>no</strong> admite nested stacks, macros ni transforms. Hoy sí se admiten si el StackSet usa un <em>custom execution role</em>. Parte de la documentación aún describe la limitación, y una pregunta puede asumirla.</p>
+<h3 id="8-2-auto-deployment">8.2 Auto-deployment</h3>
+<ul>
+<li>Se define en el StackSet completo, no por OU ni por Region.</li>
+<li>Cuando una cuenta <strong>entra</strong> en la OU objetivo, recibe los stacks en las Regions ya desplegadas. Cuando <strong>sale</strong>, se borran, salvo con <code>RetainStacksOnAccountRemoval=true</code>.</li>
+<li>Al mover una cuenta entre dos OUs objetivo, se borra y se vuelve a crear.</li>
+<li>Ignora filtros de cuentas y parameter overrides en cuentas nuevas.</li>
+<li>Las cuentas suspendidas se omiten.</li>
+<li>Elegir una OU incluye sus OUs hijas.</li>
+</ul>
+<p>Es la respuesta a &quot;toda cuenta nueva de la organización debe recibir automáticamente X con el menor esfuerzo&quot;. Los distractores suelen ser una Lambda disparada por <code>CreateAccountResult</code> o un pipeline.</p>
+<h3 id="8-3-operation-preferences">8.3 Operation preferences</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Preferencia</th>
+<th>Qué controla</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MaxConcurrentCount</code> / <code>Percentage</code></td>
+<td>Cuántas cuentas a la vez <strong>por Region</strong></td>
+</tr>
+<tr>
+<td><code>FailureToleranceCount</code> / <code>Percentage</code></td>
+<td>Fallos permitidos <strong>por Region</strong> antes de parar. El porcentaje redondea hacia abajo</td>
+</tr>
+<tr>
+<td><code>RegionOrder</code></td>
+<td>Orden de Regions</td>
+</tr>
+<tr>
+<td><code>RegionConcurrencyType</code></td>
+<td><code>SEQUENTIAL</code> (por defecto) o <code>PARALLEL</code></td>
+</tr>
+<tr>
+<td><code>ConcurrencyMode</code></td>
+<td><code>STRICT_FAILURE_TOLERANCE</code> (por defecto) o <code>SOFT_FAILURE_TOLERANCE</code></td>
+</tr>
+</tbody></table></div>
+<p>En modo estricto, la concurrencia real nunca supera la tolerancia más uno, y baja a medida que hay fallos. Con <code>FailureTolerance=0</code> se despliega <strong>una cuenta a la vez</strong>, aunque <code>MaxConcurrent</code> sea 50. Explica el síntoma &quot;el StackSet es lentísimo pese a poner concurrencia alta&quot;. Soluciones: subir la tolerancia o usar <code>SOFT_FAILURE_TOLERANCE</code>, que mantiene la concurrencia a costa de poder acumular más fallos que la tolerancia.</p>
+<p>Si se supera la tolerancia en una Region, la operación falla y no sigue con las Regions restantes.</p>
+<p>Patrón seguro: <code>SEQUENTIAL</code>, <code>RegionOrder</code> con la Region menos crítica primero, tolerancia 0 y concurrencia baja. Patrón rápido: <code>PARALLEL</code> con tolerancia alta.</p>
+<p><code>ManagedExecution</code> permite ejecutar operaciones compatibles a la vez y encolar las que chocan. Sin ella, una segunda operación falla con <code>OperationInProgressException</code>.</p>
+<h3 id="8-4-estados-de-las-stack-instances">8.4 Estados de las stack instances</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estado</th>
+<th>Significado</th>
+<th>Acción</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>CURRENT</code></td>
+<td>Al día</td>
+<td>Ninguna</td>
+</tr>
+<tr>
+<td><code>OUTDATED</code></td>
+<td>La última operación falló, se canceló o no llegó a ejecutarse</td>
+<td>Corregir la causa y volver a actualizar</td>
+</tr>
+<tr>
+<td><code>INOPERABLE</code></td>
+<td>Un borrado falló y quedó inestable</td>
+<td><code>delete-stack-instances --retain-stacks</code> y borrar el stack a mano</td>
+</tr>
+</tbody></table></div>
+<p>Causas de <code>OUTDATED</code>: permisos insuficientes en el destino, relación de confianza ausente, nombres globales no únicos (un <code>BucketName</code> fijo en varias cuentas), quotas, Region no habilitada, un recurso que ya existe.</p>
+<p>Un estado <code>SUCCEEDED</code> de la operación puede ocultar fallos <strong>dentro de la tolerancia</strong>. Hay que revisar los resultados por instancia (<code>list-stack-set-operation-results</code>).</p>
+<h3 id="8-5-overrides-updates-y-borrado">8.5 Overrides, updates y borrado</h3>
+<ul>
+<li><code>ParameterOverrides</code> por cuenta o Region: cambia valores de parameters, no el template.</li>
+<li>Un update del <strong>template</strong> afecta siempre a todas las instancias. No existe &quot;actualizar el template solo en la OU de dev&quot;. Para un canary se usan StackSets separados, o <code>RegionOrder</code> con tolerancia 0.</li>
+<li>Para añadir una OU se usa <code>create-stack-instances</code> (&quot;Add stacks to StackSet&quot;), no &quot;Edit&quot;.</li>
+<li>Para borrar un StackSet, primero hay que borrar sus instancias. <code>RetainStacks=true</code> desvincula los stacks sin borrarlos.</li>
+<li>Stacks existentes se pueden <strong>importar</strong> a un StackSet.</li>
+<li>Drift de un StackSet: ejecuta la detección en cada stack. Un cambio hecho sobre el stack por CloudFormation directamente no se considera drift.</li>
+</ul>
+<h3 id="8-6-stacksets-frente-a-otras-opciones-multicuenta">8.6 StackSets frente a otras opciones multicuenta</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th>Elige</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Baseline en todas las cuentas presentes y futuras</td>
+<td>StackSets service-managed + auto-deployment</td>
+<td>Sin código propio</td>
+</tr>
+<tr>
+<td>Destinos fuera de la organización</td>
+<td>StackSets self-managed</td>
+<td>Service-managed no sale de la organización</td>
+</tr>
+<tr>
+<td>Desplegar la baseline también en la management account</td>
+<td>Un stack aparte, o self-managed</td>
+<td>Service-managed la omite</td>
+</tr>
+<tr>
+<td>Aplicación con etapas dev, staging y prod en cuentas distintas y aprobaciones</td>
+<td>CodePipeline con acciones cross-account</td>
+<td>StackSets no modela promoción</td>
+</tr>
+<tr>
+<td>Catálogo de autoservicio</td>
+<td>Service Catalog</td>
+<td>Gobierno por portfolio</td>
+</tr>
+<tr>
+<td>Customizations con Control Tower</td>
+<td>Customizations for Control Tower o Account Factory Customization</td>
+<td>Integración con el ciclo de la cuenta</td>
+</tr>
+</tbody></table></div>
+<h2 id="9-custom-resources">9. Custom resources</h2>
+<p>Ejecutan lógica propia durante create, update y delete. Casos típicos: vaciar un bucket antes de borrarlo, consultar un valor externo, crear un recurso no soportado, registrar algo en un sistema de terceros.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">EmptyBucketRole:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::IAM::Role</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">AssumeRolePolicyDocument:</span>
+        <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+        <span class="hljs-attr">Statement:</span>
+          <span class="hljs-bullet">-</span> { <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>, <span class="hljs-attr">Principal:</span> { <span class="hljs-attr">Service:</span> <span class="hljs-string">lambda.amazonaws.com</span> }, <span class="hljs-attr">Action:</span> <span class="hljs-string">sts:AssumeRole</span> }
+      <span class="hljs-attr">ManagedPolicyArns:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole</span>
+      <span class="hljs-attr">Policies:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">PolicyName:</span> <span class="hljs-string">empty</span>
+          <span class="hljs-attr">PolicyDocument:</span>
+            <span class="hljs-attr">Version:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span>
+            <span class="hljs-attr">Statement:</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+                <span class="hljs-attr">Action:</span> [<span class="hljs-string">s3:ListBucket</span>, <span class="hljs-string">s3:ListBucketVersions</span>]
+                <span class="hljs-attr">Resource:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">Bucket.Arn</span>
+              <span class="hljs-bullet">-</span> <span class="hljs-attr">Effect:</span> <span class="hljs-string">Allow</span>
+                <span class="hljs-attr">Action:</span> [<span class="hljs-string">s3:DeleteObject</span>, <span class="hljs-string">s3:DeleteObjectVersion</span>]
+                <span class="hljs-attr">Resource:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;${Bucket.Arn}/*&quot;</span>
+  <span class="hljs-attr">EmptyBucketFn:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Runtime:</span> <span class="hljs-string">python3.13</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">index.handler</span>
+      <span class="hljs-attr">Timeout:</span> <span class="hljs-number">300</span>
+      <span class="hljs-attr">Role:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">EmptyBucketRole.Arn</span>
+      <span class="hljs-attr">Code:</span>
+        <span class="hljs-attr">ZipFile:</span> <span class="hljs-string">|
+          import boto3, cfnresponse
+          def handler(event, context):
+              print(event)                       # permite recuperar ResponseURL si se cuelga
+              physical_id = event.get(&quot;PhysicalResourceId&quot;, &quot;empty-bucket&quot;)
+              try:
+                  if event[&quot;RequestType&quot;] == &quot;Delete&quot;:
+                      name = event[&quot;ResourceProperties&quot;][&quot;BucketName&quot;]
+                      boto3.resource(&quot;s3&quot;).Bucket(name).object_versions.delete()
+                  cfnresponse.send(event, context, cfnresponse.SUCCESS, {}, physical_id)
+              except Exception as e:             # nunca salir sin responder
+                  print(e)
+                  cfnresponse.send(event, context, cfnresponse.FAILED, {}, physical_id)
+</span>  <span class="hljs-attr">Bucket:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::S3::Bucket</span>
+  <span class="hljs-attr">EmptyBucket:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">Custom::EmptyBucket</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ServiceToken:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">EmptyBucketFn.Arn</span>
+      <span class="hljs-attr">ServiceTimeout:</span> <span class="hljs-number">330</span>                        <span class="hljs-comment"># segundos; por defecto 3600</span>
+      <span class="hljs-attr">BucketName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Bucket</span>                    <span class="hljs-comment"># dependencia: se borra antes que el bucket</span></code></pre>
+<h3 id="9-1-protocolo">9.1 Protocolo</h3>
+<p>CloudFormation envía a <code>ServiceToken</code> (ARN de una <strong>Lambda</strong> o un topic <strong>SNS</strong>, en la misma Region) un evento con <code>RequestType</code> (<code>Create</code>, <code>Update</code>, <code>Delete</code>), <code>ResponseURL</code>, <code>StackId</code>, <code>RequestId</code>, <code>LogicalResourceId</code>, <code>ResourceProperties</code>, <code>PhysicalResourceId</code> y, en updates, <code>OldResourceProperties</code>. El proveedor hace un <code>PUT</code> a <code>ResponseURL</code>, una presigned URL de S3:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SUCCESS&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;PhysicalResourceId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;recurso-123&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;StackId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:cloudformation:us-east-1:111122223333:stack/app/guid&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;RequestId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;id-de-la-peticion&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;LogicalResourceId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EmptyBucket&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;NoEcho&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-literal"><span class="hljs-keyword">false</span></span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Data&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Endpoint&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://example.com&quot;</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li><code>Data</code> se lee con <code>!GetAtt EmptyBucket.Endpoint</code>. <code>NoEcho: true</code> enmascara la salida. Máximo 4,096 bytes en total.</li>
+<li>Si en un <code>Update</code> se devuelve un <strong><code>PhysicalResourceId</code> distinto</strong>, CloudFormation lo entiende como reemplazo y envía un <code>Delete</code> con el ID antiguo durante el cleanup. Es la causa de &quot;al actualizar, el custom resource borró lo que acababa de crear&quot;. No debe derivarse de valores que cambian, como el log stream name, que es el valor por defecto de <code>cfnresponse</code>.</li>
+<li>El módulo <code>cfn-response</code> solo está disponible cuando el código va en línea en <code>ZipFile</code>. Si se empaqueta en S3, hay que incluirlo.</li>
+<li>Solo se invoca en updates si cambian sus <strong>propiedades</strong>. Cambiar el código de la Lambda no lo dispara; se suele añadir una propiedad <code>Version</code>.</li>
+</ul>
+<h3 id="9-2-sns-frente-a-lambda">9.2 SNS frente a Lambda</h3>
+<p>SNS se usa cuando el proveedor es un sistema externo o en otra cuenta que consume el topic. Lambda, en el resto. Lambda debe terminar en 15 minutos; para procesos más largos, la función inicia una Step Functions o un proceso que responde más tarde a <code>ResponseURL</code>, dentro de <code>ServiceTimeout</code> (máximo 3,600 s).</p>
+<h3 id="9-3-stack-colgado">9.3 Stack colgado</h3>
+<p>El síntoma es un <code>DELETE_IN_PROGRESS</code> o <code>CREATE_IN_PROGRESS</code> que dura alrededor de una hora y acaba en <code>Custom Resource failed to stabilize in expected time</code>.</p>
+<p>Causas: excepción sin capturar, timeout de la Lambda, función sin rama <code>Delete</code>, función o su role ya borrados, función en una VPC <strong>sin salida a S3</strong> (sin NAT ni endpoint de S3), throttling.</p>
+<p>Solución inmediata, si el evento está en los logs:</p>
+<pre><code class="hljs">curl <span class="hljs-attr">-X</span> PUT <span class="hljs-attr">-H</span> <span class="hljs-string">&#x27;Content-Type:&#x27;</span> <span class="hljs-string">&quot;<span class="hljs-variable">$RESPONSE_URL</span>&quot;</span> <span class="hljs-attr">-d</span> <span class="hljs-string">&#x27;{
+  &quot;Status&quot;:&quot;SUCCESS&quot;,&quot;PhysicalResourceId&quot;:&quot;empty-bucket&quot;,
+  &quot;StackId&quot;:&quot;&lt;StackId del evento&gt;&quot;,&quot;RequestId&quot;:&quot;&lt;RequestId del evento&gt;&quot;,
+  &quot;LogicalResourceId&quot;:&quot;EmptyBucket&quot;}&#x27;</span></code></pre>
+<p>Si no hay logs: esperar al timeout, volver a borrar reteniendo el custom resource. Solución permanente: <code>try/except</code> que siempre responde, <code>ServiceTimeout</code> bajo, y responder antes de que venza el timeout de la función.</p>
+<p><strong>Alternativa</strong>: los <em>resource types</em> del CloudFormation registry (extensiones privadas o de terceros) sí soportan drift, import y change sets de forma nativa. Se eligen cuando hay que gestionar un recurso de terceros como ciudadano de primera clase en muchas cuentas.</p>
+<h2 id="10-import-refactoring-e-iac-generator">10. Import, refactoring e IaC generator</h2>
+<h3 id="10-1-import">10.1 Import</h3>
+<p>Adoptar recursos existentes sin recrearlos, el <code>terraform import</code> de CloudFormation:</p>
+<ol>
+<li>Escribir el template con <strong>todos</strong> los recursos del stack más los nuevos, cada uno de estos con <code>DeletionPolicy</code>.</li>
+<li>Crear un change set <code>IMPORT</code> con los identificadores.</li>
+</ol>
+<pre><code class="hljs">aws cloudformation create-change-set <span class="hljs-attr">--stack-name</span> data <span class="hljs-attr">--change-set-name</span> import-1 \
+  <span class="hljs-attr">--change-set-type</span> IMPORT <span class="hljs-attr">--template-body</span> file://data.yaml \
+  <span class="hljs-attr">--resources-to-import</span> <span class="hljs-string">&#x27;[{&quot;ResourceType&quot;:&quot;AWS::DynamoDB::Table&quot;,
+    &quot;LogicalResourceId&quot;:&quot;Orders&quot;,&quot;ResourceIdentifier&quot;:{&quot;TableName&quot;:&quot;orders&quot;}}]&#x27;</span></code></pre>
+<ol start="3">
+<li>Ejecutarlo y lanzar <strong>drift detection</strong>: el import no verifica que el template coincida con la configuración real.</li>
+</ol>
+<p>Reglas: no se crea, borra ni modifica nada más en la misma operación; el recurso no puede pertenecer a otro stack de la Region; solo un nivel de nesting. <strong>Estado actual</strong>: <code>--import-existing-resources</code> en un change set normal importa automáticamente los recursos con nombre propio que ya existen.</p>
+<h3 id="10-2-mover-recursos-entre-stacks">10.2 Mover recursos entre stacks</h3>
+<p>Método clásico: <code>DeletionPolicy: Retain</code> en el origen, quitarlo del template, actualizar, e importarlo en el destino.</p>
+<p>Método actual: <strong>stack refactoring</strong>, equivalente a <code>moved</code> más <code>state mv</code>. Mueve recursos entre stacks o cambia logical IDs sin interrupción:</p>
+<pre><code class="hljs">aws cloudformation create-stack-refactor <span class="hljs-attr">--enable-stack-creation</span> \
+  <span class="hljs-attr">--stack-definitions</span> StackName=mono,TemplateBody@=file://mono.yaml \
+                      StackName=data,TemplateBody@=file://data.yaml
+aws cloudformation execute-stack-refactor <span class="hljs-attr">--stack-refactor-id</span> &lt;<span class="hljs-built_in">id</span>&gt;</code></pre>
+<p>No admite crear, borrar ni modificar recursos a la vez, ni stacks con stack policy, ni dejar un stack vacío. Cambiar un logical ID <strong>sin</strong> refactoring equivale a borrar y crear.</p>
+<h3 id="10-3-iac-generator">10.3 IaC generator</h3>
+<p>Escanea los recursos de la Region que no están en CloudFormation, deja elegirlos y genera un template o una app de CDK (<code>cdk migrate</code>). El escaneo caduca a los 30 días y cada template admite hasta 500 recursos. Solo detecta tipos soportados por Cloud Control API. Es la respuesta a &quot;miles de recursos creados a mano, sin código, con el menor esfuerzo&quot;.</p>
+<h2 id="11-gobierno-hooks-guard-y-cfn-lint">11. Gobierno: hooks, Guard y cfn-lint</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Herramienta</th>
+<th>Cuándo actúa</th>
+<th>Evitable por el usuario</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cfn-lint</code></td>
+<td>En el IDE o CI</td>
+<td>Sí. Valida sintaxis y valores contra el schema</td>
+</tr>
+<tr>
+<td><code>cfn-guard</code></td>
+<td>En CI o como hook</td>
+<td>En CI sí. Policy as code sobre el template</td>
+</tr>
+<tr>
+<td><strong>CloudFormation Hooks</strong></td>
+<td>En el servidor, antes de aprovisionar</td>
+<td><strong>No</strong>, si está en modo <code>FAIL</code></td>
+</tr>
+<tr>
+<td>Service Catalog constraints</td>
+<td>Al lanzar un producto</td>
+<td>Solo aplica dentro del catálogo</td>
+</tr>
+<tr>
+<td>AWS Config</td>
+<td>Después de crear</td>
+<td>Detectivo</td>
+</tr>
+<tr>
+<td>SCP</td>
+<td>En cada llamada a la API</td>
+<td>No. Pero no ve el contenido del template</td>
+</tr>
+</tbody></table></div>
+<h3 id="11-1-guard">11.1 Guard</h3>
+<pre><code class="hljs"># s3.guard
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+
+rule s3_encrypted when %buckets !empty {
+  %buckets.Properties.BucketEncryption exists
+  &lt;&lt;Todo bucket debe declarar BucketEncryption&gt;&gt;
+}
+
+rule rds_private {
+  Resources.*[ Type == 'AWS::RDS::DBInstance' ] {
+    Properties.PubliclyAccessible == false
+    Properties.StorageEncrypted == true
+  }
+}</code></pre>
+<pre><code class="hljs">cfn-guard validate <span class="hljs-attr">--data</span> template.yaml <span class="hljs-attr">--rules</span> s3.guard
+cfn-guard <span class="hljs-built_in">test</span> <span class="hljs-attr">--test-data</span> tests.yaml <span class="hljs-attr">--rules-file</span> s3.guard</code></pre>
+<p>Guard evalúa cualquier JSON o YAML, incluidos planes de Terraform convertidos a JSON. Su papel es el de Sentinel, OPA o Checkov. AWS Config también admite custom policy rules escritas en Guard, así que una misma lógica sirve de control preventivo y detectivo.</p>
+<h3 id="11-2-hooks">11.2 Hooks</h3>
+<p>Un hook se evalúa antes de operar sobre un recurso (<code>RESOURCE</code>), un stack (<code>STACK</code>), un change set (<code>CHANGE_SET</code>) o una llamada de Cloud Control API (<code>CLOUD_CONTROL</code>). Puede devolver fallo (<code>FAIL</code>, detiene la operación) o aviso (<code>WARN</code>).</p>
+<p>Formas de implementarlo: <strong>Guard hook</strong> (reglas en S3), <strong>Lambda hook</strong> (función propia), <em>proactive controls</em> de Control Tower, o un hook propio con la CloudFormation CLI. Se despliega en toda la organización con StackSets.</p>
+<p>Límite importante: los hooks ven operaciones de CloudFormation y Cloud Control API. <strong>No</strong> interceptan un <code>RunInstances</code> hecho por consola o por el provider <code>aws</code> clásico de Terraform. Para eso, SCP, IAM o Config. El provider <code>awscc</code> usa Cloud Control API y sí queda cubierto por ese target.</p>
+<p>Escenario: &quot;impedir que cualquier stack de la organización cree buckets sin cifrado, aunque el equipo no use el pipeline central&quot; → hook en modo <code>FAIL</code> desplegado con StackSets.</p>
+<h2 id="12-git-sync">12. Git sync</h2>
+<p>Vincula un stack con un repositorio (GitHub, GitHub Enterprise, GitLab, Bitbucket) mediante CodeConnections. CloudFormation vigila la rama y actualiza el stack cuando cambian el template o el <em>deployment file</em>:</p>
+<pre><code class="hljs"><span class="hljs-attr">template-file-path:</span> <span class="hljs-string">infra/web.yaml</span>
+<span class="hljs-attr">parameters:</span>
+  <span class="hljs-attr">Environment:</span> <span class="hljs-string">prod</span>
+<span class="hljs-attr">tags:</span>
+  <span class="hljs-attr">Team:</span> <span class="hljs-string">platform</span></code></pre>
+<p>Puede comentar en el pull request las diferencias del change set. Es GitOps sin pipeline, un stack por deployment file. Si se necesitan pruebas, varias etapas o aprobaciones, la respuesta es CodePipeline.</p>
+<h2 id="13-blue-green-de-ecs-desde-cloudformation">13. Blue/green de ECS desde CloudFormation</h2>
+<p>Con <code>Transform: AWS::CodeDeployBlueGreen</code> y una sección <code>Hooks</code> de tipo <code>AWS::CodeDeploy::BlueGreen</code>, un cambio en la task definition lanza un despliegue blue/green de CodeDeploy durante el update. Restricciones: no admite <code>Outputs</code>, imports, nested stacks, dynamic references ni <code>NoEcho</code> en el template, y no permite mezclar cambios de otros recursos en el mismo update. El capítulo de estrategias de despliegue compara esta opción con el blue/green nativo de ECS.</p>
+<h2 id="14-eventos-y-notificaciones">14. Eventos y notificaciones</h2>
+<ul>
+<li><strong>SNS</strong>: <code>--notification-arns</code> envía cada evento del stack.</li>
+<li><strong>EventBridge</strong>: <code>CloudFormation Stack Status Change</code>, <code>Resource Status Change</code>, <code>Drift Detection Status Change</code> y los de StackSets. Es preferible para filtrar:</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.cloudformation&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CloudFormation Stack Status Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;status-details&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;status&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;UPDATE_ROLLBACK_COMPLETE&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;UPDATE_ROLLBACK_FAILED&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li><strong>CloudTrail</strong>: quién llamó a <code>UpdateStack</code>, y qué llamadas hizo CloudFormation en su nombre (<code>invokedBy: cloudformation.amazonaws.com</code>).</li>
+</ul>
+<h2 id="15-tablas-de-decision">15. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Y no</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Revisar el impacto antes de aplicar en producción</td>
+<td>Change set + manual approval</td>
+<td>Drift detection</td>
+<td>Drift mira el pasado, no el cambio propuesto</td>
+</tr>
+<tr>
+<td>Impedir que un update reemplace la base de datos</td>
+<td>Stack policy</td>
+<td>Termination protection</td>
+<td>Esta solo evita borrar el stack</td>
+</tr>
+<tr>
+<td>Usuarios sin permisos de EC2 deben desplegar</td>
+<td>Service role + <code>iam:PassRole</code></td>
+<td>Dar permisos de EC2</td>
+<td>Mínimo privilegio</td>
+</tr>
+<tr>
+<td>Revertir el update si salta una alarma</td>
+<td>Rollback triggers</td>
+<td><code>cfn-signal</code></td>
+<td>La señal solo cubre el arranque</td>
+</tr>
+<tr>
+<td>Stack en <code>UPDATE_ROLLBACK_FAILED</code></td>
+<td>Arreglar y <code>ContinueUpdateRollback</code></td>
+<td>Nuevo <code>UpdateStack</code></td>
+<td>El estado no lo admite</td>
+</tr>
+<tr>
+<td>Baseline en cuentas futuras</td>
+<td>StackSets service-managed + auto-deployment</td>
+<td>Nested stacks</td>
+<td>Nested no cruza cuentas</td>
+</tr>
+<tr>
+<td>Red compartida, equipos con ciclos separados</td>
+<td>Exports</td>
+<td>Nested stacks</td>
+<td>Un nested ata los ciclos</td>
+</tr>
+<tr>
+<td>Detectar cambios manuales de forma continua</td>
+<td>Config rule de drift + EventBridge/SNS</td>
+<td>Solo change sets</td>
+<td>El change set normal no ve la realidad</td>
+</tr>
+<tr>
+<td>Bloquear en todas las cuentas templates no conformes</td>
+<td>Hooks</td>
+<td>cfn-guard en CI</td>
+<td>CI es evitable</td>
+</tr>
+<tr>
+<td>Adoptar una tabla de DynamoDB existente sin pérdida</td>
+<td>Resource import</td>
+<td>Crear y copiar</td>
+<td>Sin caída</td>
+</tr>
+<tr>
+<td>Llamar a una API de terceros en el despliegue</td>
+<td>Custom resource o tipo del registry</td>
+<td>Macro</td>
+<td>La macro solo toca el template</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-trampas-tipicas">16. Trampas típicas</h2>
+<ul>
+<li>&quot;Volver a desplegar el mismo template corrige el drift&quot;: no hay cambios, no hace nada.</li>
+<li>&quot;Stack policy para impedir que el usuario X actualice&quot;: <code>Principal</code> solo es <code>*</code>. Eso es IAM.</li>
+<li>&quot;Quitar la stack policy para un cambio puntual&quot;: se usa la política temporal del update.</li>
+<li>&quot;StackSets service-managed cubre toda la organización&quot;: no la management account.</li>
+<li>&quot;<code>FailureTolerance</code> es global&quot;: es por Region.</li>
+<li>&quot;<code>MaxConcurrent=100%</code> garantiza paralelismo&quot;: en modo estricto lo limita la tolerancia.</li>
+<li>&quot;Hooks sustituyen a las SCP&quot;: solo ven CloudFormation y Cloud Control API.</li>
+<li>&quot;El custom resource se ejecuta en cada update&quot;: solo si cambian sus propiedades.</li>
+<li>&quot;Change set correcto implica update correcto&quot;: no.</li>
+<li>&quot;<code>ROLLBACK_COMPLETE</code> se arregla con un update&quot;: solo admite borrado.</li>
+<li>&quot;Borrar un service role ya no usado por nadie&quot;: los stacks asociados dejan de poder operar.</li>
+</ul>
+<h2 id="17-troubleshooting">17. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>No updates are to be performed</code></td>
+<td>Solo cambió <code>DeletionPolicy</code>, un output, una condition o nada</td>
+<td>Incluir un cambio en un recurso, por ejemplo <code>Metadata</code></td>
+</tr>
+<tr>
+<td><code>X already exists</code></td>
+<td>Recurso con nombre fijo creado fuera o en otro stack</td>
+<td>Importarlo, cambiar el nombre, o borrarlo</td>
+</tr>
+<tr>
+<td><code>Export X cannot be deleted as it is in use by Y</code></td>
+<td>Import activo</td>
+<td><code>list-imports</code>, migrar consumidores</td>
+</tr>
+<tr>
+<td><code>API: iam:CreateRole User is not authorized</code></td>
+<td>Faltan permisos del llamante o del service role</td>
+<td>Revisar cuál se usa; ampliar el role</td>
+</tr>
+<tr>
+<td><code>Resource handler returned message: Rate exceeded</code></td>
+<td>Throttling</td>
+<td>Reducir paralelismo con <code>DependsOn</code>, reintentar</td>
+</tr>
+<tr>
+<td>ECS service bloqueado en <code>CREATE_IN_PROGRESS</code></td>
+<td>Las tasks no llegan a steady state</td>
+<td>Eventos del servicio, imagen, health checks; activar deployment circuit breaker</td>
+</tr>
+<tr>
+<td><code>The security token included in the request is expired</code></td>
+<td>Operación larga con credenciales del usuario</td>
+<td>Service role</td>
+</tr>
+<tr>
+<td>Quota superada en un update aunque el número final cabe</td>
+<td>El replacement crea antes de borrar</td>
+<td>Pedir aumento o actualizar por partes</td>
+</tr>
+<tr>
+<td><code>UPDATE_COMPLETE</code>, pero queda un recurso viejo</td>
+<td>Falló el cleanup tras tres intentos</td>
+<td>Evento <code>DELETE_FAILED</code>; borrarlo a mano</td>
+</tr>
+<tr>
+<td>StackSet: <code>Account X should have &#39;AWSCloudFormationStackSetExecutionRole&#39; role with trust relationship</code></td>
+<td>Falta el execution role o confía en otra cuenta</td>
+<td>Crear o corregir el role</td>
+</tr>
+<tr>
+<td>StackSet: instancias <code>OUTDATED</code></td>
+<td>Ver la sección 8.4</td>
+<td><code>list-stack-set-operation-results</code>, eventos en el destino</td>
+</tr>
+<tr>
+<td><code>S3 error: Access Denied</code> en nested stacks</td>
+<td>El llamante o el role no lee <code>TemplateURL</code></td>
+<td><code>s3:GetObject</code> sobre el bucket</td>
+</tr>
+</tbody></table></div>
+<p>Método general: en Events, buscar el <strong>primer</strong> fallo en orden cronológico. Los <code>Resource creation cancelled</code> posteriores son consecuencia. Después, buscar la llamada en CloudTrail.</p>
+<h2 id="18-laboratorio-opcional">18. Laboratorio opcional</h2>
+<p>Costo mínimo: usa solo SQS, SSM y S3. Hazlo en una cuenta de pruebas.</p>
+<ol>
+<li>Crea un stack con una cola SQS y actívale termination protection. Intenta borrarlo y lee el error.</li>
+<li>Cambia <code>VisibilityTimeout</code> en la consola de SQS (declarado en el template). Ejecuta drift detection y observa <code>MODIFIED</code>. Vuelve a desplegar el mismo template y comprueba que no corrige nada.</li>
+<li>Aplica una stack policy que niegue <code>Update:Replace</code> sobre la cola. Cambia <code>QueueName</code> y observa el fallo. Repite con <code>--stack-policy-during-update-body</code>.</li>
+<li>Crea una segunda cola a mano e impórtala al stack con un change set <code>IMPORT</code>.</li>
+<li>Despliega el custom resource de la sección 9, sube un objeto al bucket, y borra el stack: debe terminar sin <code>DELETE_FAILED</code>.</li>
+<li>Limpieza: desactiva termination protection, borra los stacks, y revisa recursos con <code>Retain</code>.</li>
+</ol>
+<h2 id="19-repaso-rapido">19. Repaso rápido</h2>
+<ul>
+<li>El change set normal no ve drift. Ejecutar uno invalida los demás.</li>
+<li>Stack policy: deniega todo por defecto, solo updates, <code>Principal: &quot;*&quot;</code>, override temporal.</li>
+<li>Termination protection se define en el root y no evita updates.</li>
+<li>Service role: permanente en el stack; quien opera el stack lo usa aunque no tenga <code>PassRole</code>.</li>
+<li>Rollback triggers: 5 alarmas, 0–180 minutos.</li>
+<li><code>ROLLBACK_COMPLETE</code>: solo delete. <code>UPDATE_ROLLBACK_FAILED</code>: <code>ContinueUpdateRollback</code>, con <code>--resources-to-skip</code> como último recurso.</li>
+<li>Drift: a demanda, solo propiedades explícitas, no baja a nested stacks. Config rule para automatizar.</li>
+<li>StackSets: self-managed usa dos roles con nombres conocidos; service-managed usa Organizations, auto-deployment y omite la management account.</li>
+<li><code>FailureTolerance</code> y <code>MaxConcurrent</code> son por Region; en modo estricto, concurrencia ≤ tolerancia + 1.</li>
+<li><code>OUTDATED</code>: reintentar tras corregir. <code>INOPERABLE</code>: retener y borrar a mano.</li>
+<li>Custom resource: siempre responder; un <code>PhysicalResourceId</code> nuevo implica <code>Delete</code> del antiguo; 4,096 bytes; timeout de 1 hora por defecto.</li>
+<li>Import: <code>DeletionPolicy</code> obligatorio, sin otros cambios, y drift detection después.</li>
+<li>Hooks: preventivos y no evitables, solo CloudFormation y Cloud Control API.</li>
+</ul>
+<h2 id="20-fuentes">20. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/validate-stack-deployments.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/validate-stack-deployments.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-express-mode.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-express-mode.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CloudFormation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CloudFormation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_UpdateTerminationProtection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/APIReference/API_UpdateTerminationProtection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/control-access-with-iam.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/control-access-with-iam.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-failure-options.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-failure-options.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-rollback-triggers.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-rollback-triggers.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html</a></li>
+<li><a href="https://docs.aws.amazon.com/config/latest/developerguide/cloudformation-stack-drift-detection-check.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/config/latest/developerguide/cloudformation-stack-drift-detection-check.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/event-detail-stack-drift-detection-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/event-detail-stack-drift-detection-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/eventbridge-integration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/eventbridge-integration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-nested-stacks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-nested-stacks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/modules.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/modules.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-prereqs-self-managed.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-prereqs-self-managed.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-activate-trusted-access.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-activate-trusted-access.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/concurrency-mode.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/concurrency-mode.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-troubleshooting.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/devops/announcing-custom-execution-roles-for-aws-cloudformation-stacksets/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/devops/announcing-custom-execution-roles-for-aws-cloudformation-stacksets/</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/cloudformation-lambda-resource-delete" target="_blank" rel="noopener">https://repost.aws/knowledge-center/cloudformation-lambda-resource-delete</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/import-resources-manually.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/import-resources-manually.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-refactoring.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-refactoring.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/generate-IaC.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/generate-IaC.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/git-sync.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/git-sync.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/blue-green-considerations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/blue-green-considerations.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="05b-iac-cloudformation-avanzado"> Capítulo estudiado</label><div class="pn"><a href="05a-iac-cloudformation-fundamentos.html">Anterior: CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">Siguiente: SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</a><a class="d2" href="#2-change-sets">2. Change sets</a><a class="d3" href="#2-1-change-sets-con-drift">2.1 Change sets con drift</a><a class="d3" href="#2-2-change-sets-en-codepipeline">2.2 Change sets en CodePipeline</a><a class="d2" href="#3-protecciones-stack-policy-termination-protection-iam">3. Protecciones: stack policy, termination protection, IAM</a><a class="d3" href="#3-1-stack-policy">3.1 Stack policy</a><a class="d3" href="#3-2-termination-protection">3.2 Termination protection</a><a class="d3" href="#3-3-permisos-de-iam-sobre-stacks">3.3 Permisos de IAM sobre stacks</a><a class="d3" href="#3-4-que-protege-cada-cosa">3.4 Qué protege cada cosa</a><a class="d2" href="#4-service-role-passrole-y-capabilities">4. Service role, PassRole y capabilities</a><a class="d3" href="#4-1-service-role">4.1 Service role</a><a class="d3" href="#4-2-capabilities">4.2 Capabilities</a><a class="d2" href="#5-fallos-y-rollback">5. Fallos y rollback</a><a class="d3" href="#5-1-comportamiento-por-defecto">5.1 Comportamiento por defecto</a><a class="d3" href="#5-2-rollback-triggers">5.2 Rollback triggers</a><a class="d3" href="#5-3-update-rollback-failed">5.3 UPDATE_ROLLBACK_FAILED</a><a class="d3" href="#5-4-delete-failed">5.4 DELETE_FAILED</a><a class="d3" href="#5-5-estados-y-que-admiten">5.5 Estados y qué admiten</a><a class="d3" href="#5-6-express-mode">5.6 Express mode</a><a class="d2" href="#6-drift-detection">6. Drift detection</a><a class="d3" href="#automatizar-la-deteccion">Automatizar la detección</a><a class="d3" href="#corregir-el-drift">Corregir el drift</a><a class="d2" href="#7-reutilizar-y-componer">7. Reutilizar y componer</a><a class="d3" href="#7-1-nested-stacks">7.1 Nested stacks</a><a class="d3" href="#7-2-comparacion">7.2 Comparación</a><a class="d2" href="#8-stacksets-a-fondo">8. StackSets a fondo</a><a class="d3" href="#8-1-modelos-de-permisos">8.1 Modelos de permisos</a><a class="d3" href="#8-2-auto-deployment">8.2 Auto-deployment</a><a class="d3" href="#8-3-operation-preferences">8.3 Operation preferences</a><a class="d3" href="#8-4-estados-de-las-stack-instances">8.4 Estados de las stack instances</a><a class="d3" href="#8-5-overrides-updates-y-borrado">8.5 Overrides, updates y borrado</a><a class="d3" href="#8-6-stacksets-frente-a-otras-opciones-multicuenta">8.6 StackSets frente a otras opciones multicuenta</a><a class="d2" href="#9-custom-resources">9. Custom resources</a><a class="d3" href="#9-1-protocolo">9.1 Protocolo</a><a class="d3" href="#9-2-sns-frente-a-lambda">9.2 SNS frente a Lambda</a><a class="d3" href="#9-3-stack-colgado">9.3 Stack colgado</a><a class="d2" href="#10-import-refactoring-e-iac-generator">10. Import, refactoring e IaC generator</a><a class="d3" href="#10-1-import">10.1 Import</a><a class="d3" href="#10-2-mover-recursos-entre-stacks">10.2 Mover recursos entre stacks</a><a class="d3" href="#10-3-iac-generator">10.3 IaC generator</a><a class="d2" href="#11-gobierno-hooks-guard-y-cfn-lint">11. Gobierno: hooks, Guard y cfn-lint</a><a class="d3" href="#11-1-guard">11.1 Guard</a><a class="d3" href="#11-2-hooks">11.2 Hooks</a><a class="d2" href="#12-git-sync">12. Git sync</a><a class="d2" href="#13-blue-green-de-ecs-desde-cloudformation">13. Blue/green de ECS desde CloudFormation</a><a class="d2" href="#14-eventos-y-notificaciones">14. Eventos y notificaciones</a><a class="d2" href="#15-tablas-de-decision">15. Tablas de decisión</a><a class="d2" href="#16-trampas-tipicas">16. Trampas típicas</a><a class="d2" href="#17-troubleshooting">17. Troubleshooting</a><a class="d2" href="#18-laboratorio-opcional">18. Laboratorio opcional</a><a class="d2" href="#19-repaso-rapido">19. Repaso rápido</a><a class="d2" href="#20-fuentes">20. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

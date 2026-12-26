@@ -1,0 +1,1511 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dominio 1.3: construir y gestionar artefactos | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html" class="on" aria-current="page">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="dominio-1-3-construir-y-gestionar-artefactos">Dominio 1.3: construir y gestionar artefactos</h1>
+<h2 id="1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</h2>
+<p>La tarea 1.3 de la guía del examen DOP-C02 (&quot;Build and manage artifacts&quot;) pertenece al Dominio 1, SDLC Automation. Pide saber:</p>
+<ul>
+<li>Casos de uso de los artefactos y cómo gestionarlos de forma segura.</li>
+<li>Métodos para crear y generar artefactos.</li>
+<li>Consideraciones del ciclo de vida de los artefactos.</li>
+<li>Crear y configurar repositorios de artefactos (CodeArtifact, Amazon S3, Amazon ECR).</li>
+<li>Configurar herramientas de build para generar artefactos (CodeBuild, Lambda).</li>
+<li>Automatizar la construcción de imágenes de instancias EC2 y de contenedores (EC2 Image Builder).</li>
+</ul>
+<p>Un artefacto es el resultado inmutable y versionado de un build: un paquete npm, un <code>.jar</code>, una imagen de contenedor, un <code>.zip</code> de Lambda, una AMI. La idea que recorre todo el dominio es <strong>construir una vez y desplegar muchas</strong>: el mismo artefacto, identificado por un digest o una versión, se promueve de desarrollo a producción. Si el pipeline reconstruye en cada entorno, lo que se probó no es lo que se despliega.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo de artefacto</th>
+<th>Repositorio natural</th>
+<th>Identificador inmutable</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Paquetes de lenguaje (npm, PyPI, Maven, NuGet...)</td>
+<td>CodeArtifact</td>
+<td>Versión de paquete (los assets no se pueden sobrescribir)</td>
+</tr>
+<tr>
+<td>Imágenes de contenedor y otros artefactos OCI</td>
+<td>Amazon ECR</td>
+<td>Digest <code>sha256:...</code></td>
+</tr>
+<tr>
+<td>Zips, bundles de CodeDeploy, plantillas, binarios</td>
+<td>Amazon S3</td>
+<td>Clave + version ID</td>
+</tr>
+<tr>
+<td>Imágenes de máquina</td>
+<td>AMI, producida con EC2 Image Builder</td>
+<td>AMI ID (por Región)</td>
+</tr>
+<tr>
+<td>Dependencias compartidas de Lambda</td>
+<td>Lambda layers</td>
+<td>ARN de la versión del layer</td>
+</tr>
+</tbody></table></div>
+<p>Las preguntas de esta tarea suelen girar en torno a cuatro ejes: acceso cross-account, cifrado con KMS, automatización del ciclo de vida (retención y limpieza) y seguridad de la cadena de suministro (escaneo, firma, control de origen).</p>
+<h2 id="2-aws-codeartifact">2. AWS CodeArtifact</h2>
+<h3 id="2-1-modelo-de-datos">2.1 Modelo de datos</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph D[&quot;Domain my-domain&quot;]
+    TA[&quot;Repository team-a&quot;]:::key
+    SH[&quot;Repository shared&quot;]
+    NS[&quot;Repository npm-store&quot;]
+    PK[&quot;Package&lt;br/&gt;format, namespace, name&quot;]
+    PV[&quot;Package version&lt;br/&gt;1.4.2, status Published&quot;]
+    AS[&quot;Assets&lt;br/&gt;tgz, jar, pom, whl...&quot;]
+    TA --&gt;|&quot;upstream&quot;| SH --&gt;|&quot;upstream&quot;| NS
+    TA --&gt;|&quot;contiene&quot;| PK --&gt; PV --&gt; AS
+  end
+  CL[&quot;npm / pip / mvn&quot;] --&gt;|&quot;endpoint por formato&quot;| TA
+  NS --&gt;|&quot;external connection&quot;| NPM[&quot;public:npmjs&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>El domain tiene una clave KMS y una domain policy, y deduplica los assets entre sus repositorios.</p>
+<ul>
+<li><strong>Domain</strong>: agrupa repositorios. Es la unidad de deduplicación (un asset se almacena una sola vez por domain aunque esté en muchos repositorios), de cifrado (una sola clave KMS para todos los assets y metadatos) y de política organizacional. El nombre es único por cuenta y Región.</li>
+<li><strong>Repository</strong>: contiene versiones de paquetes. Es <strong>políglota</strong>: un mismo repositorio admite varios formatos y expone un endpoint por formato. Un repositorio no se puede mover a otro domain.</li>
+<li><strong>Package</strong>: se identifica por formato, namespace opcional (scope en npm, groupId en Maven) y nombre.</li>
+<li><strong>Package version</strong> y <strong>asset</strong>: los assets son inmutables.</li>
+</ul>
+<p>Formatos admitidos: Cargo, generic, Maven, npm, NuGet, PyPI, Ruby y Swift.</p>
+<p>AWS recomienda <strong>un único domain de producción</strong> para la organización, normalmente en una cuenta de servicios compartidos, y repositorios por equipo o por etapa dentro de él. Así, copiar una versión entre repositorios del mismo domain es una operación de metadatos y la política se aplica en un solo sitio.</p>
+<h3 id="2-2-cifrado">2.2 Cifrado</h3>
+<p>El domain se cifra siempre. Se elige la clave administrada por AWS o una customer managed key al crearlo. Solo se admiten <strong>claves simétricas</strong>. Si el escenario exige controlar o auditar la clave, hay que crear el domain con una CMK. Si la clave se deshabilita, los paquetes dejan de ser accesibles.</p>
+<h3 id="2-3-upstream-repositories">2.3 Upstream repositories</h3>
+<p>Un repositorio puede declarar otros como upstream. Cuando un cliente pide una versión que no está en el repositorio, CodeArtifact la busca en los upstreams <strong>en orden de prioridad</strong>.</p>
+<p>Datos importantes:</p>
+<ul>
+<li>Máximo de 10 upstreams directos por repositorio, y máximo de 25 repositorios buscados al resolver una petición.</li>
+<li><strong>Retención</strong>: cuando la versión se encuentra en un upstream, se conserva en el repositorio más cercano al cliente (el &quot;most downstream&quot;) y en el que tiene la external connection. <strong>No</strong> se conserva en los intermedios.</li>
+<li>La copia retenida sigue disponible aunque después se borre del upstream o del registro público. Esto protege frente a paquetes retirados de internet.</li>
+<li>Los upstreams deben estar en el mismo domain.</li>
+</ul>
+<h3 id="2-4-external-connections">2.4 External connections</h3>
+<p>Conectan un repositorio con un registro público. Reglas:</p>
+<ul>
+<li>Cada repositorio admite <strong>una</strong> external connection.</li>
+<li>Patrón recomendado: un repositorio <code>-store</code> por registro público (<code>npm-store</code>, <code>pypi-store</code>) y los demás repositorios lo usan como upstream. Así los paquetes públicos se ingieren y cachean una sola vez.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Nombre de la conexión</th>
+<th>Registro</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>public:npmjs</code></td>
+<td>npm</td>
+</tr>
+<tr>
+<td><code>public:pypi</code></td>
+<td>PyPI</td>
+</tr>
+<tr>
+<td><code>public:maven-central</code></td>
+<td>Maven Central</td>
+</tr>
+<tr>
+<td><code>public:maven-googleandroid</code></td>
+<td>Google Android</td>
+</tr>
+<tr>
+<td><code>public:maven-gradleplugins</code></td>
+<td>Gradle plugins</td>
+</tr>
+<tr>
+<td><code>public:maven-commonsware</code></td>
+<td>CommonsWare</td>
+</tr>
+<tr>
+<td><code>public:maven-clojars</code></td>
+<td>Clojars</td>
+</tr>
+<tr>
+<td><code>public:nuget-org</code></td>
+<td>NuGet Gallery</td>
+</tr>
+<tr>
+<td><code>public:ruby-gems-org</code></td>
+<td>RubyGems</td>
+</tr>
+<tr>
+<td><code>public:crates-io</code></td>
+<td>crates.io</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-comment"># Domain con CMK</span>
+aws codeartifact create-domain \
+  <span class="hljs-attr">--domain</span> my-domain \
+  <span class="hljs-attr">--encryption-key</span> arn:aws:kms:us-east-1:111122223333:key/EXAMPLE-KEY-ID
+
+<span class="hljs-comment"># Repositorio que habla con npmjs</span>
+aws codeartifact create-repository <span class="hljs-attr">--domain</span> my-domain <span class="hljs-attr">--repository</span> npm-store
+aws codeartifact associate-external-connection \
+  <span class="hljs-attr">--domain</span> my-domain <span class="hljs-attr">--repository</span> npm-store \
+  <span class="hljs-attr">--external-connection</span> public:npmjs
+
+<span class="hljs-comment"># Repositorio del equipo, que usa el store como upstream</span>
+aws codeartifact create-repository \
+  <span class="hljs-attr">--domain</span> my-domain <span class="hljs-attr">--repository</span> team-a \
+  <span class="hljs-attr">--upstreams</span> repositoryName=npm-store</code></pre>
+<h3 id="2-5-autenticacion-y-tokens">2.5 Autenticación y tokens</h3>
+<p>Los gestores de paquetes no entienden SigV4, así que CodeArtifact emite un token de autorización.</p>
+<ul>
+<li>Duración por defecto: <strong>12 horas</strong>. Rango configurable: de 15 minutos (900 s) a 12 horas (43.200 s).</li>
+<li><code>--duration-seconds 0</code> hace que el token caduque junto con las credenciales temporales del rol que lo pidió. Con cualquier otro valor, el token es independiente de la sesión del rol: puede sobrevivirla.</li>
+<li>Permisos necesarios en la identidad: <code>codeartifact:GetAuthorizationToken</code> <strong>y</strong> <code>sts:GetServiceBearerToken</code>. Este segundo se concede en la política de identidad; ponerlo en la domain policy no tiene efecto.</li>
+<li>El usuario root no puede llamar a <code>GetAuthorizationToken</code>.</li>
+</ul>
+<p>Hay dos formas de configurarlo:</p>
+<pre><code class="hljs"><span class="hljs-comment"># 1) login: escribe la configuración de la herramienta</span>
+<span class="hljs-comment">#    Herramientas: dotnet, npm, nuget, pip, swift, twine</span>
+aws codeartifact login <span class="hljs-attr">--tool</span> npm \
+  <span class="hljs-attr">--domain</span> my-domain <span class="hljs-attr">--domain-owner</span> 111122223333 <span class="hljs-attr">--repository</span> team-a
+
+<span class="hljs-comment"># 2) token en variable de entorno (Maven, Gradle y casos avanzados)</span>
+<span class="hljs-built_in">export</span> CODEARTIFACT_AUTH_TOKEN=$(aws codeartifact get-authorization-token \
+  <span class="hljs-attr">--domain</span> my-domain <span class="hljs-attr">--domain-owner</span> 111122223333 \
+  <span class="hljs-attr">--query</span> authorizationToken <span class="hljs-attr">--output</span> text)</code></pre>
+<p>Maven y Gradle <strong>no</strong> tienen <code>login</code>: el token se referencia desde <code>settings.xml</code> o <code>build.gradle</code>:</p>
+<pre><code class="hljs"><span class="hljs-tag">&lt;<span class="hljs-name">settings</span>&gt;</span>
+  <span class="hljs-tag">&lt;<span class="hljs-name">servers</span>&gt;</span>
+    <span class="hljs-tag">&lt;<span class="hljs-name">server</span>&gt;</span>
+      <span class="hljs-tag">&lt;<span class="hljs-name">id</span>&gt;</span>codeartifact<span class="hljs-tag">&lt;/<span class="hljs-name">id</span>&gt;</span>
+      <span class="hljs-tag">&lt;<span class="hljs-name">username</span>&gt;</span>aws<span class="hljs-tag">&lt;/<span class="hljs-name">username</span>&gt;</span>
+      <span class="hljs-tag">&lt;<span class="hljs-name">password</span>&gt;</span>${env.CODEARTIFACT_AUTH_TOKEN}<span class="hljs-tag">&lt;/<span class="hljs-name">password</span>&gt;</span>
+    <span class="hljs-tag">&lt;/<span class="hljs-name">server</span>&gt;</span>
+  <span class="hljs-tag">&lt;/<span class="hljs-name">servers</span>&gt;</span>
+<span class="hljs-tag">&lt;/<span class="hljs-name">settings</span>&gt;</span></code></pre>
+<p>Ejemplo en CodeBuild. El token se obtiene en cada build a partir del service role, sin secretos almacenados:</p>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-attr">install:</span>
+    <span class="hljs-attr">runtime-versions:</span>
+      <span class="hljs-attr">nodejs:</span> <span class="hljs-number">20</span>
+  <span class="hljs-attr">pre_build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-comment"># El rol de CodeBuild necesita GetAuthorizationToken, ReadFromRepository,</span>
+      <span class="hljs-comment"># GetRepositoryEndpoint y sts:GetServiceBearerToken</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">aws</span> <span class="hljs-string">codeartifact</span> <span class="hljs-string">login</span> <span class="hljs-string">--tool</span> <span class="hljs-string">npm</span> <span class="hljs-string">--domain</span> <span class="hljs-string">my-domain</span> <span class="hljs-string">--domain-owner</span> <span class="hljs-number">111122223333</span> <span class="hljs-string">--repository</span> <span class="hljs-string">team-a</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">npm</span> <span class="hljs-string">ci</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">npm</span> <span class="hljs-string">test</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">npm</span> <span class="hljs-string">run</span> <span class="hljs-string">build</span>
+  <span class="hljs-attr">post_build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-comment"># Publicar solo si el build terminó bien; requiere PublishPackageVersion</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">test</span> <span class="hljs-string">&quot;$CODEBUILD_BUILD_SUCCEEDING&quot;</span> <span class="hljs-string">=</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-string">&amp;&amp;</span> <span class="hljs-string">npm</span> <span class="hljs-string">publish</span></code></pre>
+<h3 id="2-6-permisos-y-acceso-cross-account">2.6 Permisos y acceso cross-account</h3>
+<p>Hay tres capas:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Política</th>
+<th>Recurso</th>
+<th>Acciones típicas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Identity policy (en la cuenta consumidora)</td>
+<td>Domain, repository, package</td>
+<td><code>GetAuthorizationToken</code>, <code>ReadFromRepository</code>, <code>sts:GetServiceBearerToken</code></td>
+</tr>
+<tr>
+<td>Domain policy (cuenta propietaria)</td>
+<td>Domain</td>
+<td><code>GetAuthorizationToken</code>, <code>CreateRepository</code>, <code>DescribeDomain</code>, <code>ListRepositoriesInDomain</code></td>
+</tr>
+<tr>
+<td>Repository policy (cuenta propietaria)</td>
+<td>Repository</td>
+<td><code>ReadFromRepository</code>, <code>PublishPackageVersion</code>, <code>GetRepositoryEndpoint</code></td>
+</tr>
+</tbody></table></div>
+<p>Detalles que se preguntan:</p>
+<ul>
+<li>Para leer paquetes desde otra cuenta hacen falta <code>GetAuthorizationToken</code> sobre el <strong>domain</strong> y <code>ReadFromRepository</code> sobre el <strong>repository</strong>.</li>
+<li>La domain policy se evalúa en todas las operaciones sobre recursos del domain, de modo que también puede conceder permisos sobre repositorios y paquetes. Si existen domain policy y repository policy, basta con que una de las dos permita la acción (salvo un <code>Deny</code> explícito).</li>
+<li><code>ReadFromRepository</code> se aplica al repositorio, no a paquetes individuales.</li>
+<li><code>PublishPackageVersion</code> se aplica al ARN de paquete. Maven necesita además <code>PutPackageMetadata</code>, y NuGet <code>ReadFromRepository</code>.</li>
+<li>En cada comando cross-account hay que indicar <code>--domain-owner</code>. Olvidarlo hace que se busque el domain en la cuenta que llama.</li>
+</ul>
+<p>Domain policy para toda la organización:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DomainPolicyForOrganization&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;codeartifact:GetDomainPermissionsPolicy&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:ListRepositoriesInDomain&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:GetAuthorizationToken&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:DescribeDomain&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:CreateRepository&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;o-exampleorgid&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Repository policy de solo lectura para la organización:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;OrgReadOnly&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;codeartifact:DescribePackageVersion&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:DescribeRepository&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:GetPackageVersionReadme&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:GetRepositoryEndpoint&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:ListPackages&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:ListPackageVersions&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:ListPackageVersionAssets&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:ListPackageVersionDependencies&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;codeartifact:ReadFromRepository&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;o-exampleorgid&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Identity policy del consumidor:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;codeartifact:GetAuthorizationToken&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:codeartifact:us-east-1:111122223333:domain/my-domain&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;codeartifact:GetRepositoryEndpoint&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;codeartifact:ReadFromRepository&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:codeartifact:us-east-1:111122223333:repository/my-domain/team-a&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:GetServiceBearerToken&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;sts:AWSServiceName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;codeartifact.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="2-7-package-origin-controls-y-dependency-substitution">2.7 Package origin controls y dependency substitution</h3>
+<p>Un ataque de <strong>dependency substitution</strong> (o dependency confusion) consiste en publicar en un registro público un paquete con el mismo nombre que uno interno y una versión más alta. Si el repositorio interno tiene un upstream público, el gestor de paquetes puede elegir la versión maliciosa.</p>
+<p>CodeArtifact lo previene con dos restricciones por paquete:</p>
+<ul>
+<li><strong>Publish</strong>: si se permiten publicaciones directas de versiones.</li>
+<li><strong>Upstream</strong>: si se permiten versiones que vienen de upstreams o de external connections.</li>
+</ul>
+<p>Los valores iniciales dependen de cómo entró la primera versión:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Primera versión del paquete</th>
+<th>Publish</th>
+<th>Upstream</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Publicada directamente (paquete interno)</td>
+<td>ALLOW</td>
+<td>BLOCK</td>
+</tr>
+<tr>
+<td>Ingerida de un registro público</td>
+<td>BLOCK</td>
+<td>ALLOW</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-comment"># Paquete interno: jamás aceptar versiones que vengan de fuera</span>
+aws codeartifact put-package-origin-configuration \
+  <span class="hljs-attr">--domain</span> my-domain <span class="hljs-attr">--repository</span> team-a \
+  <span class="hljs-attr">--format</span> npm <span class="hljs-attr">--namespace</span> mycompany <span class="hljs-attr">--package</span> billing-client \
+  <span class="hljs-attr">--restrictions</span> publish=ALLOW,upstream=BLOCK</code></pre>
+<p>Los <strong>package groups</strong> aplican la misma idea por patrón (por ejemplo, todo un namespace) con los modos <code>ALLOW</code>, <code>BLOCK</code> y <code>ALLOW_SPECIFIC_REPOSITORIES</code>. Si un nivel bloquea, <code>BLOCK</code> prevalece. Es la respuesta cuando se pide proteger &quot;todos los paquetes de la empresa&quot; y no uno por uno.</p>
+<h3 id="2-8-estados-y-ciclo-de-vida-de-una-version">2.8 Estados y ciclo de vida de una versión</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Estado</th>
+<th>Visible en listados</th>
+<th>Descargable</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Published</td>
+<td>Sí</td>
+<td>Sí</td>
+<td>Normal</td>
+</tr>
+<tr>
+<td>Unfinished</td>
+<td>No</td>
+<td>Parcial</td>
+<td>Publicación incompleta (varios assets)</td>
+</tr>
+<tr>
+<td>Unlisted</td>
+<td>No</td>
+<td>Sí</td>
+<td>Ocultar una versión sin romper <code>npm ci</code> con lockfile</td>
+</tr>
+<tr>
+<td>Archived</td>
+<td>No</td>
+<td>No</td>
+<td>Retirar, conservando los assets y con posibilidad de restaurar</td>
+</tr>
+<tr>
+<td>Disposed</td>
+<td>No</td>
+<td>No</td>
+<td>Assets borrados, permanece el metadato</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Volver a publicar la misma versión con contenido diferente devuelve <strong>409 Conflict</strong>. La solución es incrementar la versión, no intentar sobrescribir.</li>
+<li>Para promocionar entre etapas se usa <code>copy-package-versions</code> entre repositorios del mismo domain (por ejemplo, de <code>staging</code> a <code>production</code>), sin reconstruir.</li>
+<li>CodeArtifact no tiene una lifecycle policy como la de ECR: la limpieza de versiones antiguas se automatiza con EventBridge o una programación más Lambda, usando <code>delete-package-versions</code> o <code>update-package-versions-status</code>.</li>
+</ul>
+<h3 id="2-9-eventos">2.9 Eventos</h3>
+<p>CodeArtifact emite eventos a EventBridge cuando una versión se publica, modifica o borra. El evento llega tanto a la cuenta propietaria del domain como a la cuenta administradora del repositorio. No hace falta configurar nada para emitirlos.</p>
+<p>Caso típico: &quot;cuando el equipo de plataforma publique una nueva versión de la librería compartida, hay que reconstruir las aplicaciones que la usan&quot;. Regla de EventBridge con destino CodePipeline:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.codeartifact&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CodeArtifact Package Version State Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;domainName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;my-domain&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;domainOwner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;111122223333&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;repositoryName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;shared&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El target necesita un rol que EventBridge pueda asumir y que permita <code>codepipeline:StartPipelineExecution</code>.</p>
+<h3 id="2-10-red-privada">2.10 Red privada</h3>
+<p>Para builds en subredes sin salida a internet hacen falta dos interface endpoints:</p>
+<ul>
+<li><code>com.amazonaws.region.codeartifact.api</code>: operaciones de control, como <code>GetAuthorizationToken</code>.</li>
+<li><code>com.amazonaws.region.codeartifact.repositories</code>: tráfico de los gestores de paquetes, con private DNS.</li>
+</ul>
+<p>Los assets se descargan desde Amazon S3, por lo que hace falta también el <strong>gateway endpoint de S3</strong> (la documentación exceptúa los formatos Python y Swift, que no lo necesitan). Con esto un entorno aislado puede consumir paquetes públicos a través de la external connection, porque quien sale a internet es CodeArtifact, no la VPC.</p>
+<h3 id="2-11-cuotas">2.11 Cuotas</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Recurso</th>
+<th>Límite por defecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Domains por cuenta</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Repositorios por domain</td>
+<td>1.000</td>
+</tr>
+<tr>
+<td>Upstreams directos por repositorio</td>
+<td>10</td>
+</tr>
+<tr>
+<td>Repositorios buscados por petición</td>
+<td>25</td>
+</tr>
+<tr>
+<td>External connections por repositorio</td>
+<td>1</td>
+</tr>
+<tr>
+<td>Tamaño de un asset</td>
+<td>5 GB</td>
+</tr>
+</tbody></table></div>
+<h2 id="3-amazon-ecr">3. Amazon ECR</h2>
+<h3 id="3-1-estructura-y-autenticacion">3.1 Estructura y autenticación</h3>
+<ul>
+<li>Cada cuenta tiene un <strong>registro privado por Región</strong>: <code>111122223333.dkr.ecr.us-east-1.amazonaws.com</code>.</li>
+<li>El registro contiene <strong>repositorios</strong> y estos contienen imágenes, manifest lists (multiarquitectura), firmas, SBOM y otros artefactos OCI (por ejemplo, Helm charts).</li>
+<li>Una imagen se referencia por <strong>tag</strong> (mutable por defecto) o por <strong>digest</strong> (inmutable).</li>
+<li>Existe además ECR Public (<code>public.ecr.aws</code>), pensado para distribuir imágenes públicamente.</li>
+</ul>
+<p>Autenticación clásica, con token regional de 12 horas:</p>
+<pre><code class="hljs">aws ecr get-login-password <span class="hljs-attr">--region</span> us-east-1 \
+  | docker login <span class="hljs-attr">--username</span> AWS <span class="hljs-attr">--password-stdin</span> 111122223333.dkr.ecr.us-east-1.amazonaws.com</code></pre>
+<p><code>ecr:GetAuthorizationToken</code> <strong>siempre debe concederse en una identity policy</strong> y sobre <code>Resource: &quot;*&quot;</code>; no se puede conceder desde la repository policy. El token no añade permisos: solo refleja los de la identidad que lo pidió.</p>
+<p>Estado actual: también existe un token global (<code>aws signin create-bearer-token</code>) válido en todas las Regiones de la partición, con duración configurable desde 5 minutos y 12 horas por defecto. Es reciente; el examen se centra en el token regional.</p>
+<h3 id="3-2-permisos-y-acceso-cross-account">3.2 Permisos y acceso cross-account</h3>
+<p>Dentro de una misma cuenta basta con que la identity policy <strong>o</strong> la repository policy permitan la acción (y que ninguna la deniegue). Entre cuentas hacen falta <strong>las dos</strong>: la identidad en la cuenta consumidora y la repository policy en la propietaria.</p>
+<p>Permisos para pull: <code>ecr:BatchGetImage</code>, <code>ecr:GetDownloadUrlForLayer</code> y, habitualmente, <code>ecr:BatchCheckLayerAvailability</code>.</p>
+<p>Permisos para push: <code>ecr:InitiateLayerUpload</code>, <code>ecr:UploadLayerPart</code>, <code>ecr:CompleteLayerUpload</code>, <code>ecr:PutImage</code>, <code>ecr:BatchCheckLayerAvailability</code>.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowOrgPull&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;ecr:BatchCheckLayerAvailability&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;ecr:BatchGetImage&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;ecr:GetDownloadUrlForLayer&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;LambdaECRImageCrossAccountRetrievalPolicy&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;lambda.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ecr:BatchGetImage&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ecr:GetDownloadUrlForLayer&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;ArnLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:lambda:us-east-1:444455556666:function:*&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Quién descarga la imagen en cada servicio:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Servicio</th>
+<th>Identidad que hace el pull</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ECS en Fargate</td>
+<td><strong>Task execution role</strong> (no el task role)</td>
+</tr>
+<tr>
+<td>ECS en EC2</td>
+<td>Task execution role si está definido; si no, el container instance role</td>
+</tr>
+<tr>
+<td>EKS</td>
+<td>IAM role del nodo (o Fargate pod execution role)</td>
+</tr>
+<tr>
+<td>Lambda</td>
+<td>El servicio Lambda, con permisos en la repository policy; la función y el repositorio deben estar en la misma Región</td>
+</tr>
+<tr>
+<td>CodeBuild (imagen de entorno propia)</td>
+<td>Service role del proyecto o CodeBuild, según <code>imagePullCredentialsType</code></td>
+</tr>
+</tbody></table></div>
+<p>Para crear un repositorio cifrado con una CMK, la identidad que lo crea necesita <code>kms:CreateGrant</code>, <code>kms:RetireGrant</code> y <code>kms:DescribeKey</code>: ECR usa la clave mediante grants. El cifrado de un repositorio <strong>no se puede cambiar después de crearlo</strong>: hay que crear otro y copiar las imágenes.</p>
+<h3 id="3-3-tag-immutability">3.3 Tag immutability</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Modo</th>
+<th>Comportamiento</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>MUTABLE</code></td>
+<td>Un push con un tag existente lo mueve a la nueva imagen</td>
+</tr>
+<tr>
+<td><code>IMMUTABLE</code></td>
+<td>Un push con un tag existente falla con <code>ImageTagAlreadyExistsException</code></td>
+</tr>
+<tr>
+<td><code>IMMUTABLE_WITH_EXCLUSION</code></td>
+<td>Inmutable excepto los tags que encajan en un filtro (por ejemplo, <code>latest</code> o <code>dev-*</code>)</td>
+</tr>
+<tr>
+<td>Mutable con exclusiones</td>
+<td>Mutable excepto los tags que encajan (por ejemplo, <code>v*</code>)</td>
+</tr>
+</tbody></table></div>
+<p>Buena práctica: etiquetar con el commit SHA o el número de build, activar inmutabilidad y desplegar por digest. Con inmutabilidad activa, un pipeline que empuja siempre <code>latest</code> empieza a fallar: la solución es cambiar la estrategia de tags o excluir <code>latest</code>, no desactivar el control si el requisito es trazabilidad.</p>
+<h3 id="3-4-lifecycle-policies">3.4 Lifecycle policies</h3>
+<p>Expiran o archivan imágenes automáticamente. Reglas de evaluación:</p>
+<ul>
+<li><code>rulePriority</code> más bajo = más prioridad. Cada imagen la afecta como máximo una regla.</li>
+<li><code>tagStatus</code>: <code>tagged</code>, <code>untagged</code> o <code>any</code>. La regla con <code>any</code> debe tener el número de prioridad <strong>más alto</strong> (se evalúa la última).</li>
+<li>Con <code>tagged</code> se usa <code>tagPrefixList</code> o <code>tagPatternList</code> (hasta 4 comodines <code>*</code> por patrón). Si se listan varios, la imagen debe tener <strong>todos</strong> esos tags para coincidir.</li>
+<li><code>countType</code>: <code>imageCountMoreThan</code>, <code>sinceImagePushed</code>, <code>sinceImagePulled</code>, <code>sinceImageTransitioned</code>.</li>
+<li><code>action.type</code>: <code>expire</code> o <code>transition</code> (a la clase <code>archive</code>).</li>
+<li>Las imágenes se procesan <strong>en un plazo de 24 horas</strong> desde que cumplen el criterio, no al instante.</li>
+<li>Una imagen referenciada por un manifest list no expira mientras exista el manifest list.</li>
+<li>Usa <code>start-lifecycle-policy-preview</code> antes de aplicar en producción.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;rules&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;rulePriority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;description&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Borrar imagenes sin tag tras 7 dias&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;selection&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;tagStatus&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;untagged&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sinceImagePushed&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countUnit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;days&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countNumber&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">7</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;expire&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;rulePriority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;description&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Conservar las 30 ultimas releases&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;selection&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;tagStatus&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;tagged&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;tagPatternList&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;release-*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;imageCountMoreThan&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countNumber&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">30</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;expire&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;rulePriority&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">10</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;description&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Cualquier otra imagen, 90 dias&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;selection&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;tagStatus&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;any&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sinceImagePushed&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countUnit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;days&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;countNumber&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">90</span>
+      <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;expire&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Detalle sutil: una imagen <code>release-*</code> que la regla 2 evalúa y decide conservar no la vuelve a considerar la regla 10 para expirarla, porque las reglas de mayor prioridad reclaman primero las imágenes que identifican. Aun así, valida siempre el resultado con el preview.</p>
+<p>Trampa: una política por número de imágenes puede borrar una imagen que todavía usa un servicio de ECS o un entorno de rollback. Las lifecycle policies no comprueban si la imagen está en uso. El criterio <code>sinceImagePulled</code> mitiga el problema.</p>
+<h3 id="3-5-escaneo-de-vulnerabilidades">3.5 Escaneo de vulnerabilidades</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Basic scanning</th>
+<th>Enhanced scanning</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Motor</td>
+<td>Tecnología nativa de AWS</td>
+<td>Amazon Inspector</td>
+</tr>
+<tr>
+<td>Qué analiza</td>
+<td>Paquetes del <strong>sistema operativo</strong></td>
+<td>Sistema operativo <strong>y paquetes de lenguajes</strong></td>
+</tr>
+<tr>
+<td>Frecuencia</td>
+<td>On push (con filtros) o manual</td>
+<td>On push o <strong>continuous</strong> (con filtros)</td>
+</tr>
+<tr>
+<td>Reescaneo ante nuevos CVE</td>
+<td>No: hay que relanzarlo</td>
+<td>Sí, con continuous</td>
+</tr>
+<tr>
+<td>Escaneo manual</td>
+<td>Sí, una vez cada 24 h por imagen</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Evento en EventBridge</td>
+<td><code>ECR Image Scan</code></td>
+<td><code>Inspector2 Scan</code> e <code>Inspector2 Finding</code></td>
+</tr>
+<tr>
+<td>Coste</td>
+<td>Sin cargo adicional</td>
+<td>Precio de Amazon Inspector</td>
+</tr>
+<tr>
+<td>Ámbito de configuración</td>
+<td>Registro</td>
+<td>Registro</td>
+</tr>
+</tbody></table></div>
+<p><code>Inspector2 Scan</code> (origen <code>aws.inspector2</code>) resume el escaneo inicial con el número de hallazgos por severidad, lo que lo hace adecuado para una puerta en el pipeline. <code>Inspector2 Finding</code> se emite por cada hallazgo.</p>
+<p>Al activar enhanced scanning, Inspector descubre las imágenes subidas en los últimos 14 días; las más antiguas no se analizan hasta que se vuelven a subir o se ajusta la configuración.</p>
+<p>Palabras clave: &quot;vulnerabilidades en dependencias de Python/Node/Java&quot; o &quot;reescanear cuando aparezca un CVE nuevo&quot; significan <strong>enhanced</strong>. &quot;Sin coste, solo SO&quot; significa <strong>basic</strong>.</p>
+<p>Escanear no bloquea. Ni basic ni enhanced impiden el push ni el despliegue. Para bloquear hay que construir una puerta:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;CodeBuild:&lt;br/&gt;docker push&quot;] --&gt; B[&quot;ECR:&lt;br/&gt;scan on push&quot;] --&gt;|&quot;EventBridge&quot;| C[&quot;Lambda evalúa&lt;br/&gt;la severidad&quot;]:::key
+  C --&gt; D[&quot;Aprobación del pipeline&quot;]:::ok
+  C --&gt; E[&quot;Fallo del pipeline&quot;]:::bad
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>Alternativa sencilla dentro del buildspec con basic scanning:</p>
+<pre><code class="hljs">aws ecr <span class="hljs-built_in">wait</span> image-scan-complete <span class="hljs-attr">--repository-name</span> app <span class="hljs-attr">--image-id</span> imageTag=<span class="hljs-string">&quot;<span class="hljs-variable">$TAG</span>&quot;</span>
+CRITICAL=$(aws ecr describe-image-scan-findings \
+  <span class="hljs-attr">--repository-name</span> app <span class="hljs-attr">--image-id</span> imageTag=<span class="hljs-string">&quot;<span class="hljs-variable">$TAG</span>&quot;</span> \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;imageScanFindings.findingSeverityCounts.CRITICAL&#x27;</span> <span class="hljs-attr">--output</span> text)
+<span class="hljs-keyword">if</span> [ <span class="hljs-string">&quot;<span class="hljs-variable">$CRITICAL</span>&quot;</span> != <span class="hljs-string">&quot;None&quot;</span> ] &amp;&amp; [ <span class="hljs-string">&quot;<span class="hljs-variable">$CRITICAL</span>&quot;</span> <span class="hljs-attr">-gt</span> 0 ]; <span class="hljs-keyword">then</span>
+  <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;Vulnerabilidades criticas: <span class="hljs-variable">$CRITICAL</span>&quot;</span>; <span class="hljs-built_in">exit</span> 1
+<span class="hljs-keyword">fi</span></code></pre>
+<h3 id="3-6-replicacion-cross-region-y-cross-account">3.6 Replicación cross-Region y cross-account</h3>
+<p>Se configura <strong>a nivel de registro</strong>, con reglas que incluyen destinos (Región y registry ID) y filtros opcionales por prefijo de repositorio.</p>
+<ul>
+<li>Replica lo que se sube <strong>después</strong> de configurarla. Las imágenes anteriores no se copian automáticamente. Estado actual: existe una función de backfill para contenido previo.</li>
+<li>El repositorio de destino se llama igual y se crea si no existe.</li>
+<li><strong>Los ajustes del repositorio no se replican</strong>: ni repository policy, ni lifecycle policy, ni inmutabilidad. Para que los repositorios creados por replicación nazcan con la configuración adecuada se usan <strong>repository creation templates</strong>.</li>
+<li>Los borrados no se replican salvo que se active la opción correspondiente.</li>
+<li>En cross-account, la cuenta <strong>destino</strong> debe tener una <strong>registry permissions policy</strong> que autorice al origen. No basta con una repository policy.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AllowReplicationFromTooling&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ecr:CreateRepository&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ecr:ReplicateImage&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ecr:eu-west-1:444455556666:repository/*&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-comment"># En la cuenta origen</span>
+aws ecr put-replication-configuration <span class="hljs-attr">--replication-configuration</span> <span class="hljs-string">&#x27;{
+  &quot;rules&quot;: [{
+    &quot;destinations&quot;: [{&quot;region&quot;: &quot;eu-west-1&quot;, &quot;registryId&quot;: &quot;444455556666&quot;}],
+    &quot;repositoryFilters&quot;: [{&quot;filter&quot;: &quot;prod/&quot;, &quot;filterType&quot;: &quot;PREFIX_MATCH&quot;}]
+  }]
+}&#x27;</span></code></pre>
+<p>Cuándo replicar y cuándo dar permiso de pull: si los consumidores están en la misma Región, una repository policy es más simple y barata. Replica cuando necesites resiliencia regional, menor latencia o evitar tráfico entre Regiones en cada pull, o cuando el consumidor exija la misma Región (Lambda).</p>
+<h3 id="3-7-pull-through-cache">3.7 Pull-through cache</h3>
+<p>Cachea en tu registro privado imágenes de registros externos. La primera petición de <code>111122223333.dkr.ecr.us-east-1.amazonaws.com/ecr-public/nginx/nginx:1.27</code> crea el repositorio y guarda la imagen; las siguientes se sirven desde ECR.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Upstream</th>
+<th>Autenticación</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>ECR Public, registry.k8s.io, Quay</td>
+<td>No requerida</td>
+</tr>
+<tr>
+<td>Docker Hub, GitHub Container Registry, Azure Container Registry, GitLab, Chainguard</td>
+<td>Secreto en Secrets Manager con prefijo <code>ecr-pullthroughcache/</code>, en la misma cuenta y Región</td>
+</tr>
+<tr>
+<td>ECR privado de otra cuenta o Región</td>
+<td>IAM role</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>ECR comprueba el upstream como máximo cada 24 horas para un tag ya cacheado.</li>
+<li>La <strong>primera</strong> descarga necesita una ruta a internet aunque uses endpoints de VPC para ECR.</li>
+<li>La identidad que descarga necesita <code>ecr:BatchImportUpstreamImage</code> y, si el repositorio debe crearse, <code>ecr:CreateRepository</code>.</li>
+<li>Lambda no puede usar una imagen a través de una regla de pull-through cache.</li>
+<li>Si el repositorio cacheado tiene tags inmutables, ECR no podrá actualizar un tag que cambió en el upstream.</li>
+</ul>
+<p>Palabras clave: &quot;Docker Hub rate limit&quot;, <code>toomanyrequests</code>, &quot;reducir dependencia de registros públicos&quot;. La respuesta suele ser pull-through cache con credenciales en Secrets Manager.</p>
+<h3 id="3-8-vpc-endpoints">3.8 VPC endpoints</h3>
+<p>Para tareas en subredes privadas sin NAT:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Endpoint</th>
+<th>Tipo</th>
+<th>Para qué</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>ecr.api</code></td>
+<td>Interface</td>
+<td>Llamadas a la API, incluido <code>GetAuthorizationToken</code></td>
+</tr>
+<tr>
+<td><code>ecr.dkr</code></td>
+<td>Interface, con private DNS</td>
+<td>Protocolo Docker (<code>docker pull/push</code>)</td>
+</tr>
+<tr>
+<td><code>s3</code></td>
+<td><strong>Gateway</strong></td>
+<td>Las <strong>capas</strong> de las imágenes se guardan en S3</td>
+</tr>
+<tr>
+<td><code>logs</code></td>
+<td>Interface</td>
+<td>Driver <code>awslogs</code></td>
+</tr>
+<tr>
+<td><code>secretsmanager</code> / <code>ssm</code></td>
+<td>Interface</td>
+<td>Si la task definition inyecta secretos</td>
+</tr>
+</tbody></table></div>
+<p>Fallo clásico: hay endpoints <code>ecr.api</code> y <code>ecr.dkr</code>, pero falta el gateway de S3; el login funciona y el pull se queda colgado al descargar capas. Otros sospechosos: el security group del endpoint no admite 443 desde las tareas, o la endpoint policy de S3 no permite el bucket de capas de ECR de la Región.</p>
+<h3 id="3-9-firma-de-imagenes">3.9 Firma de imágenes</h3>
+<ul>
+<li><strong>Managed signing</strong>: ECR firma automáticamente en cada push con un signing profile de AWS Signer. Se configura en el registro con hasta 10 reglas. Quien hace push necesita <code>signer:SignPayload</code>.</li>
+<li><strong>Firma manual</strong>: Notation CLI (Notary Project) con el plugin de AWS Signer, normalmente dentro de CodeBuild. La firma se almacena junto a la imagen como artefacto OCI.</li>
+</ul>
+<p>Firmar no equivale a verificar. En EKS, la verificación se aplica con un admission controller (por ejemplo, Kyverno o Gatekeeper con Ratify) que rechaza imágenes sin firma válida. La firma de código nativa de Lambda es solo para zip.</p>
+<h2 id="4-amazon-s3-como-repositorio-de-artefactos">4. Amazon S3 como repositorio de artefactos</h2>
+<p>S3 es el almacén por defecto de CodePipeline, de los bundles de CodeDeploy, de los zips de Lambda y de las plantillas empaquetadas por <code>aws cloudformation package</code> y SAM.</p>
+<h3 id="4-1-configuracion-recomendada">4.1 Configuración recomendada</h3>
+<ul>
+<li><strong>Versioning</strong>: obligatorio para una source action de S3 en CodePipeline y muy recomendable para rollback. Cada objeto queda identificado por su version ID.</li>
+<li><strong>Cifrado</strong>: SSE-S3 por defecto; SSE-KMS con CMK si hay cross-account o requisitos de auditoría.</li>
+<li><strong>Block Public Access</strong> activado y bucket policy que exija TLS (<code>aws:SecureTransport</code>).</li>
+<li><strong>Object Lock</strong> si se exige inmutabilidad regulatoria (WORM).</li>
+<li><strong>Lifecycle</strong> para controlar el coste, incluidas las versiones no actuales y las cargas multipart incompletas.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">ArtifactBucket:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::S3::Bucket</span>
+    <span class="hljs-attr">DeletionPolicy:</span> <span class="hljs-string">Retain</span>
+    <span class="hljs-attr">UpdateReplacePolicy:</span> <span class="hljs-string">Retain</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">VersioningConfiguration:</span>
+        <span class="hljs-attr">Status:</span> <span class="hljs-string">Enabled</span>
+      <span class="hljs-attr">BucketEncryption:</span>
+        <span class="hljs-attr">ServerSideEncryptionConfiguration:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">BucketKeyEnabled:</span> <span class="hljs-literal">true</span>          <span class="hljs-comment"># reduce llamadas a KMS</span>
+            <span class="hljs-attr">ServerSideEncryptionByDefault:</span>
+              <span class="hljs-attr">SSEAlgorithm:</span> <span class="hljs-string">aws:kms</span>
+              <span class="hljs-attr">KMSMasterKeyID:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">ArtifactKey.Arn</span>
+      <span class="hljs-attr">PublicAccessBlockConfiguration:</span>
+        <span class="hljs-attr">BlockPublicAcls:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">BlockPublicPolicy:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">IgnorePublicAcls:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-attr">RestrictPublicBuckets:</span> <span class="hljs-literal">true</span>
+      <span class="hljs-attr">OwnershipControls:</span>
+        <span class="hljs-attr">Rules:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">ObjectOwnership:</span> <span class="hljs-string">BucketOwnerEnforced</span>   <span class="hljs-comment"># sin ACL</span>
+      <span class="hljs-attr">LifecycleConfiguration:</span>
+        <span class="hljs-attr">Rules:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-attr">Id:</span> <span class="hljs-string">expire-old-artifacts</span>
+            <span class="hljs-attr">Status:</span> <span class="hljs-string">Enabled</span>
+            <span class="hljs-attr">NoncurrentVersionExpiration:</span>
+              <span class="hljs-attr">NoncurrentDays:</span> <span class="hljs-number">90</span>
+              <span class="hljs-attr">NewerNoncurrentVersions:</span> <span class="hljs-number">5</span>
+            <span class="hljs-attr">AbortIncompleteMultipartUpload:</span>
+              <span class="hljs-attr">DaysAfterInitiation:</span> <span class="hljs-number">7</span></code></pre>
+<h3 id="4-2-acceso-cross-account">4.2 Acceso cross-account</h3>
+<p>Para que un rol de la cuenta B lea un artefacto cifrado en la cuenta A hacen falta <strong>tres</strong> permisos simultáneos:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph B[&quot;Cuenta B (producción)&quot;]
+    R[&quot;IAM role: permite&lt;br/&gt;s3:Get* y kms:Decrypt&lt;br/&gt;sobre los ARN de A&quot;]:::key
+  end
+  subgraph A[&quot;Cuenta A (herramientas)&quot;]
+    direction TB
+    S[(&quot;Bucket policy:&lt;br/&gt;permite al rol de B&quot;)]
+    K[&quot;CMK key policy:&lt;br/&gt;permite kms:Decrypt&lt;br/&gt;al rol de B&quot;]
+  end
+  R --&gt;|&quot;s3:Get*&quot;| S
+  R --&gt;|&quot;kms:Decrypt&quot;| K
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<ul>
+<li><strong>La clave administrada <code>aws/s3</code> no sirve entre cuentas</strong>: su key policy no se puede modificar. Hace falta una CMK. Es una de las trampas más repetidas del examen.</li>
+<li>Si la cuenta B <strong>escribe</strong> en el bucket de A, con <code>BucketOwnerEnforced</code> los objetos pertenecen a A. En buckets antiguos con ACL habilitadas, el objeto pertenecía a quien lo subía y la solución era <code>bucket-owner-full-control</code>.</li>
+<li>Un <code>AccessDenied</code> de S3 al leer un objeto cifrado puede deberse en realidad a KMS. Hay que revisar las dos políticas.</li>
+</ul>
+<p>Regla para CodeDeploy en EC2/On-Premises: el bucket con la revisión debe estar en <strong>la misma Región que las instancias</strong>. En pipelines multi-Región, CodePipeline necesita un artifact bucket en cada Región donde ejecuta acciones, y copia los artefactos entre ellos.</p>
+<h2 id="5-ec2-image-builder">5. EC2 Image Builder</h2>
+<p>Servicio administrado para construir, probar y distribuir AMIs e imágenes de contenedor. No tiene coste propio: se pagan las instancias de build y test, los snapshots, los logs y lo que se genere.</p>
+<h3 id="5-1-componentes-del-servicio">5.1 Componentes del servicio</h3>
+<div class="dg"><pre class="mermaid">flowchart LR
+  P[&quot;&lt;b&gt;Image pipeline&lt;/b&gt;&lt;br/&gt;programación o manual&quot;]:::key
+  P --&gt; R[&quot;&lt;b&gt;Recipe&lt;/b&gt; (image o container)&lt;br/&gt;imagen base, components&lt;br/&gt;ordenados, volúmenes&quot;]
+  P --&gt; I[&quot;&lt;b&gt;Infrastructure configuration&lt;/b&gt;&lt;br/&gt;instance types, instance profile,&lt;br/&gt;subnet/SG, logs, SNS&quot;]
+  P --&gt; D[&quot;&lt;b&gt;Distribution configuration&lt;/b&gt;&lt;br/&gt;Regiones, cuentas, launch&lt;br/&gt;templates, parámetros SSM&quot;]
+  P --&gt; T[&quot;&lt;b&gt;Image tests / scanning&lt;/b&gt;&quot;]
+  L[&quot;&lt;b&gt;Lifecycle policy&lt;/b&gt;&lt;br/&gt;recurso independiente:&lt;br/&gt;deprecate, disable, delete&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Recurso</th>
+<th>Contenido</th>
+<th>Observaciones</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>Recipe</strong></td>
+<td>Imagen base, components, block devices, user data</td>
+<td>Versionada <code>major.minor.patch</code>, inmutable por versión. <code>1.0.x</code> incrementa automáticamente</td>
+</tr>
+<tr>
+<td><strong>Component</strong></td>
+<td>Documento YAML de AWSTOE con pasos de build, validación o test</td>
+<td>Propio, administrado por Amazon o de AWS Marketplace; versionado</td>
+</tr>
+<tr>
+<td><strong>Infrastructure configuration</strong></td>
+<td>Dónde y con qué se construye</td>
+<td>Conviene indicar varios instance types por si falta capacidad</td>
+</tr>
+<tr>
+<td><strong>Distribution configuration</strong></td>
+<td>A dónde se entrega el resultado</td>
+<td>Solo actúa si las pruebas pasan</td>
+</tr>
+<tr>
+<td><strong>Pipeline</strong></td>
+<td>Une lo anterior y añade programación</td>
+<td>Puede ejecutarse solo si hay actualizaciones de dependencias</td>
+</tr>
+</tbody></table></div>
+<p>La <strong>imagen base</strong> puede ser una imagen administrada (con <code>x.x.x</code> para usar siempre la última), una AMI propia, una de Marketplace o un <strong>parámetro de SSM Parameter Store</strong> que contenga un AMI ID. El SSM Agent debe estar en la AMI base, porque Image Builder controla la instancia a través de Systems Manager.</p>
+<h3 id="5-2-flujo-de-ejecucion">5.2 Flujo de ejecución</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph B[&quot;Build instance&quot;]
+    direction LR
+    B1[&quot;Lanzar desde&lt;br/&gt;la imagen base&quot;] --&gt; B2[&quot;&lt;b&gt;build&lt;/b&gt;&lt;br/&gt;instala y configura&quot;] --&gt; B3[&quot;&lt;b&gt;validate&lt;/b&gt;&lt;br/&gt;comprueba en la misma&lt;br/&gt;instancia, antes del snapshot&quot;]
+  end
+  A[&quot;Limpieza, snapshot&lt;br/&gt;y creación de la AMI&quot;]:::key
+  subgraph T[&quot;Test instance NUEVA&quot;]
+    direction LR
+    T1[&quot;Lanzar desde la AMI&quot;] --&gt; T2[&quot;&lt;b&gt;test&lt;/b&gt;&quot;]
+  end
+  D[&quot;Distribución:&lt;br/&gt;copias, permisos, launch&lt;br/&gt;templates, SSM&quot;]:::ok
+  B --&gt; A --&gt; T --&gt;|&quot;todo pasa&quot;| D
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329</pre></div>
+<ul>
+<li>Un fallo en build, validate o test <strong>detiene el flujo y no hay distribución</strong>. Es la garantía de que solo salen imágenes probadas.</li>
+<li>En recetas de contenedor, las pruebas corren en la misma instancia; existe además la fase <code>container-host-test</code>.</li>
+<li>Para depurar: configurar logs en S3, y <code>terminateInstanceOnFailure: false</code> para conservar la instancia fallida.</li>
+</ul>
+<h3 id="5-3-components-de-awstoe">5.3 Components de AWSTOE</h3>
+<pre><code class="hljs"><span class="hljs-attr">name:</span> <span class="hljs-string">install-nginx</span>
+<span class="hljs-attr">description:</span> <span class="hljs-string">Instala,</span> <span class="hljs-string">valida</span> <span class="hljs-string">y</span> <span class="hljs-string">prueba</span> <span class="hljs-string">nginx</span>
+<span class="hljs-attr">schemaVersion:</span> <span class="hljs-number">1.0</span>
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">build</span>
+    <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">InstallNginx</span>
+        <span class="hljs-attr">action:</span> <span class="hljs-string">ExecuteBash</span>
+        <span class="hljs-attr">inputs:</span>
+          <span class="hljs-attr">commands:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-string">dnf</span> <span class="hljs-string">install</span> <span class="hljs-string">-y</span> <span class="hljs-string">nginx</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-string">systemctl</span> <span class="hljs-string">enable</span> <span class="hljs-string">nginx</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">validate</span>
+    <span class="hljs-attr">steps:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">ConfigTest</span>
+        <span class="hljs-attr">action:</span> <span class="hljs-string">ExecuteBash</span>
+        <span class="hljs-attr">inputs:</span>
+          <span class="hljs-attr">commands:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-string">nginx</span> <span class="hljs-string">-t</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">test</span>
+    <span class="hljs-attr">steps:</span>
+      <span class="hljs-comment"># Se ejecuta en una instancia nueva arrancada desde la AMI</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">name:</span> <span class="hljs-string">ServiceResponds</span>
+        <span class="hljs-attr">action:</span> <span class="hljs-string">ExecuteBash</span>
+        <span class="hljs-attr">inputs:</span>
+          <span class="hljs-attr">commands:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-string">curl</span> <span class="hljs-string">--fail</span> <span class="hljs-string">--retry</span> <span class="hljs-number">5</span> <span class="hljs-string">--retry-delay</span> <span class="hljs-number">3</span> <span class="hljs-string">http://localhost/</span></code></pre>
+<h3 id="5-4-iam">5.4 IAM</h3>
+<ul>
+<li><strong>Instance profile</strong> de la infrastructure configuration: necesita <code>EC2InstanceProfileForImageBuilder</code> y <code>AmazonSSMManagedInstanceCore</code>; para contenedores, <code>EC2InstanceProfileForImageBuilderECRContainerBuilds</code>. Si los componentes leen de S3 o CodeArtifact, hay que añadir esos permisos; para logs en S3, <code>s3:PutObject</code>.</li>
+<li><strong>Service-linked role</strong> <code>AWSServiceRoleForImageBuilder</code>: lo usa el servicio para orquestar.</li>
+<li><strong>Distribución cross-account</strong>: en cada cuenta destino debe existir el rol <code>EC2ImageBuilderDistributionCrossAccountRole</code> con la política administrada <code>Ec2ImageBuilderCrossAccountDistributionAccess</code>. Si la AMI está cifrada, la key policy debe autorizar a la cuenta destino.</li>
+</ul>
+<h3 id="5-5-distribucion">5.5 Distribución</h3>
+<p>Hay dos formas de entregar una AMI a otra cuenta, y el examen las contrapone:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Opción</th>
+<th>Efecto</th>
+<th>Propietario</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>launchPermission</code> (<code>userIds</code>, <code>organizationArns</code>, <code>organizationalUnitArns</code>)</td>
+<td><strong>Comparte</strong> la AMI</td>
+<td>Cuenta origen</td>
+<td>Una sola copia, control central, menos coste</td>
+</tr>
+<tr>
+<td><code>targetAccountIds</code></td>
+<td><strong>Copia</strong> la AMI en cada cuenta</td>
+<td>Cuenta destino</td>
+<td>Independencia de la cuenta origen; cada copia paga sus snapshots</td>
+</tr>
+</tbody></table></div>
+<p>Otras opciones por Región:</p>
+<ul>
+<li><code>launchTemplateConfigurations</code>: crea una <strong>nueva versión</strong> del launch template con la AMI y, por defecto, la marca como default (<code>setDefaultVersion</code>). Máximo 5 por Región.</li>
+<li><code>ssmParameterConfigurations</code>: escribe el AMI ID en un parámetro de SSM. El execution role necesita <code>ssm:PutParameter</code> y <code>ec2:DescribeImages</code>.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Distribution:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::ImageBuilder::DistributionConfiguration</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">golden-ami-dist</span>
+      <span class="hljs-attr">Distributions:</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Region:</span> <span class="hljs-string">us-east-1</span>
+          <span class="hljs-attr">AmiDistributionConfiguration:</span>
+            <span class="hljs-attr">Name:</span> <span class="hljs-string">&quot;golden-<span class="hljs-template-variable">{{ imagebuilder:buildDate }}</span>&quot;</span>
+            <span class="hljs-attr">LaunchPermissionConfiguration:</span>
+              <span class="hljs-attr">OrganizationalUnitArns:</span>
+                <span class="hljs-bullet">-</span> <span class="hljs-string">arn:aws:organizations::111122223333:ou/o-exampleorgid/ou-exam-ple12345</span>
+          <span class="hljs-attr">LaunchTemplateConfigurations:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">LaunchTemplateId:</span> <span class="hljs-string">lt-0123456789abcdef0</span>
+              <span class="hljs-attr">SetDefaultVersion:</span> <span class="hljs-literal">true</span>
+        <span class="hljs-bullet">-</span> <span class="hljs-attr">Region:</span> <span class="hljs-string">eu-west-1</span>
+          <span class="hljs-attr">AmiDistributionConfiguration:</span>
+            <span class="hljs-attr">Name:</span> <span class="hljs-string">&quot;golden-<span class="hljs-template-variable">{{ imagebuilder:buildDate }}</span>&quot;</span></code></pre>
+<h3 id="5-6-integracion-con-auto-scaling">5.6 Integración con Auto Scaling</h3>
+<p>Actualizar un launch template <strong>no sustituye las instancias en ejecución</strong>: solo afecta a las que se lancen después. Para renovar la flota hace falta un <strong>instance refresh</strong>:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Image Builder&lt;br/&gt;pipeline semanal&quot;] --&gt;|&quot;distribución: nueva versión&lt;br/&gt;del launch template&quot;| B[&quot;EventBridge&lt;br/&gt;EC2 Image Builder Image State Change,&lt;br/&gt;estado AVAILABLE&quot;]:::key --&gt; C[&quot;Lambda, Step Functions o&lt;br/&gt;Systems Manager Automation&quot;] --&gt;|&quot;autoscaling:StartInstanceRefresh&quot;| D[&quot;ASG: sustitución gradual,&lt;br/&gt;con alarmas y rollback&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Dos patrones para que el ASG conozca la AMI:</p>
+<ol>
+<li><strong>Nueva versión del launch template</strong> creada por Image Builder. El ASG apunta a <code>$Default</code> o <code>$Latest</code>. Limitación: el rollback automático del instance refresh exige una versión <strong>numerada</strong>, no <code>$Latest</code> ni <code>$Default</code>.</li>
+<li><strong>Parámetro de SSM</strong> en el launch template (<code>resolve:ssm:/golden/ami</code>). La AMI se resuelve en cada lanzamiento, sin crear versiones. También impide el rollback automático del instance refresh, porque no queda fijada una AMI concreta.</li>
+</ol>
+<h3 id="5-7-lifecycle-policies-de-image-builder">5.7 Lifecycle policies de Image Builder</h3>
+<p>Se ejecutan a diario y aplican tres acciones, por antigüedad o por número de imágenes:</p>
+<ol>
+<li><strong>Deprecate</strong>: marca la AMI como obsoleta.</li>
+<li><strong>Disable</strong>: impide nuevos lanzamientos (solo AMI).</li>
+<li><strong>Delete</strong>: elimina la imagen y, si se configura, los snapshots.</li>
+</ol>
+<p>No comprueban si un ASG o un launch template usa la AMI. Se pueden excluir imágenes por tags, por cuentas con las que se comparte o por último lanzamiento.</p>
+<h2 id="6-amis">6. AMIs</h2>
+<h3 id="6-1-copia-entre-regiones">6.1 Copia entre Regiones</h3>
+<p>Una AMI es <strong>regional</strong>. Usar en <code>eu-west-1</code> un AMI ID de <code>us-east-1</code> produce <code>InvalidAMIID.NotFound</code>. <code>copy-image</code> se ejecuta en la Región <strong>de destino</strong>, genera un AMI ID nuevo y no copia los launch permissions.</p>
+<pre><code class="hljs">aws ec2 copy-image \
+  <span class="hljs-attr">--region</span> eu-west-1 \
+  <span class="hljs-attr">--source-region</span> us-east-1 \
+  <span class="hljs-attr">--source-image-id</span> ami-0123456789abcdef0 \
+  <span class="hljs-attr">--name</span> golden-2026-12 \
+  <span class="hljs-attr">--encrypted</span> <span class="hljs-attr">--kms-key-id</span> <span class="hljs-built_in">alias</span>/golden-ami-eu</code></pre>
+<p>Al copiar se puede cifrar una AMI sin cifrar o cambiar de clave, pero no se puede obtener una copia sin cifrar a partir de una cifrada. Las claves KMS son regionales: en la Región de destino se usa una clave de esa Región.</p>
+<p>En plantillas multi-Región hay tres maneras de resolver el AMI ID: <code>Mappings</code> por Región, parámetros públicos o propios de SSM (<code>AWS::SSM::Parameter::Value&lt;AWS::EC2::Image::Id&gt;</code>), o referencias dinámicas. SSM es la más mantenible.</p>
+<h3 id="6-2-compartir-amis-cifradas">6.2 Compartir AMIs cifradas</h3>
+<p>Requisitos para que la cuenta B lance una AMI cifrada de la cuenta A:</p>
+<ol>
+<li>Que esté cifrada con una <strong>customer managed key</strong>. Una AMI cifrada con <code>aws/ebs</code> no se puede compartir.</li>
+<li><code>modify-image-attribute</code> con launch permission para la cuenta B, la organización o la OU. No hace falta compartir los snapshots.</li>
+<li><strong>Key policy</strong> que permita a la cuenta B usar la clave: <code>kms:DescribeKey</code>, <code>kms:ReEncrypt*</code>, <code>kms:CreateGrant</code>, <code>kms:Decrypt</code>.</li>
+<li>Permisos IAM equivalentes en la cuenta B.</li>
+<li>Si quien lanza es un <strong>Auto Scaling group</strong> de la cuenta B: un <strong>grant</strong> de KMS para el rol <code>AWSServiceRoleForAutoScaling</code> de B sobre la clave de A. Un usuario humano puede lanzar la AMI y el ASG fallar: esa es la pista.</li>
+</ol>
+<pre><code class="hljs"><span class="hljs-comment"># Ejecutado en la cuenta B, con permiso kms:CreateGrant sobre la clave de A</span>
+aws kms create-grant \
+  <span class="hljs-attr">--region</span> us-east-1 \
+  <span class="hljs-attr">--key-id</span> arn:aws:kms:us-east-1:111122223333:key/EXAMPLE-KEY-ID \
+  <span class="hljs-attr">--grantee-principal</span> arn:aws:iam::444455556666:role/aws-service-role/autoscaling.amazonaws.com/AWSServiceRoleForAutoScaling \
+  <span class="hljs-attr">--operations</span> Encrypt Decrypt ReEncryptFrom ReEncryptTo GenerateDataKey GenerateDataKeyWithoutPlaintext DescribeKey CreateGrant</code></pre>
+<p>Alternativa: que la cuenta B copie la AMI y la vuelva a cifrar con su propia CMK. Elimina la dependencia de la clave de A.</p>
+<h3 id="6-3-deprecar-deshabilitar-y-borrar">6.3 Deprecar, deshabilitar y borrar</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Acción</th>
+<th>¿Aparece en listados de otros?</th>
+<th>¿Se puede lanzar?</th>
+<th>¿Se paga?</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Deprecate</td>
+<td>No (el propietario sí la ve)</td>
+<td>Sí, con el ID, launch template o ASG</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Disable</td>
+<td>No</td>
+<td><strong>No</strong></td>
+<td>Sí (snapshots)</td>
+</tr>
+<tr>
+<td>Deregister</td>
+<td>No existe</td>
+<td>No</td>
+<td>Los snapshots siguen facturando si no se borran</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li>Las instancias ya lanzadas no se ven afectadas en ningún caso.</li>
+<li>La fecha de deprecación de una AMI privada admite un máximo de 10 años; las públicas se deprecan por defecto a los 2 años.</li>
+<li><strong>Amazon Data Lifecycle Manager</strong> es la alternativa para crear, copiar y retirar AMIs a partir de instancias etiquetadas, y borra los snapshots al dar de baja la AMI. DLM hace copias periódicas de instancias; Image Builder construye imágenes probadas a partir de una receta.</li>
+</ul>
+<h3 id="6-4-golden-ami-frente-a-bootstrap">6.4 Golden AMI frente a bootstrap</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Enfoque</th>
+<th>Arranque</th>
+<th>Flexibilidad</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Golden AMI (todo dentro)</td>
+<td>Rápido</td>
+<td>Cada cambio exige una AMI nueva</td>
+<td>Escalado rápido, inmutabilidad</td>
+</tr>
+<tr>
+<td>Bootstrap con user data o cfn-init</td>
+<td>Lento, depende de repositorios externos</td>
+<td>Alta</td>
+<td>Cambios frecuentes, pocas instancias</td>
+</tr>
+<tr>
+<td>Híbrido</td>
+<td>Medio</td>
+<td>Media</td>
+<td>SO, agentes y runtime en la AMI; la aplicación con CodeDeploy</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Las instancias tardan 12 minutos en estar listas y el escalado llega tarde&quot; apunta a hornear dependencias en la AMI (y, si no basta, warm pools).</p>
+<h2 id="7-artefactos-de-lambda">7. Artefactos de Lambda</h2>
+<h3 id="7-1-zip-layers-e-imagenes-de-contenedor">7.1 Zip, layers e imágenes de contenedor</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Aspecto</th>
+<th>Zip</th>
+<th>Imagen de contenedor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Tamaño máximo</td>
+<td>50 MB comprimido (subida directa), 250 MB descomprimido con layers</td>
+<td>10 GB</td>
+</tr>
+<tr>
+<td>Origen</td>
+<td>Subida directa o S3 de la misma Región</td>
+<td>ECR de la misma Región</td>
+</tr>
+<tr>
+<td>Layers</td>
+<td>Hasta 5</td>
+<td>No admite: se incluyen en la imagen</td>
+</tr>
+<tr>
+<td>Code signing nativo</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Escaneo</td>
+<td>Amazon Inspector para Lambda</td>
+<td>ECR scanning</td>
+</tr>
+</tbody></table></div>
+<p>El límite de 250 MB incluye el paquete, los layers y los custom runtimes. Un zip de más de 50 MB se sube a través de S3.</p>
+<p><strong>Layers</strong>:</p>
+<ul>
+<li>Se extraen en <code>/opt</code>. Cada publicación crea una versión <strong>inmutable</strong> con su propio ARN.</li>
+<li>La función referencia una versión concreta: publicar una nueva no actualiza las funciones. Hay que cambiar la configuración de cada una.</li>
+<li>Se comparten con <code>add-layer-version-permission</code> a una cuenta, a la organización o públicamente.</li>
+<li>Borrar una versión del layer no rompe las funciones que ya la usan, pero impide usarla en configuraciones nuevas.</li>
+<li>AWS desaconseja layers para Go y Rust: es mejor compilar las dependencias en el binario.</li>
+</ul>
+<pre><code class="hljs">aws lambda publish-layer-version <span class="hljs-attr">--layer-name</span> common-libs \
+  <span class="hljs-attr">--content</span> S3Bucket=my-artifacts,S3Key=layers/common-1.4.0.zip \
+  <span class="hljs-attr">--compatible-runtimes</span> python3.12 python3.13
+
+aws lambda add-layer-version-permission <span class="hljs-attr">--layer-name</span> common-libs \
+  <span class="hljs-attr">--version-number</span> 3 <span class="hljs-attr">--statement-id</span> org <span class="hljs-attr">--action</span> lambda:GetLayerVersion \
+  <span class="hljs-attr">--principal</span> <span class="hljs-string">&#x27;*&#x27;</span> <span class="hljs-attr">--organization-id</span> o-exampleorgid</code></pre>
+<p><strong>Imágenes</strong>: al desplegar, Lambda resuelve el tag a un digest. Si después se sube otra imagen con el mismo tag, la función <strong>no</strong> cambia: hay que ejecutar <code>update-function-code</code>.</p>
+<h3 id="7-2-code-signing-con-aws-signer">7.2 Code signing con AWS Signer</h3>
+<p>Garantiza que solo se despliega código de publicadores aprobados y sin modificar.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Build&quot;] --&gt; B[(&quot;S3: zip&quot;)] --&gt; C[&quot;AWS Signer&lt;br/&gt;signing profile&quot;]:::key --&gt; D[(&quot;S3: zip firmado&quot;)] --&gt; E[&quot;Lambda&quot;]
+  F[&quot;Code signing configuration:&lt;br/&gt;perfiles permitidos y política&quot;] --&gt;|&quot;valida la firma&quot;| E
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<p>Pasos:</p>
+<ol>
+<li>Crear un <strong>signing profile</strong> en AWS Signer (plataforma <code>AWSLambda-SHA384-ECDSA</code>).</li>
+<li>Firmar el zip con un signing job. SAM lo integra con <code>sam package --signing-profiles</code>.</li>
+<li>Crear una <strong>code signing configuration</strong> con los perfiles permitidos y la política <code>UntrustedArtifactOnDeployment</code>: <code>Warn</code> (por defecto) o <code>Enforce</code>.</li>
+<li>Asociarla a la función.</li>
+</ol>
+<p>Lambda comprueba integridad, caducidad, coincidencia de perfil y revocación. Con <code>Warn</code>, permite el despliegue y registra la métrica <code>SignatureValidationErrors</code>; con <code>Enforce</code>, lo bloquea. Un fallo de integridad bloquea siempre.</p>
+<p>Puntos de examen:</p>
+<ul>
+<li>La validación se hace <strong>al desplegar</strong>, no al invocar. El código ya desplegado sigue funcionando.</li>
+<li>Los layers también deben estar firmados por un perfil permitido.</li>
+<li>No se admite en funciones con imagen de contenedor.</li>
+<li>Para obligar a todos los equipos: SCP o política IAM con la condición <code>lambda:CodeSigningConfigArn</code>, más una regla de AWS Config para detectar funciones sin configurar.</li>
+</ul>
+<h2 id="8-builds-de-contenedor-en-codebuild">8. Builds de contenedor en CodeBuild</h2>
+<h3 id="8-1-requisitos">8.1 Requisitos</h3>
+<ul>
+<li><code>privilegedMode: true</code> para ejecutar el daemon de Docker. Sin él: <code>Cannot connect to the Docker daemon</code>.</li>
+<li>Permisos de push a ECR en el service role.</li>
+<li>Caché: <code>LOCAL_DOCKER_LAYER_CACHE</code> (solo Linux, exige privileged mode, best effort) o <code>--cache-from</code> con una imagen de ECR, que sí es compartida entre hosts.</li>
+</ul>
+<h3 id="8-2-multi-stage">8.2 Multi-stage</h3>
+<p>Un Dockerfile multi-stage separa las herramientas de compilación de la imagen final. Reduce tamaño, superficie de ataque y tiempo de pull.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Etapa 1: build y tests, con todo el toolchain</span>
+<span class="hljs-keyword">FROM</span> public.ecr.aws/docker/library/node:<span class="hljs-number">20</span> AS build
+<span class="hljs-keyword">WORKDIR</span><span class="language-bash"> /src</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> package*.json ./</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> npm ci</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> . .</span>
+<span class="hljs-keyword">RUN</span><span class="language-bash"> npm <span class="hljs-built_in">test</span> &amp;&amp; npm run build &amp;&amp; npm prune <span class="hljs-attr">--omit</span>=dev</span>
+
+<span class="hljs-comment"># Etapa 2: runtime mínimo</span>
+<span class="hljs-keyword">FROM</span> public.ecr.aws/docker/library/node:<span class="hljs-number">20</span>-slim
+<span class="hljs-keyword">WORKDIR</span><span class="language-bash"> /app</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> <span class="hljs-attr">--from</span>=build /src/dist ./dist</span>
+<span class="hljs-keyword">COPY</span><span class="language-bash"> <span class="hljs-attr">--from</span>=build /src/node_modules ./node_modules</span>
+<span class="hljs-keyword">USER</span> node
+<span class="hljs-keyword">CMD</span><span class="language-bash"> [<span class="hljs-string">&quot;node&quot;</span>, <span class="hljs-string">&quot;dist/server.js&quot;</span>]</span></code></pre>
+<p>No pases tokens (por ejemplo, el de CodeArtifact) con <code>ARG</code> o <code>ENV</code>: quedan en el historial de la imagen. Usa secretos de BuildKit (<code>RUN --mount=type=secret,...</code>).</p>
+<h3 id="8-3-buildspec-completo">8.3 Buildspec completo</h3>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>
+<span class="hljs-attr">env:</span>
+  <span class="hljs-attr">variables:</span>
+    <span class="hljs-attr">REPO:</span> <span class="hljs-number">111122223333.</span><span class="hljs-string">dkr.ecr.us-east-1.amazonaws.com/app</span>
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-attr">pre_build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">aws</span> <span class="hljs-string">ecr</span> <span class="hljs-string">get-login-password</span> <span class="hljs-string">|</span> <span class="hljs-string">docker</span> <span class="hljs-string">login</span> <span class="hljs-string">--username</span> <span class="hljs-string">AWS</span> <span class="hljs-string">--password-stdin</span> <span class="hljs-string">&quot;${REPO%%/*}&quot;</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">TAG=$(echo</span> <span class="hljs-string">&quot;$CODEBUILD_RESOLVED_SOURCE_VERSION&quot;</span> <span class="hljs-string">|</span> <span class="hljs-string">cut</span> <span class="hljs-string">-c1-8)</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-comment"># &quot;|| true&quot; porque en el primer build aún no hay imagen de caché</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">pull</span> <span class="hljs-string">&quot;$REPO:cache&quot;</span> <span class="hljs-string">||</span> <span class="hljs-literal">true</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">build</span> <span class="hljs-string">--cache-from</span> <span class="hljs-string">&quot;$REPO:cache&quot;</span> <span class="hljs-string">-t</span> <span class="hljs-string">&quot;$REPO:$TAG&quot;</span> <span class="hljs-string">.</span>
+  <span class="hljs-attr">post_build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-comment"># post_build se ejecuta aunque build falle: cortar aquí</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">if</span> [ <span class="hljs-string">&quot;$CODEBUILD_BUILD_SUCCEEDING&quot;</span> <span class="hljs-type">!=</span> <span class="hljs-string">&quot;1&quot;</span> ]<span class="hljs-string">;</span> <span class="hljs-string">then</span> <span class="hljs-string">exit</span> <span class="hljs-number">1</span><span class="hljs-string">;</span> <span class="hljs-string">fi</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">docker</span> <span class="hljs-string">push</span> <span class="hljs-string">&quot;$REPO:$TAG&quot;</span>
+      <span class="hljs-comment"># Para la acción ECS estándar de CodePipeline (rolling)</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">printf</span> <span class="hljs-string">&#x27;[{&quot;name&quot;:&quot;web&quot;,&quot;imageUri&quot;:&quot;%s&quot;}]&#x27;</span> <span class="hljs-string">&quot;$REPO:$TAG&quot;</span> <span class="hljs-string">&gt;</span> <span class="hljs-string">imagedefinitions.json</span>
+<span class="hljs-attr">artifacts:</span>
+  <span class="hljs-attr">files:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">imagedefinitions.json</span></code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Acción de despliegue en CodePipeline</th>
+<th>Fichero que espera</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Amazon ECS (rolling)</td>
+<td><code>imagedefinitions.json</code></td>
+</tr>
+<tr>
+<td>Amazon ECS (Blue/Green) con CodeDeploy</td>
+<td><code>imageDetail.json</code>, <code>taskdef.json</code> y <code>appspec.yaml</code></td>
+</tr>
+</tbody></table></div>
+<p>La acción de origen ECR de CodePipeline genera <code>imageDetail.json</code> automáticamente. Se tratan en detalle en el capítulo de pipelines.</p>
+<h3 id="8-4-imagenes-multiarquitectura">8.4 Imágenes multiarquitectura</h3>
+<p>Para servir x86_64 y arm64 (Graviton): un build por arquitectura en paralelo (batch build con <code>build-matrix</code> o acciones paralelas en CodePipeline), push de cada imagen y un paso final que crea y sube el <strong>manifest list</strong> con <code>docker manifest create</code> y <code>docker manifest push</code>. El síntoma de equivocarse de arquitectura es <code>exec format error</code> al arrancar el contenedor.</p>
+<h2 id="9-tablas-de-decision">9. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Compartir librerías internas npm/Maven y cachear las públicas</td>
+<td>CodeArtifact con external connection en un repositorio <code>-store</code></td>
+<td>S3 no habla los protocolos de los gestores de paquetes</td>
+</tr>
+<tr>
+<td>Evitar dependency confusion</td>
+<td>Package origin controls (<code>upstream=BLOCK</code>) o package groups</td>
+<td>Una IAM policy no distingue el origen de la versión</td>
+</tr>
+<tr>
+<td>Reconstruir al publicar una librería</td>
+<td>EventBridge con origen CodeArtifact hacia CodePipeline</td>
+<td>El sondeo con Lambda programada añade retraso y código</td>
+</tr>
+<tr>
+<td>Vulnerabilidades en librerías y reescaneo continuo</td>
+<td>ECR enhanced scanning (Inspector)</td>
+<td>Basic solo mira el SO y no reescanea</td>
+</tr>
+<tr>
+<td>Que no se pueda sobrescribir un tag</td>
+<td>Tag immutability</td>
+<td>Una lifecycle policy borra, no protege</td>
+</tr>
+<tr>
+<td>Reducir coste de imágenes viejas</td>
+<td>ECR lifecycle policy</td>
+<td>Lambda propia: más mantenimiento</td>
+</tr>
+<tr>
+<td>Imágenes en otra Región para DR</td>
+<td>ECR replication</td>
+<td>Un script de <code>docker push</code> doble en cada pipeline</td>
+</tr>
+<tr>
+<td>Rate limit de Docker Hub</td>
+<td>Pull-through cache con secreto</td>
+<td>Replicación: solo funciona entre registros ECR</td>
+</tr>
+<tr>
+<td>Golden AMI mensual, probada y multi-cuenta</td>
+<td>EC2 Image Builder con distribución</td>
+<td>DLM solo hace copias; no aplica recetas ni pruebas</td>
+</tr>
+<tr>
+<td>Backup periódico de instancias como AMI</td>
+<td>Data Lifecycle Manager</td>
+<td>Image Builder reconstruye, no captura una instancia existente</td>
+</tr>
+<tr>
+<td>Que la AMI pertenezca a cada cuenta</td>
+<td><code>targetAccountIds</code></td>
+<td><code>launchPermission</code> solo comparte</td>
+</tr>
+<tr>
+<td>Solo código firmado en Lambda</td>
+<td>AWS Signer + code signing config en <code>Enforce</code></td>
+<td>Con <code>Warn</code> se despliega igualmente</td>
+</tr>
+<tr>
+<td>Dependencias de Lambda de más de 250 MB</td>
+<td>Imagen de contenedor</td>
+<td>Los layers cuentan para el mismo límite</td>
+</tr>
+<tr>
+<td>Artefacto cross-account en S3</td>
+<td>CMK + key policy + bucket policy + IAM</td>
+<td><code>aws/s3</code> no es compartible</td>
+</tr>
+</tbody></table></div>
+<h2 id="10-trampas-y-distractores-tipicos">10. Trampas y distractores típicos</h2>
+<ol>
+<li>&quot;Añadir <code>sts:GetServiceBearerToken</code> a la domain policy&quot;: no funciona, va en la identity policy.</li>
+<li>&quot;Conceder <code>ecr:GetAuthorizationToken</code> en la repository policy&quot;: tampoco; es una acción sin recurso concreto.</li>
+<li>Confundir <strong>task role</strong> con <strong>task execution role</strong> al diagnosticar un pull fallido.</li>
+<li>&quot;La replicación de ECR copiará las imágenes existentes y la lifecycle policy&quot;: por defecto ninguna de las dos cosas.</li>
+<li>&quot;El launch template actualizado reemplaza las instancias&quot;: hace falta un instance refresh.</li>
+<li>&quot;Compartir una AMI cifrada con la clave por defecto&quot;: imposible.</li>
+<li>&quot;Deprecar una AMI impide su uso&quot;: solo la oculta. Para impedirlo, disable.</li>
+<li>&quot;El escaneo bloquea imágenes vulnerables&quot;: solo informa.</li>
+<li>&quot;Volver a publicar la misma versión en CodeArtifact&quot;: 409.</li>
+<li>&quot;Subir una imagen nueva con el mismo tag actualiza Lambda o ECS&quot;: no sin un <code>update-function-code</code> o un nuevo despliegue.</li>
+<li>Endpoints de ECR sin el gateway de S3.</li>
+<li>External connection en cada repositorio de equipo, en vez de un <code>-store</code> común.</li>
+</ol>
+<h2 id="11-troubleshooting">11. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>401 Unauthorized</code> en npm o pip a mitad de un build largo</td>
+<td>Token de CodeArtifact caducado o con duración corta</td>
+<td>Renovar el token; ajustar <code>--duration-seconds</code></td>
+</tr>
+<tr>
+<td><code>AccessDenied</code> en <code>GetAuthorizationToken</code> con la domain policy correcta</td>
+<td>Falta <code>sts:GetServiceBearerToken</code> en el rol</td>
+<td>Añadirlo a la identity policy</td>
+</tr>
+<tr>
+<td>Domain no encontrado desde otra cuenta</td>
+<td>Falta <code>--domain-owner</code></td>
+<td>Indicar la cuenta propietaria</td>
+</tr>
+<tr>
+<td><code>409 Conflict</code> al publicar</td>
+<td>Versión ya existente con otro contenido</td>
+<td>Incrementar la versión</td>
+</tr>
+<tr>
+<td>Paquete interno no acepta una versión pública (o al revés)</td>
+<td>Package origin controls</td>
+<td>Revisar <code>publish</code>/<code>upstream</code> y package groups</td>
+</tr>
+<tr>
+<td>ECS <code>CannotPullContainerError</code> con timeout</td>
+<td>Sin NAT ni endpoints, falta S3 gateway, SG sin 443</td>
+<td>Completar endpoints y reglas</td>
+</tr>
+<tr>
+<td><code>CannotPullContainerError</code> con 403</td>
+<td>Task execution role o repository policy</td>
+<td>Conceder pull en ambos lados</td>
+</tr>
+<tr>
+<td><code>CannotPullContainerError: manifest unknown</code></td>
+<td>El tag no existe o lo borró la lifecycle policy</td>
+<td>Corregir el tag; revisar la política</td>
+</tr>
+<tr>
+<td><code>toomanyrequests</code></td>
+<td>Límite de Docker Hub</td>
+<td>Pull-through cache o ECR Public</td>
+</tr>
+<tr>
+<td><code>ImageTagAlreadyExistsException</code></td>
+<td>Inmutabilidad y tag repetido</td>
+<td>Tag único por build</td>
+</tr>
+<tr>
+<td>La replicación cross-account no crea nada</td>
+<td>Falta la registry policy en destino</td>
+<td>Crearla en la cuenta destino</td>
+</tr>
+<tr>
+<td><code>exec format error</code></td>
+<td>Arquitectura de CPU errónea</td>
+<td>Manifest list multiarquitectura</td>
+</tr>
+<tr>
+<td>Image Builder se queda esperando a la instancia</td>
+<td>Sin SSM Agent, sin salida a SSM o instance profile incompleto</td>
+<td>Añadir agente, endpoints y política <code>AmazonSSMManagedInstanceCore</code></td>
+</tr>
+<tr>
+<td>ASG no lanza con AMI compartida cifrada: <code>Client.InternalError</code></td>
+<td>El rol de servicio de Auto Scaling no puede usar la CMK</td>
+<td>Key policy y grant para el service-linked role</td>
+</tr>
+<tr>
+<td>Lambda rechaza el zip</td>
+<td>Firma ausente o de otro perfil con <code>Enforce</code></td>
+<td>Firmar con un perfil permitido, también los layers</td>
+</tr>
+<tr>
+<td><code>AccessDenied</code> de S3 en cross-account con bucket policy correcta</td>
+<td>Falta <code>kms:Decrypt</code> en key policy o en el rol</td>
+<td>Corregir KMS; dejar de usar <code>aws/s3</code></td>
+</tr>
+</tbody></table></div>
+<h2 id="12-laboratorio-opcional">12. Laboratorio opcional</h2>
+<p>Coste: bajo, pero no nulo (CodeBuild, almacenamiento de ECR, instancias de Image Builder y snapshots). Hazlo en una cuenta de pruebas y borra todo al acabar.</p>
+<ol>
+<li>Crea un domain y los repositorios <code>npm-store</code> (con <code>public:npmjs</code>) y <code>team-a</code> (con <code>npm-store</code> como upstream).</li>
+<li>Ejecuta <code>aws codeartifact login --tool npm</code> contra <code>team-a</code> y haz <code>npm install lodash</code>. Con <code>list-package-versions</code>, comprueba que la versión quedó en ambos repositorios.</li>
+<li>Publica un paquete propio y consulta sus origin controls con <code>describe-package</code>. Intenta publicar otra vez la misma versión con contenido distinto y observa el 409.</li>
+<li>Crea un repositorio de ECR con <code>--image-tag-mutability IMMUTABLE</code> y scan on push. Sube dos veces el mismo tag con contenido diferente y observa el error.</li>
+<li>Aplica la lifecycle policy del apartado 3.4 y lanza <code>start-lifecycle-policy-preview</code>.</li>
+<li>Crea en Image Builder el componente del apartado 5.3 con una receta sobre Amazon Linux 2023 y ejecuta el pipeline. Después rompe la fase <code>test</code> a propósito y comprueba que no se distribuye nada.</li>
+</ol>
+<p>Limpieza: <code>delete-repository</code> y <code>delete-domain</code> en CodeArtifact; <code>aws ecr delete-repository --force</code>; pipeline, receta, componente y configuraciones de Image Builder; <code>deregister-image</code> y borrado de los snapshots.</p>
+<h2 id="13-repaso-rapido">13. Repaso rápido</h2>
+<ul>
+<li>Token de CodeArtifact: 12 h por defecto, 15 min a 12 h; <code>0</code> lo liga a la sesión del rol.</li>
+<li>CodeArtifact necesita <code>codeartifact:GetAuthorizationToken</code> y <code>sts:GetServiceBearerToken</code>.</li>
+<li>1 external connection por repositorio, 10 upstreams directos, 25 repositorios buscados.</li>
+<li>La versión se retiene en el repositorio más cercano al cliente y en el de la external connection.</li>
+<li>Paquete publicado: publish ALLOW, upstream BLOCK. Paquete ingerido: al revés.</li>
+<li>Maven y Gradle no tienen <code>login</code>.</li>
+<li>ECR lifecycle: prioridad menor primero, <code>any</code> la última, hasta 24 h para actuar.</li>
+<li>Basic = SO. Enhanced = Inspector, SO y lenguajes, continuo.</li>
+<li>Replicación de ECR: a nivel de registro, solo lo nuevo, registry policy en destino, sin ajustes de repositorio.</li>
+<li>Pull-through cache: secreto <code>ecr-pullthroughcache/</code>, comprobación cada 24 h.</li>
+<li>Endpoints de ECR: <code>ecr.api</code>, <code>ecr.dkr</code>, gateway de S3.</li>
+<li>Image Builder: build y validate antes del snapshot; test en una instancia nueva; distribución solo si pasa.</li>
+<li><code>launchPermission</code> comparte; <code>targetAccountIds</code> copia.</li>
+<li>AMI cifrada compartida: CMK + key policy + launch permission + grant para el ASG.</li>
+<li>Lambda: 5 layers, imagen de hasta 10 GB, firma solo para zip.</li>
+<li>Docker en CodeBuild: <code>privilegedMode: true</code>.</li>
+</ul>
+<h2 id="14-fuentes">14. Fuentes</h2>
+<p>CodeArtifact:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/tokens-authentication.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/tokens-authentication.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/domain-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/domain-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/domain-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/domain-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/repo-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/repo-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/package-origin-controls.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/package-origin-controls.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/repo-upstream-behavior.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/repo-upstream-behavior.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/external-connection.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/external-connection.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/packages-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/packages-overview.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/create-vpc-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/create-vpc-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/create-s3-gateway-endpoint.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/create-s3-gateway-endpoint.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/monitoring-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/monitoring-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/configure-service-events-codepipeline.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/configure-service-events-codepipeline.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeartifact/latest/ug/service-limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeartifact/latest/ug/service-limits.html</a></li>
+</ul>
+<p>Amazon ECR:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/registry_auth.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/LifecyclePolicies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/lifecycle_policy_parameters.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/lifecycle_policy_parameters.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-tag-mutability.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-basic.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-basic.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning-enhanced.html</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/eventbridge-integration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/eventbridge-integration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/encryption-at-rest.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/encryption-at-rest.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/replication.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-creation-templates.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/repository-creation-templates.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/pull-through-cache.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/vpc-endpoints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-signing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-signing.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/managed-signing.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/managed-signing.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/ecs-pull-container-error" target="_blank" rel="noopener">https://repost.aws/knowledge-center/ecs-pull-container-error</a></li>
+<li><a href="https://repost.aws/knowledge-center/lambda-ecr-image" target="_blank" rel="noopener">https://repost.aws/knowledge-center/lambda-ecr-image</a></li>
+</ul>
+<p>EC2 Image Builder y AMIs:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/how-image-builder-works.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/how-image-builder-works.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/create-image-recipes.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/create-image-recipes.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-infra-config.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-infra-config.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-components.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-components.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/toe-use-documents.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/toe-use-documents.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/cross-account-dist.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/cross-account-dist.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/cr-upd-ami-distribution-settings.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/cr-upd-ami-distribution-settings.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/dist-using-launch-template.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/dist-using-launch-template.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/tutorial-ssm-parameters-recipe.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/tutorial-ssm-parameters-recipe.html</a></li>
+<li><a href="https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-image-lifecycles.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/imagebuilder/latest/userguide/manage-image-lifecycles.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/CopyingAMIs.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/CopyingAMIs.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/sharingamis-explicit.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/sharingamis-explicit.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ami-deprecate.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ami-deprecate.html</a></li>
+<li><a href="https://docs.aws.amazon.com/ebs/latest/userguide/ami-policy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/ebs/latest/userguide/ami-policy.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/ec2-encrypted-ami-autoscaling-group" target="_blank" rel="noopener">https://repost.aws/knowledge-center/ec2-encrypted-ami-autoscaling-group</a></li>
+</ul>
+<p>Amazon S3 y KMS:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-encryption.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonS3/latest/userguide/bucket-encryption.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/s3-bucket-access-default-encryption" target="_blank" rel="noopener">https://repost.aws/knowledge-center/s3-bucket-access-default-encryption</a></li>
+</ul>
+<p>Lambda, Signer y CodeBuild:</p>
+<ul>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/chapter-layers.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/chapter-layers.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/images-create.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/images-create.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/configuration-codesigning.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/configuration-codesigning.html</a></li>
+<li><a href="https://docs.aws.amazon.com/lambda/latest/dg/config-codesigning-policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/lambda/latest/dg/config-codesigning-policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/signer/latest/developerguide/Welcome.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/signer/latest/developerguide/Welcome.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/file-reference.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/file-reference.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-caching.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/build-caching.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/specify-caching-local.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/specify-caching-local.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="03-sdlc-artefactos"> Capítulo estudiado</label><div class="pn"><a href="02-sdlc-testing.html">Anterior: Pruebas automatizadas en pipelines de CI/CD</a><a href="04a-sdlc-codedeploy.html">Siguiente: Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</a><a class="d2" href="#2-aws-codeartifact">2. AWS CodeArtifact</a><a class="d3" href="#2-1-modelo-de-datos">2.1 Modelo de datos</a><a class="d3" href="#2-2-cifrado">2.2 Cifrado</a><a class="d3" href="#2-3-upstream-repositories">2.3 Upstream repositories</a><a class="d3" href="#2-4-external-connections">2.4 External connections</a><a class="d3" href="#2-5-autenticacion-y-tokens">2.5 Autenticación y tokens</a><a class="d3" href="#2-6-permisos-y-acceso-cross-account">2.6 Permisos y acceso cross-account</a><a class="d3" href="#2-7-package-origin-controls-y-dependency-substitution">2.7 Package origin controls y dependency substitution</a><a class="d3" href="#2-8-estados-y-ciclo-de-vida-de-una-version">2.8 Estados y ciclo de vida de una versión</a><a class="d3" href="#2-9-eventos">2.9 Eventos</a><a class="d3" href="#2-10-red-privada">2.10 Red privada</a><a class="d3" href="#2-11-cuotas">2.11 Cuotas</a><a class="d2" href="#3-amazon-ecr">3. Amazon ECR</a><a class="d3" href="#3-1-estructura-y-autenticacion">3.1 Estructura y autenticación</a><a class="d3" href="#3-2-permisos-y-acceso-cross-account">3.2 Permisos y acceso cross-account</a><a class="d3" href="#3-3-tag-immutability">3.3 Tag immutability</a><a class="d3" href="#3-4-lifecycle-policies">3.4 Lifecycle policies</a><a class="d3" href="#3-5-escaneo-de-vulnerabilidades">3.5 Escaneo de vulnerabilidades</a><a class="d3" href="#3-6-replicacion-cross-region-y-cross-account">3.6 Replicación cross-Region y cross-account</a><a class="d3" href="#3-7-pull-through-cache">3.7 Pull-through cache</a><a class="d3" href="#3-8-vpc-endpoints">3.8 VPC endpoints</a><a class="d3" href="#3-9-firma-de-imagenes">3.9 Firma de imágenes</a><a class="d2" href="#4-amazon-s3-como-repositorio-de-artefactos">4. Amazon S3 como repositorio de artefactos</a><a class="d3" href="#4-1-configuracion-recomendada">4.1 Configuración recomendada</a><a class="d3" href="#4-2-acceso-cross-account">4.2 Acceso cross-account</a><a class="d2" href="#5-ec2-image-builder">5. EC2 Image Builder</a><a class="d3" href="#5-1-componentes-del-servicio">5.1 Componentes del servicio</a><a class="d3" href="#5-2-flujo-de-ejecucion">5.2 Flujo de ejecución</a><a class="d3" href="#5-3-components-de-awstoe">5.3 Components de AWSTOE</a><a class="d3" href="#5-4-iam">5.4 IAM</a><a class="d3" href="#5-5-distribucion">5.5 Distribución</a><a class="d3" href="#5-6-integracion-con-auto-scaling">5.6 Integración con Auto Scaling</a><a class="d3" href="#5-7-lifecycle-policies-de-image-builder">5.7 Lifecycle policies de Image Builder</a><a class="d2" href="#6-amis">6. AMIs</a><a class="d3" href="#6-1-copia-entre-regiones">6.1 Copia entre Regiones</a><a class="d3" href="#6-2-compartir-amis-cifradas">6.2 Compartir AMIs cifradas</a><a class="d3" href="#6-3-deprecar-deshabilitar-y-borrar">6.3 Deprecar, deshabilitar y borrar</a><a class="d3" href="#6-4-golden-ami-frente-a-bootstrap">6.4 Golden AMI frente a bootstrap</a><a class="d2" href="#7-artefactos-de-lambda">7. Artefactos de Lambda</a><a class="d3" href="#7-1-zip-layers-e-imagenes-de-contenedor">7.1 Zip, layers e imágenes de contenedor</a><a class="d3" href="#7-2-code-signing-con-aws-signer">7.2 Code signing con AWS Signer</a><a class="d2" href="#8-builds-de-contenedor-en-codebuild">8. Builds de contenedor en CodeBuild</a><a class="d3" href="#8-1-requisitos">8.1 Requisitos</a><a class="d3" href="#8-2-multi-stage">8.2 Multi-stage</a><a class="d3" href="#8-3-buildspec-completo">8.3 Buildspec completo</a><a class="d3" href="#8-4-imagenes-multiarquitectura">8.4 Imágenes multiarquitectura</a><a class="d2" href="#9-tablas-de-decision">9. Tablas de decisión</a><a class="d2" href="#10-trampas-y-distractores-tipicos">10. Trampas y distractores típicos</a><a class="d2" href="#11-troubleshooting">11. Troubleshooting</a><a class="d2" href="#12-laboratorio-opcional">12. Laboratorio opcional</a><a class="d2" href="#13-repaso-rapido">13. Repaso rápido</a><a class="d2" href="#14-fuentes">14. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

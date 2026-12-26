@@ -1,0 +1,1681 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>17. IAM e identidad a escala | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html" class="on" aria-current="page">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="17-iam-e-identidad-a-escala">17. IAM e identidad a escala</h1>
+<h2 id="1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</h2>
+<p>Este capítulo desarrolla el task statement <strong>6.1: Implement techniques for identity and access management at scale</strong>, dentro del dominio 6 (17 % del examen).</p>
+<p>Conocimientos: entidades IAM para acceso humano y de máquina (users, groups, roles, identity providers, políticas identity-based, resource-based y session policies), federación (IAM identity providers, IAM Identity Center), permissions boundaries y SCPs.</p>
+<p>Skills: diseñar políticas de mínimo privilegio, RBAC y ABAC, automatizar la rotación de credenciales con Secrets Manager, y controlar acceso con MFA, STS e IAM profiles.</p>
+<p>El examen no pregunta &quot;qué es un role&quot;. Pregunta cosas como: &quot;un role con <code>AdministratorAccess</code> recibe <code>AccessDenied</code> en una cuenta miembro, ¿por qué?&quot;, &quot;¿cómo dejas que los equipos creen roles sin que puedan escalar privilegios?&quot;, o &quot;¿cómo elimina el equipo las access keys de GitHub Actions?&quot;. Para responder rápido necesitas dos cosas: la lógica de evaluación de memoria y el criterio de &quot;la opción con credenciales temporales y menos piezas que operar gana&quot;.</p>
+<h2 id="2-principals-y-tipos-de-politica">2. Principals y tipos de política</h2>
+<h3 id="2-1-quien-hace-la-llamada">2.1 Quién hace la llamada</h3>
+<p>Un <strong>principal</strong> es quien firma la petición. Lo importante es saber cuál es el principal <em>efectivo</em>, porque de eso depende qué políticas aplican.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Principal</th>
+<th>ARN de ejemplo</th>
+<th>Credenciales</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Root user</td>
+<td><code>arn:aws:iam::111122223333:root</code></td>
+<td>Password, MFA; access keys desaconsejadas</td>
+</tr>
+<tr>
+<td>IAM user</td>
+<td><code>arn:aws:iam::111122223333:user/ana</code></td>
+<td>Largas (<code>AKIA...</code>)</td>
+</tr>
+<tr>
+<td>IAM role</td>
+<td><code>arn:aws:iam::111122223333:role/deploy</code></td>
+<td>No firma por sí mismo; se asume</td>
+</tr>
+<tr>
+<td>Role session</td>
+<td><code>arn:aws:sts::111122223333:assumed-role/deploy/sesion1</code></td>
+<td>Temporales (<code>ASIA...</code>)</td>
+</tr>
+<tr>
+<td>Federated user session (<code>GetFederationToken</code>)</td>
+<td><code>arn:aws:sts::111122223333:federated-user/ana</code></td>
+<td>Temporales</td>
+</tr>
+<tr>
+<td>Service principal</td>
+<td><code>cloudtrail.amazonaws.com</code></td>
+<td>Gestionadas por AWS</td>
+</tr>
+<tr>
+<td>Federated principal</td>
+<td><code>arn:aws:iam::111122223333:oidc-provider/...</code> o <code>saml-provider/...</code></td>
+<td>Token externo que se cambia por una sesión</td>
+</tr>
+</tbody></table></div>
+<p>Dos matices que se preguntan:</p>
+<ul>
+<li><code>&quot;Principal&quot;: {&quot;AWS&quot;: &quot;arn:aws:iam::111122223333:root&quot;}</code> en una política <strong>no</strong> significa &quot;el root user&quot;. Significa &quot;la cuenta 111122223333&quot;, y delega en los administradores de esa cuenta la decisión de qué identidades tienen permiso mediante identity-based policies.</li>
+<li>Un <strong>group</strong> no es un principal. No puede aparecer en <code>Principal</code> ni asumir roles. Solo sirve para repartir políticas a users.</li>
+</ul>
+<h3 id="2-2-los-tipos-de-politica">2.2 Los tipos de política</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Dónde se adjunta</th>
+<th>¿Concede?</th>
+<th>¿Limita?</th>
+<th>Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Identity-based</td>
+<td>User, group, role</td>
+<td>Sí</td>
+<td>Con <code>Deny</code></td>
+<td>Managed (AWS o customer) o inline</td>
+</tr>
+<tr>
+<td>Resource-based</td>
+<td>Bucket, queue, key, secret, function, role (trust policy)...</td>
+<td>Sí</td>
+<td>Con <code>Deny</code></td>
+<td>Tiene <code>Principal</code>; permite cross-account sin asumir un role</td>
+</tr>
+<tr>
+<td>Permissions boundary</td>
+<td>User o role</td>
+<td><strong>No</strong></td>
+<td>Sí, máximo de la identidad</td>
+<td>Una managed policy usada como techo</td>
+</tr>
+<tr>
+<td>SCP</td>
+<td>Root de la organización, OU, cuenta</td>
+<td><strong>No</strong></td>
+<td>Sí, máximo para los principals de las cuentas miembro</td>
+<td>No afecta a la management account ni a service-linked roles</td>
+</tr>
+<tr>
+<td>RCP</td>
+<td>Root de la organización, OU, cuenta</td>
+<td><strong>No</strong></td>
+<td>Sí, máximo para los recursos de las cuentas miembro</td>
+<td>Aplica aunque el caller sea de fuera de la organización</td>
+</tr>
+<tr>
+<td>Session policy</td>
+<td>Se pasa al crear la sesión STS</td>
+<td><strong>No</strong></td>
+<td>Sí, intersección con el role</td>
+<td>Parámetros <code>Policy</code> y <code>PolicyArns</code></td>
+</tr>
+<tr>
+<td>VPC endpoint policy</td>
+<td>Endpoint</td>
+<td><strong>No</strong></td>
+<td>Sí, filtra lo que pasa por ese endpoint</td>
+<td>Por defecto permite todo</td>
+</tr>
+<tr>
+<td>ACL</td>
+<td>Buckets y objetos S3</td>
+<td>Sí</td>
+<td>No</td>
+<td>No es JSON; legado. Con Object Ownership <code>BucketOwnerEnforced</code> están deshabilitadas</td>
+</tr>
+</tbody></table></div>
+<p>La frase que resuelve muchas preguntas: <strong>boundaries, SCPs, RCPs, session policies y endpoint policies nunca conceden permisos</strong>. Si una opción dice &quot;adjunta un SCP que permita <code>s3:GetObject</code> para dar acceso al equipo&quot;, es falsa.</p>
+<h3 id="2-3-scp-y-rcp-el-par-preventivo-de-la-organizacion">2.3 SCP y RCP: el par preventivo de la organización</h3>
+<p>Un <strong>SCP</strong> limita lo que pueden hacer <em>tus identidades</em>. Un <strong>RCP</strong> limita lo que cualquiera, incluidos externos, puede hacer sobre <em>tus recursos</em>. Juntos forman el data perimeter.</p>
+<pre><code class="hljs">                         SCP                                  RCP
+ Pregunta que responde   ¿Qué pueden hacer mis principals?    ¿Quién puede tocar mis recursos?
+ Afecta a                users/roles/root de cuentas miembro  recursos de cuentas miembro
+ Caller externo          No le aplica                         Sí le aplica
+ Management account      Exenta                               Exenta
+ Service-linked roles    Exentos                              Exentos
+ Default al habilitar    FullAWSAccess (se puede quitar)      RCPFullAWSAccess (no se puede quitar)</code></pre>
+<p>Detalles verificados:</p>
+<ul>
+<li>Ambos requieren una organización con <strong>all features</strong> habilitadas.</li>
+<li>Los SCPs afectan también al <strong>root user</strong> de las cuentas miembro y a las cuentas que son delegated administrator.</li>
+<li>Una acción debe estar permitida en <strong>cada nivel</strong>: root, cada OU del camino y la cuenta. Si quitas <code>FullAWSAccess</code> de una OU y no pones otro <code>Allow</code>, todas las cuentas de esa OU se quedan sin acceso.</li>
+<li>Límites actuales: hasta <strong>10 SCPs</strong> directamente adjuntos por root, OU o cuenta, y 10.240 caracteres por SCP. RCP: hasta 5 por entidad (contando <code>RCPFullAWSAccess</code>) y 5.120 caracteres. Máximo cinco niveles de OUs bajo el root. Mucho material antiguo cita 5 SCPs y 5.120 caracteres.</li>
+<li>Los SCPs soportan ya el lenguaje IAM completo, incluidas condiciones y ARNs concretos en <code>Allow</code>. AWS sigue recomendando un <code>Allow</code> amplio más varios <code>Deny</code> específicos, porque los <code>Allow</code> que se solapan son fáciles de abrir por accidente.</li>
+<li>Los RCPs nacieron con cinco servicios (S3, STS, SQS, KMS, Secrets Manager) y la lista actual es mucho mayor: incluye, entre otros, DynamoDB, ECR, CloudWatch Logs, SNS, EFS, EventBridge y CodeBuild. Consulta la lista antes de descartar un servicio.</li>
+</ul>
+<p><strong>Estrategias de SCP</strong></p>
+<ul>
+<li><em>Deny list</em>: mantienes <code>FullAWSAccess</code> y añades <code>Deny</code>. Es la más común y la que menos mantenimiento exige.</li>
+<li><em>Allow list</em>: reemplazas <code>FullAWSAccess</code> por una lista de servicios. Más estricta y más trabajo: cada servicio nuevo está bloqueado hasta que lo añadas.</li>
+</ul>
+<p>SCP que limita Regiones y protege los controles de auditoría:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyOutsideApprovedRegions&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;NotAction&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;iam:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;organizations:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;route53:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudfront:*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;support:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;health:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;globalaccelerator:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;wafv2:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;shield:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;budgets:*&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringNotEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:RequestedRegion&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;us-east-1&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;us-west-2&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;ArnNotLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::*:role/PlatformAdmin&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ProtectAuditControls&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;cloudtrail:StopLogging&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudtrail:DeleteTrail&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudtrail:UpdateTrail&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;config:StopConfigurationRecorder&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;config:DeleteConfigurationRecorder&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;guardduty:DeleteDetector&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;guardduty:DisassociateFromAdministratorAccount&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;organizations:LeaveOrganization&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;ArnNotLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::*:role/PlatformAdmin&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Por qué <code>NotAction</code> con servicios globales: IAM, Route 53, CloudFront y similares resuelven contra <code>us-east-1</code>. Si no los excluyes y <code>us-east-1</code> no está en la lista de Regiones, rompes la cuenta entera.</p>
+<p>RCP que impide que identidades externas a la organización usen tus buckets y secretos, aunque alguien escriba una bucket policy abierta:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EnforceOrgIdentities&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sqs:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;secretsmanager:*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringNotEqualsIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalOrgID&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;o-exampleorgid&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;BoolIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalIsAWSService&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>La segunda condición deja pasar a los servicios de AWS (por ejemplo CloudTrail escribiendo en un bucket), que no pertenecen a tu organización.</p>
+<h2 id="3-logica-de-evaluacion">3. Lógica de evaluación</h2>
+<h3 id="3-1-reglas-base">3.1 Reglas base</h3>
+<ol>
+<li>Todo empieza en <strong>implicit deny</strong> (salvo el root user de la cuenta, que parte de acceso total aunque un SCP puede limitarlo en cuentas miembro).</li>
+<li>Un <strong>explicit deny</strong> en cualquier política aplicable gana siempre.</li>
+<li>Tiene que existir un <code>Allow</code> que sobreviva a todos los techos aplicables.</li>
+</ol>
+<h3 id="3-2-misma-cuenta">3.2 Misma cuenta</h3>
+<div class="dg"><pre class="mermaid">flowchart TB
+  Q[&quot;Petición&quot;] --&gt; P1[&quot;&lt;b&gt;Paso 1&lt;/b&gt;&lt;br/&gt;¿Algún Deny explícito en&lt;br/&gt;CUALQUIER política aplicable?&quot;]
+  P1 --&gt;|&quot;sí&quot;| D1[&quot;DENY explícito&quot;]:::bad
+  P1 --&gt;|&quot;no&quot;| P2[&quot;&lt;b&gt;Paso 2: RCP&lt;/b&gt;&lt;br/&gt;¿Hay Allow en todos los niveles?&quot;]
+  P2 --&gt;|&quot;no&quot;| DA[&quot;DENY implícito&quot;]:::bad
+  P2 --&gt;|&quot;sí / no hay RCP&quot;| P3[&quot;&lt;b&gt;Paso 3: SCP&lt;/b&gt;&lt;br/&gt;¿Hay Allow en todos los niveles?&quot;]
+  P3 --&gt;|&quot;no&quot;| DA[&quot;DENY implícito&quot;]:::bad
+  P3 --&gt;|&quot;sí / no hay SCP&quot;| P4[&quot;&lt;b&gt;Paso 4: resource-based policy&lt;/b&gt;&lt;br/&gt;¿Hay Allow?&quot;]
+  P4 --&gt;|&quot;sí, al ARN del user,&lt;br/&gt;role SESSION o federated user&quot;| A1[&quot;ALLOW&quot;]:::ok
+  P4 --&gt;|&quot;no&quot;| P5[&quot;&lt;b&gt;Paso 5: identity-based policy&lt;/b&gt;&lt;br/&gt;¿Hay Allow?&quot;]
+  P4 --&gt;|&quot;sí, al ARN&lt;br/&gt;del ROLE&quot;| P6
+  P5 --&gt;|&quot;no&quot;| DB[&quot;DENY implícito&quot;]:::bad
+  P5 --&gt;|&quot;sí&quot;| P6[&quot;&lt;b&gt;Paso 6: permissions boundary&lt;/b&gt;&lt;br/&gt;¿Hay Allow?&quot;]
+  P6 --&gt;|&quot;no&quot;| DB[&quot;DENY implícito&quot;]:::bad
+  P6 --&gt;|&quot;sí / no hay&quot;| P7[&quot;&lt;b&gt;Paso 7: session policy&lt;/b&gt;&lt;br/&gt;¿Hay Allow?&quot;]
+  P7 --&gt;|&quot;no&quot;| DB[&quot;DENY implícito&quot;]:::bad
+  P7 --&gt;|&quot;sí / no hay&quot;| A2[&quot;ALLOW&quot;]:::ok
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>En el paso 4, un Allow al ARN del <strong>role</strong> cuenta como Allow, pero el boundary y la session policy (pasos 6 y 7) siguen limitando.</p>
+<p>Puntos finos, tal como los documenta AWS:</p>
+<ul>
+<li>Dentro de la misma cuenta, normalmente basta un <code>Allow</code> en la identity-based <strong>o</strong> en la resource-based policy: es una <strong>unión</strong>. Boundaries, SCPs, RCPs y session policies son <strong>intersección</strong>.</li>
+<li>Excepciones: las <strong>KMS key policies</strong> y las <strong>role trust policies</strong> deben permitir explícitamente. Un role con <code>kms:*</code> no puede usar una key cuya key policy no lo mencione ni delegue en la cuenta.</li>
+<li>Si la resource-based policy concede al <strong>ARN del role</strong>, un implicit deny del permissions boundary o de la session policy sí bloquea.</li>
+<li>Si concede al <strong>ARN de la role session</strong> o al <strong>ARN de un IAM user</strong>, un implicit deny del boundary (y de la identity-based policy) no bloquea. Un explicit deny bloquea en todos los casos.</li>
+</ul>
+<h3 id="3-3-cross-account">3.3 Cross-account</h3>
+<p>Cuando el principal está en la cuenta A (trusted) y el recurso en la cuenta B (trusting), se evalúan las dos cuentas y <strong>ambas deben dar Allow</strong>.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph A[&quot;Cuenta A (principal)&quot;]
+    A1[&quot;SCPs de A: Allow&lt;br/&gt;Identity policy: Allow&lt;br/&gt;Boundary: Allow&lt;br/&gt;Session policy: Allow&lt;br/&gt;Endpoint policy (si aplica)&quot;]
+  end
+  subgraph B[&quot;Cuenta B (recurso)&quot;]
+    B1[&quot;RCPs de B: Allow&lt;br/&gt;Resource policy: Allow&lt;br/&gt;(Principal = ARN o cuenta A)&lt;br/&gt;KMS key policy de B, si está&lt;br/&gt;cifrado con una CMK&quot;]
+  end
+  A1 --&gt; Y{&quot;AND&quot;}:::key
+  B1 --&gt; Y
+  Y --&gt;|&quot;las dos cuentas permiten&quot;| OK[&quot;ALLOW&quot;]:::ok
+  Y --&gt;|&quot;un Deny explícito en cualquier&lt;br/&gt;lado, o falta un Allow&quot;| KO[&quot;DENY&quot;]:::bad
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<ul>
+<li>El SCP de B <strong>no</strong> aplica a un principal de A: los SCPs siguen a los principals, no a los recursos.</li>
+<li>El RCP de B <strong>sí</strong> aplica, porque sigue al recurso.</li>
+<li>Si el servicio no soporta resource-based policies, la única vía es asumir un role en B. En ese caso, una vez asumido, el principal es de B y la evaluación es de &quot;misma cuenta&quot;: aplican los SCPs de B.</li>
+<li>Diferencia de fondo: con resource-based policy el principal <strong>conserva</strong> sus permisos de A mientras usa el recurso de B (útil para copiar de un bucket de A a uno de B). Al asumir un role <strong>pierde</strong> temporalmente los de A.</li>
+</ul>
+<h3 id="3-4-casos-resueltos">3.4 Casos resueltos</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>#</th>
+<th>Situación</th>
+<th>Resultado</th>
+<th>Por qué</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>1</td>
+<td>Role con <code>AdministratorAccess</code>; el SCP de la OU no permite <code>dynamodb:*</code></td>
+<td>Deny</td>
+<td>Falta <code>Allow</code> en el SCP; el administrador local no puede saltárselo</td>
+</tr>
+<tr>
+<td>2</td>
+<td>Role sin políticas; la bucket policy (misma cuenta) da <code>s3:GetObject</code> al ARN del role</td>
+<td>Allow</td>
+<td>Unión de identity y resource-based</td>
+</tr>
+<tr>
+<td>3</td>
+<td>Igual que 2, pero el role tiene un boundary que solo permite <code>ec2:*</code></td>
+<td>Deny</td>
+<td>Concesión al ARN del role: el implicit deny del boundary limita</td>
+</tr>
+<tr>
+<td>4</td>
+<td>IAM user con boundary <code>ec2:*</code>; la bucket policy concede al ARN del user (misma cuenta)</td>
+<td>Allow</td>
+<td>Concesión directa al user: no la limita un implicit deny del boundary</td>
+</tr>
+<tr>
+<td>5</td>
+<td>Role en A con <code>s3:*</code>; la bucket policy de B no menciona a A</td>
+<td>Deny</td>
+<td>Cross-account requiere ambos lados</td>
+</tr>
+<tr>
+<td>6</td>
+<td>Bucket policy de B permite a la cuenta A (<code>:root</code>); el role de A no tiene <code>s3:GetObject</code></td>
+<td>Deny</td>
+<td><code>:root</code> delega en A, pero A no ha concedido</td>
+</tr>
+<tr>
+<td>7</td>
+<td>Como 5 y con bucket policy correcta, pero los objetos usan SSE-KMS con la AWS managed key <code>aws/s3</code></td>
+<td>Deny</td>
+<td>No se puede editar la key policy de una AWS managed key; hace falta una customer managed key</td>
+</tr>
+<tr>
+<td>8</td>
+<td>Role con <code>kms:Decrypt</code> sobre <code>*</code>; la key policy solo nombra a otro role</td>
+<td>Deny</td>
+<td>KMS exige que la key policy autorice o delegue en la cuenta</td>
+</tr>
+<tr>
+<td>9</td>
+<td>Session policy con <code>s3:*</code>; el role solo permite <code>ec2:*</code></td>
+<td>Deny para S3</td>
+<td>La session policy no añade permisos</td>
+</tr>
+<tr>
+<td>10</td>
+<td>SCP con <code>Deny ec2:*</code> adjunto al root; un admin de la management account lanza una instancia</td>
+<td>Allow</td>
+<td>Los SCPs no afectan a la management account</td>
+</tr>
+<tr>
+<td>11</td>
+<td>Mismo SCP; un service-linked role de Auto Scaling lanza instancias en una cuenta miembro</td>
+<td>Allow</td>
+<td>Los service-linked roles están exentos</td>
+</tr>
+<tr>
+<td>12</td>
+<td>RCP de B niega principals externos a la organización; la bucket policy de B concede a un partner</td>
+<td>Deny</td>
+<td>Explicit deny en el RCP</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-5-diagnosticar-un-accessdenied">3.5 Diagnosticar un AccessDenied</h3>
+<p>El mensaje suele decir qué tipo de política bloqueó: <code>with an explicit deny in a service control policy</code>, <code>because no identity-based policy allows the ... action</code>, <code>because no permissions boundary allows...</code>. Léelo antes de tocar nada.</p>
+<pre><code class="hljs"><span class="hljs-comment"># Decodificar el mensaje codificado que devuelven EC2 y otros servicios.</span>
+<span class="hljs-comment"># Requiere sts:DecodeAuthorizationMessage</span>
+aws sts decode-authorization-message \
+  <span class="hljs-attr">--encoded-message</span> <span class="hljs-string">&quot;<span class="hljs-variable">$MSG</span>&quot;</span> <span class="hljs-attr">--query</span> DecodedMessage <span class="hljs-attr">--output</span> text | jq .
+
+<span class="hljs-comment"># Simular (el simulador no sustituye una prueba real: no cubre todos los tipos de política)</span>
+aws iam simulate-principal-policy \
+  <span class="hljs-attr">--policy-source-arn</span> arn:aws:iam::111122223333:role/app \
+  <span class="hljs-attr">--action-names</span> s3:GetObject \
+  <span class="hljs-attr">--resource-arns</span> arn:aws:s3:::amzn-s3-demo-bucket/key</code></pre>
+<h2 id="4-condiciones-frecuentes">4. Condiciones frecuentes</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Condition key</th>
+<th>Qué representa</th>
+<th>Uso típico</th>
+<th>Cuidado</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>aws:PrincipalOrgID</code></td>
+<td>Organización del caller</td>
+<td>Bucket policy para toda la organización sin listar cuentas</td>
+<td>No está presente para service principals</td>
+</tr>
+<tr>
+<td><code>aws:PrincipalOrgPaths</code></td>
+<td>Camino de OUs del caller</td>
+<td>Limitar a una OU</td>
+<td>Es multivalor: <code>ForAnyValue:StringLike</code></td>
+</tr>
+<tr>
+<td><code>aws:SourceArn</code> / <code>aws:SourceAccount</code></td>
+<td>Recurso/cuenta en cuyo nombre actúa un <strong>servicio</strong></td>
+<td>Evitar el confused deputy cross-service</td>
+<td>No confundir con el ARN del caller (<code>aws:PrincipalArn</code>)</td>
+</tr>
+<tr>
+<td><code>aws:SourceOrgID</code> / <code>aws:SourceOrgPaths</code></td>
+<td>Organización del recurso que origina la llamada del servicio</td>
+<td>Igual, para muchas cuentas</td>
+<td>Solo en llamadas de service principals</td>
+</tr>
+<tr>
+<td><code>aws:SourceVpce</code> / <code>aws:SourceVpc</code></td>
+<td>Endpoint o VPC de origen</td>
+<td>Bucket accesible solo desde un endpoint</td>
+<td>Un <code>Deny</code> amplio bloquea también la consola y a los servicios</td>
+</tr>
+<tr>
+<td><code>aws:SourceIp</code></td>
+<td>IP pública de origen</td>
+<td>Restringir a la oficina</td>
+<td>No sirve para tráfico por VPC endpoint: usa <code>aws:VpcSourceIp</code></td>
+</tr>
+<tr>
+<td><code>aws:MultiFactorAuthPresent</code></td>
+<td>La sesión se creó con MFA</td>
+<td>Exigir MFA</td>
+<td>No existe con access keys largas</td>
+</tr>
+<tr>
+<td><code>aws:MultiFactorAuthAge</code></td>
+<td>Segundos desde el MFA</td>
+<td>Reautenticar para acciones sensibles</td>
+<td></td>
+</tr>
+<tr>
+<td><code>aws:RequestedRegion</code></td>
+<td>Región a la que va la llamada</td>
+<td>Restringir Regiones</td>
+<td>Excluir servicios globales</td>
+</tr>
+<tr>
+<td><code>aws:PrincipalTag/k</code></td>
+<td>Tag del principal o de la sesión</td>
+<td>ABAC</td>
+<td></td>
+</tr>
+<tr>
+<td><code>aws:ResourceTag/k</code></td>
+<td>Tag del recurso existente</td>
+<td>ABAC</td>
+<td>No todos los servicios o acciones la soportan</td>
+</tr>
+<tr>
+<td><code>aws:RequestTag/k</code></td>
+<td>Tag que se envía en la petición</td>
+<td>Obligar a etiquetar al crear</td>
+<td></td>
+</tr>
+<tr>
+<td><code>aws:TagKeys</code></td>
+<td>Conjunto de claves de tag enviadas</td>
+<td>Limitar qué tags se pueden poner</td>
+<td>Multivalor: <code>ForAllValues</code> o <code>ForAnyValue</code></td>
+</tr>
+<tr>
+<td><code>aws:ViaAWSService</code></td>
+<td>Un servicio llama usando las credenciales del principal</td>
+<td>Permitir que Athena lea S3 aunque la IP no sea la tuya</td>
+<td>No aplica a service roles ni service principals</td>
+</tr>
+<tr>
+<td><code>aws:CalledVia</code></td>
+<td>Cadena de servicios</td>
+<td>Permitir una key solo vía DynamoDB o CloudFormation</td>
+<td>Multivalor</td>
+</tr>
+<tr>
+<td><code>aws:SecureTransport</code></td>
+<td>La petición usa TLS</td>
+<td>Denegar HTTP</td>
+<td></td>
+</tr>
+<tr>
+<td><code>aws:PrincipalIsAWSService</code></td>
+<td>El caller es un servicio</td>
+<td>Excepción en <code>Deny</code> amplios</td>
+<td></td>
+</tr>
+</tbody></table></div>
+<h3 id="4-1-boolifexists-y-mfa-el-detalle-que-cae">4.1 <code>BoolIfExists</code> y MFA: el detalle que cae</h3>
+<p>La clave <code>aws:MultiFactorAuthPresent</code> <strong>no existe</strong> en peticiones firmadas con access keys largas. Compara:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DenyWithoutMFA&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;NotAction&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-string">&quot;iam:CreateVirtualMFADevice&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:EnableMFADevice&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:ListMFADevices&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-string">&quot;iam:ListVirtualMFADevices&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:ResyncMFADevice&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:GetUser&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:GetSessionToken&quot;</span>
+  <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;BoolIfExists&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:MultiFactorAuthPresent&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;false&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Petición</th>
+<th><code>Bool</code> = false en Deny</th>
+<th><code>BoolIfExists</code> = false en Deny</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Consola sin MFA (clave = false)</td>
+<td>Deniega</td>
+<td>Deniega</td>
+</tr>
+<tr>
+<td>Consola con MFA (clave = true)</td>
+<td>No deniega</td>
+<td>No deniega</td>
+</tr>
+<tr>
+<td>CLI con access key larga (clave ausente)</td>
+<td><strong>No deniega</strong> (agujero)</td>
+<td>Deniega</td>
+</tr>
+<tr>
+<td>CLI tras <code>GetSessionToken</code> con MFA</td>
+<td>No deniega</td>
+<td>No deniega</td>
+</tr>
+</tbody></table></div>
+<p>Con <code>Allow</code> se invierte el razonamiento: usa <code>&quot;Bool&quot;: {&quot;aws:MultiFactorAuthPresent&quot;: &quot;true&quot;}</code>, porque <code>BoolIfExists</code> true en un <code>Allow</code> dejaría pasar a quien no trae la clave. <code>NotAction</code> deja que el usuario registre su MFA.</p>
+<p>Ojo: ese <code>Deny</code> aplicado a un role de máquina (EC2, Lambda) lo rompe, porque esas sesiones nunca llevan MFA. Es para humanos.</p>
+<h3 id="4-2-operadores-y-multivalor">4.2 Operadores y multivalor</h3>
+<ul>
+<li>Varias claves dentro de un bloque <code>Condition</code> se combinan con <strong>AND</strong>; varios valores de una misma clave, con <strong>OR</strong> (con operadores negados se comporta como NOR).</li>
+<li><code>ForAllValues</code> devuelve <code>true</code> si la clave <strong>no existe</strong>. En un <code>Allow</code>, acompáñalo de <code>&quot;Null&quot;: {&quot;aws:TagKeys&quot;: &quot;false&quot;}</code> o de un <code>aws:RequestTag</code> obligatorio.</li>
+<li><code>StringEquals</code> no interpreta <code>*</code>; <code>StringLike</code> sí. Un ARN con comodines necesita <code>ArnLike</code>.</li>
+</ul>
+<h2 id="5-rbac-y-abac">5. RBAC y ABAC</h2>
+<p><strong>RBAC</strong>: un role por función (<code>Developer</code>, <code>DBA</code>, <code>Billing</code>), con políticas que listan recursos. Sencillo de auditar, pero cada proyecto nuevo implica editar políticas o crear roles.</p>
+<p><strong>ABAC</strong>: una política que compara atributos del principal con los del recurso. Al crear un recurso con el tag correcto, el acceso funciona sin cambiar políticas. Escala con equipos y proyectos, pero depende de que <strong>los tags sean confiables</strong>: si alguien puede cambiar los tags, puede darse acceso.</p>
+<p>Política ABAC completa: actuar solo sobre instancias del propio proyecto, obligar a etiquetarlas al crearlas e impedir manipular el tag.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ManageOwnProjectInstances&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;ec2:StartInstances&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ec2:StopInstances&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ec2:RebootInstances&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:instance/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:ResourceTag/project&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;${aws:PrincipalTag/project}&quot;</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;LaunchOnlyTagged&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ec2:RunInstances&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:ec2:*:*:instance/*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:volume/*&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:RequestTag/project&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;${aws:PrincipalTag/project}&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;ForAllValues:StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:TagKeys&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;project&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;Name&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;env&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;LaunchSupportingResources&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ec2:RunInstances&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;arn:aws:ec2:*::image/*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:subnet/*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;arn:aws:ec2:*:*:security-group/*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:network-interface/*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;arn:aws:ec2:*:*:key-pair/*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:launch-template/*&quot;</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;TagOnlyAtCreation&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ec2:CreateTags&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:ec2:*:*:*/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ec2:CreateAction&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;RunInstances&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Por qué cuatro statements: <code>RunInstances</code> autoriza varios tipos de recurso a la vez, y la imagen o la subnet no llevan <code>aws:RequestTag</code>. Si pones la condición sobre <code>Resource: &quot;*&quot;</code> la llamada siempre falla. Es un error clásico.</p>
+<p>De dónde sale <code>aws:PrincipalTag</code>:</p>
+<ul>
+<li>Tags del IAM user o role.</li>
+<li><strong>Session tags</strong> pasados en <code>AssumeRole</code>, o en la aserción SAML o el token OIDC.</li>
+<li>Atributos para access control de <strong>IAM Identity Center</strong>.</li>
+<li>Tags que pone <strong>EKS Pod Identity</strong> (<code>kubernetes-namespace</code>, <code>eks-cluster-arn</code>, etc.).</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th>RBAC</th>
+<th>ABAC</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pocas funciones estables, auditoría sencilla</td>
+<td>Preferible</td>
+<td>Excesivo</td>
+</tr>
+<tr>
+<td>Decenas de proyectos que cambian cada mes, &quot;sin actualizar políticas&quot;</td>
+<td>Explosión de roles</td>
+<td>Preferible</td>
+</tr>
+<tr>
+<td>Servicio sin soporte de <code>aws:ResourceTag</code> para la acción</td>
+<td>Necesario</td>
+<td>No posible</td>
+</tr>
+</tbody></table></div>
+<h2 id="6-permissions-boundaries-para-delegar">6. Permissions boundaries para delegar</h2>
+<p>Problema: los equipos quieren crear sus roles de Lambda y EC2. Si les das <code>iam:CreateRole</code> y <code>iam:AttachRolePolicy</code>, pueden crear un role administrador y usarlo. Solución: dejarles crear roles <strong>solo si adjuntan un boundary</strong> que tú defines.</p>
+<h3 id="6-1-la-politica-boundary-el-techo">6.1 La política boundary (el techo)</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ServiceCeiling&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;s3:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;dynamodb:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sqs:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sns:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;logs:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;cloudwatch:*&quot;</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-string">&quot;xray:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;lambda:*&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;secretsmanager:GetSecretValue&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;kms:Decrypt&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>IAM y Organizations no aparecen, así que ningún role con este boundary puede tocar IAM, tenga la identity-based policy que tenga.</p>
+<h3 id="6-2-la-politica-del-desarrollador-delegado">6.2 La política del desarrollador delegado</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CreateAndModifyRolesOnlyWithBoundary&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;iam:CreateRole&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:PutRolePolicy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:DeleteRolePolicy&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;iam:AttachRolePolicy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:DetachRolePolicy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:PutRolePermissionsBoundary&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/app/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+          <span class="hljs-attr">&quot;iam:PermissionsBoundary&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:policy/AppBoundary&quot;</span>
+        <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ManageOwnRolesAndPolicies&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;iam:GetRole&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:ListRoles&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:DeleteRole&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:TagRole&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;iam:UpdateAssumeRolePolicy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:ListRolePolicies&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:ListAttachedRolePolicies&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;iam:CreatePolicy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:CreatePolicyVersion&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:DeletePolicyVersion&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;iam:GetPolicy&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:GetPolicyVersion&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:ListPolicies&quot;</span>
+      <span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span>
+        <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/app/*&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-string">&quot;arn:aws:iam::111122223333:policy/app/*&quot;</span>
+      <span class="hljs-punctuation">]</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;PassOnlyAppRolesToKnownServices&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;iam:PassRole&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/app/*&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;iam:PassedToService&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;lambda.amazonaws.com&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;ec2.amazonaws.com&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;NoBoundaryRemoval&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;iam:DeleteRolePermissionsBoundary&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:DeleteUserPermissionsBoundary&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Sid&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;NoBoundaryPolicyEdit&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;iam:CreatePolicyVersion&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:DeletePolicy&quot;</span><span class="hljs-punctuation">,</span>
+                 <span class="hljs-string">&quot;iam:DeletePolicyVersion&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;iam:SetDefaultPolicyVersion&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:policy/AppBoundary&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Las piezas y qué ataque cierra cada una:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pieza</th>
+<th>Sin ella</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>iam:PermissionsBoundary</code> en <code>CreateRole</code></td>
+<td>Crea un role sin techo</td>
+</tr>
+<tr>
+<td>La misma condición en <code>AttachRolePolicy</code> y <code>PutRolePolicy</code></td>
+<td>Añade permisos a un role existente sin boundary</td>
+</tr>
+<tr>
+<td>Path <code>/app/*</code></td>
+<td>Modifica el role del administrador o del pipeline</td>
+</tr>
+<tr>
+<td>Deny de <code>Delete*PermissionsBoundary</code></td>
+<td>Quita el techo después de crear el role</td>
+</tr>
+<tr>
+<td>Deny sobre la política boundary</td>
+<td>Edita el techo</td>
+</tr>
+<tr>
+<td><code>PassRole</code> acotado</td>
+<td>Pasa un role más potente a una Lambda propia</td>
+</tr>
+</tbody></table></div>
+<p><strong>Boundary vs SCP</strong>: el SCP aplica a toda la cuenta y lo gestiona la organización. El boundary aplica a identidades concretas. &quot;Permitir que los developers creen roles sin escalar privilegios&quot; es boundary; &quot;que nadie en la OU pueda usar otra Región&quot; es SCP.</p>
+<h2 id="7-roles-trust-policies-y-sts">7. Roles, trust policies y STS</h2>
+<h3 id="7-1-las-dos-politicas-de-un-role">7.1 Las dos políticas de un role</h3>
+<p>Un role tiene una <strong>trust policy</strong> (quién puede asumirlo, resource-based) y <strong>permissions policies</strong> (qué puede hacer la sesión). Para asumirlo:</p>
+<ul>
+<li><strong>Misma cuenta, trust policy que nombra el ARN del principal</strong>: la trust policy es suficiente.</li>
+<li><strong>Misma cuenta, trust policy con <code>:root</code></strong>: además el principal necesita <code>sts:AssumeRole</code> en su identity-based policy.</li>
+<li><strong>Cross-account</strong>: siempre las dos partes.</li>
+<li>Un role <strong>ya no se confía a sí mismo implícitamente</strong> (cambio de septiembre de 2022). Si una sesión necesita volver a asumir su propio role, hay que ponerlo en la trust policy.</li>
+</ul>
+<p>Si pones en <code>Principal</code> el ARN de un role y borras ese role, IAM guarda su ID único (<code>AROA...</code>). Aunque lo recrees con el mismo nombre, la confianza queda rota y hay que volver a guardar la trust policy.</p>
+<h3 id="7-2-apis-de-sts">7.2 APIs de STS</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>API</th>
+<th>Quién llama</th>
+<th>Duración (min, máx, default)</th>
+<th>MFA</th>
+<th>Session policy</th>
+<th>Uso</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AssumeRole</code></td>
+<td>IAM user o role</td>
+<td>15 min, máximo del role (hasta 12 h), 1 h</td>
+<td>Sí</td>
+<td>Sí</td>
+<td>Cross-account, elevación</td>
+</tr>
+<tr>
+<td><code>AssumeRoleWithSAML</code></td>
+<td>Cualquiera con aserción SAML</td>
+<td>15 min, máximo del role, 1 h</td>
+<td>No</td>
+<td>Sí</td>
+<td>Federación empresarial</td>
+</tr>
+<tr>
+<td><code>AssumeRoleWithWebIdentity</code></td>
+<td>Cualquiera con JWT OIDC</td>
+<td>15 min, máximo del role, 1 h</td>
+<td>No</td>
+<td>Sí</td>
+<td>GitHub Actions, IRSA, apps</td>
+</tr>
+<tr>
+<td><code>GetSessionToken</code></td>
+<td>IAM user o root</td>
+<td>15 min, 36 h, 12 h (root: máx. 1 h)</td>
+<td>Sí</td>
+<td>No</td>
+<td>Meter MFA en la CLI con un IAM user</td>
+</tr>
+<tr>
+<td><code>GetFederationToken</code></td>
+<td>IAM user o root</td>
+<td>15 min, 36 h, 12 h (root: máx. 1 h)</td>
+<td>No</td>
+<td>Sí</td>
+<td>Broker propio de identidad (legado)</td>
+</tr>
+<tr>
+<td><code>AssumeRoot</code></td>
+<td>Management account o delegated admin</td>
+<td>Hasta 15 min</td>
+<td>-</td>
+<td>Task policy</td>
+<td>Tareas root en cuentas miembro</td>
+</tr>
+<tr>
+<td><code>GetScopedCredentials</code></td>
+<td>Una sesión de role</td>
+<td>Lo que quede de la sesión</td>
+<td>No</td>
+<td>Scope down policy</td>
+<td>Recortar permisos de una sesión existente</td>
+</tr>
+<tr>
+<td><code>GetCallerIdentity</code></td>
+<td>Cualquiera</td>
+<td>-</td>
+<td>-</td>
+<td>-</td>
+<td>&quot;¿Quién soy?&quot;; no requiere permisos ni se puede denegar</td>
+</tr>
+</tbody></table></div>
+<p>Restricciones que se preguntan: con credenciales de <code>GetSessionToken</code> no puedes llamar a IAM salvo que hubiera MFA, y de STS solo unas pocas operaciones, entre ellas <code>AssumeRole</code>. Con las de <code>GetFederationToken</code> no puedes llamar a IAM desde CLI o API.</p>
+<p><strong>Role chaining</strong>: usar las credenciales de un role para asumir otro. La sesión resultante está limitada a <strong>1 hora</strong>, aunque el segundo role tenga <code>MaxSessionDuration</code> de 12 h. Si pides más con <code>DurationSeconds</code>, la llamada <strong>falla</strong>. Escenario típico: &quot;un job de 3 horas falla a la hora&quot;: o renuevas la sesión desde el código o evitas el encadenamiento.</p>
+<p><strong>Endpoints regionales</strong>: usa el endpoint STS regional por latencia y para no depender de una sola Región.</p>
+<h3 id="7-3-session-tags-y-source-identity">7.3 Session tags y source identity</h3>
+<p><code>AssumeRole</code> acepta <code>Tags</code> y <code>TransitiveTagKeys</code>. Los transitivos se conservan en role chaining. La trust policy debe permitir <code>sts:TagSession</code>; si falta, <code>AssumeRole</code> con tags falla con AccessDenied, y es la causa número uno de fallos de ABAC con federación.</p>
+<p><code>SourceIdentity</code> queda grabado en CloudTrail y <strong>no se puede cambiar</strong> durante el encadenamiento. Sirve para saber qué persona real estaba detrás de un role compartido. Requiere <code>sts:SetSourceIdentity</code> en la trust policy.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:role/cicd&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;sts:AssumeRole&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:TagSession&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:SetSourceIdentity&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:RequestTag/project&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;alpha&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;beta&quot;</span><span class="hljs-punctuation">]</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;StringLike&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;sts:RoleSessionName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;deploy-*&quot;</span> <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<h3 id="7-4-external-id-y-confused-deputy">7.4 External ID y confused deputy</h3>
+<p><strong>Cross-account (terceros)</strong>: un proveedor SaaS asume roles en las cuentas de muchos clientes. Si otro cliente le da el ARN de <em>tu</em> role, el proveedor podría operar en tu cuenta en su nombre. El <strong>external ID</strong>, único por cliente y generado por el proveedor, lo evita:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;AWS&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::444455556666:root&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRole&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;sts:ExternalId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;b7d1c0c2-example&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>No es un secreto ni un password: es un identificador que el proveedor siempre manda. No sustituye a MFA ni se usa entre cuentas propias.</p>
+<p><strong>Cross-service</strong>: un servicio de AWS con permiso en tu recurso podría actuar por cuenta de otro cliente. Se evita con <code>aws:SourceArn</code>, <code>aws:SourceAccount</code> o <code>aws:SourceOrgID</code> en la resource-based policy:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sns.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sqs:SendMessage&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:sqs:us-east-1:111122223333:pedidos&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;ArnEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:sns:us-east-1:111122223333:eventos&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Enunciado</th>
+<th>Respuesta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Third-party vendor needs access to our account&quot;</td>
+<td>Role + external ID</td>
+</tr>
+<tr>
+<td>&quot;Ensure only our CloudTrail trail/SNS topic can write&quot;</td>
+<td><code>aws:SourceArn</code> / <code>aws:SourceAccount</code></td>
+</tr>
+<tr>
+<td>&quot;Any account in our organization&quot;</td>
+<td><code>aws:PrincipalOrgID</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="7-5-revocar-sesiones">7.5 Revocar sesiones</h3>
+<p>Las credenciales temporales no se pueden borrar. Lo que se hace es denegar todo a las sesiones emitidas antes de un instante. El botón <strong>Revoke active sessions</strong> añade la inline policy <code>AWSRevokeOlderSessions</code>:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Deny&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Resource&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;*&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;DateLessThan&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:TokenIssueTime&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2026-12-26T10:00:00Z&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<ul>
+<li>Afecta a <strong>todos</strong> los que usan el role, no solo al atacante. Los legítimos vuelven a autenticarse; una instancia EC2 recibirá credenciales nuevas (AWS documenta que la política cubre también unos 30 segundos hacia el futuro).</li>
+<li>Cambiar la trust policy impide <strong>nuevas</strong> sesiones, pero <strong>no</strong> corta las existentes. Trampa habitual.</li>
+<li>No se puede revocar un service-linked role. Los roles creados por IAM Identity Center se revocan desde Identity Center.</li>
+<li>Desactivar la access key de un IAM user no invalida las sesiones de <code>AssumeRole</code> que ya creó.</li>
+</ul>
+<h3 id="7-6-passrole-service-roles-y-service-linked-roles">7.6 PassRole, service roles y service-linked roles</h3>
+<p><code>iam:PassRole</code> no es una API: es un permiso que se comprueba cuando entregas un role a un servicio (Lambda, EC2, ECS, CodePipeline, CloudFormation). Por eso <strong>no hay un evento <code>PassRole</code> en CloudTrail</strong>; lo ves en el parámetro del <code>CreateFunction</code> o <code>RunInstances</code>.</p>
+<p>Error típico: <code>User is not authorized to perform: iam:PassRole on resource ...</code>. Arreglo: conceder <code>iam:PassRole</code> sobre <strong>ese</strong> ARN y con <code>iam:PassedToService</code>. Nunca <code>Resource: &quot;*&quot;</code>, que equivale a escalar privilegios a cualquier role pasable.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Service role</th>
+<th>Service-linked role</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Quién lo define</td>
+<td>Tú</td>
+<td>El servicio</td>
+</tr>
+<tr>
+<td>Permisos</td>
+<td>Editables</td>
+<td>Fijos, no editables</td>
+</tr>
+<tr>
+<td>Trust policy</td>
+<td>Editable</td>
+<td>Solo el servicio</td>
+</tr>
+<tr>
+<td>Path</td>
+<td>Cualquiera</td>
+<td><code>/aws-service-role/servicio.amazonaws.com/</code></td>
+</tr>
+<tr>
+<td>SCP / RCP</td>
+<td>El SCP aplica</td>
+<td>Exento</td>
+</tr>
+<tr>
+<td>Borrado</td>
+<td>Libre</td>
+<td>Solo cuando el servicio ya no lo usa</td>
+</tr>
+<tr>
+<td>Permiso para crearlo</td>
+<td><code>iam:CreateRole</code> + <code>iam:PassRole</code></td>
+<td><code>iam:CreateServiceLinkedRole</code></td>
+</tr>
+</tbody></table></div>
+<h3 id="7-7-instance-profiles-e-imdsv2">7.7 Instance profiles e IMDSv2</h3>
+<p>EC2 no usa un role directamente, sino un <strong>instance profile</strong>, un contenedor con <strong>un único role</strong>. La consola lo crea por ti con el mismo nombre; con CLI, CloudFormation o Terraform hay que crearlo explícitamente. Se puede asociar o cambiar en una instancia en marcha sin reiniciar.</p>
+<p><strong>IMDSv2</strong> exige una petición <code>PUT</code> para obtener un token de sesión y ese token en cada <code>GET</code>. Frena SSRF y proxies abiertos, que normalmente no permiten hacer <code>PUT</code> con cabeceras propias.</p>
+<pre><code class="hljs">TOKEN=$(curl <span class="hljs-attr">-sX</span> PUT <span class="hljs-string">&quot;http://169.254.169.254/latest/api/token&quot;</span> \
+  <span class="hljs-attr">-H</span> <span class="hljs-string">&quot;X-aws-ec2-metadata-token-ttl-seconds: 21600&quot;</span>)
+curl <span class="hljs-attr">-s</span> <span class="hljs-attr">-H</span> <span class="hljs-string">&quot;X-aws-ec2-metadata-token: <span class="hljs-variable">$TOKEN</span>&quot;</span> \
+  http://169.254.169.254/latest/meta-data/iam/security-credentials/
+
+<span class="hljs-comment"># Forzar IMDSv2 en una instancia existente</span>
+aws ec2 modify-instance-metadata-options <span class="hljs-attr">--instance-id</span> i-0123456789abcdef0 \
+  <span class="hljs-attr">--http-tokens</span> required <span class="hljs-attr">--http-put-response-hop-limit</span> 1
+
+<span class="hljs-comment"># Default para lanzamientos nuevos de la cuenta en esta Región</span>
+aws ec2 modify-instance-metadata-defaults <span class="hljs-attr">--http-tokens</span> required</code></pre>
+<ul>
+<li><code>HttpPutResponseHopLimit</code>: con 1, un contenedor en red bridge no llega a IMDS. Súbelo a 2 si un contenedor lo necesita de verdad; déjalo en 1 para impedir que los pods hereden el role del nodo.</li>
+<li>Imponerlo: SCP con <code>Deny ec2:RunInstances</code> si <code>ec2:MetadataHttpTokens</code> no es <code>required</code>, declarative policies de EC2 en la organización, y regla de Config <code>ec2-imdsv2-check</code> para detectar.</li>
+<li>Migración: la métrica de CloudWatch <code>MetadataNoToken</code> indica cuántas llamadas IMDSv1 quedan. Si es 0, puedes exigir v2 sin romper nada.</li>
+</ul>
+<h2 id="8-federacion-e-identidad-de-personas">8. Federación e identidad de personas</h2>
+<h3 id="8-1-mapa-de-decision">8.1 Mapa de decisión</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesitas</th>
+<th>Usa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Empleados, muchas cuentas, SSO y permisos centralizados</td>
+<td><strong>IAM Identity Center</strong></td>
+</tr>
+<tr>
+<td>Empleados, una sola cuenta o un IdP SAML con necesidades especiales</td>
+<td>IAM SAML provider + <code>AssumeRoleWithSAML</code></td>
+</tr>
+<tr>
+<td>CI/CD externo (GitHub Actions, GitLab)</td>
+<td>IAM OIDC provider + <code>AssumeRoleWithWebIdentity</code></td>
+</tr>
+<tr>
+<td>Usuarios finales de una app web o móvil</td>
+<td><strong>Amazon Cognito</strong></td>
+</tr>
+<tr>
+<td>Servidores on-premises con certificados X.509</td>
+<td><strong>IAM Roles Anywhere</strong></td>
+</tr>
+<tr>
+<td>Pods en EKS</td>
+<td>EKS Pod Identity o IRSA</td>
+</tr>
+<tr>
+<td>Cargas que necesitan Active Directory real</td>
+<td>AWS Managed Microsoft AD</td>
+</tr>
+</tbody></table></div>
+<h3 id="8-2-saml-2-0">8.2 SAML 2.0</h3>
+<p>Flujo: el usuario se autentica en el IdP, este devuelve una aserción firmada, el navegador la envía a <code>https://signin.aws.amazon.com/saml</code>, AWS llama a <code>AssumeRoleWithSAML</code> y crea la sesión. La aserción incluye los atributos <code>Role</code> (par role ARN y provider ARN), <code>RoleSessionName</code> y, opcionalmente, <code>SessionDuration</code> y tags de sesión.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Federated&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:saml-provider/CorpIdP&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;sts:AssumeRoleWithSAML&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:TagSession&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;SAML:aud&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;https://signin.aws.amazon.com/saml&quot;</span> <span class="hljs-punctuation">}</span> <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Fallo habitual: caduca el certificado de firma del IdP y todo el mundo recibe <code>Invalid SAML response</code>; hay que actualizar el metadata del provider.</p>
+<h3 id="8-3-oidc-github-actions-sin-access-keys">8.3 OIDC: GitHub Actions sin access keys</h3>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;2012-10-17&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Statement&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;Federated&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:oidc-provider/token.actions.githubusercontent.com&quot;</span>
+    <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRoleWithWebIdentity&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+        <span class="hljs-attr">&quot;token.actions.githubusercontent.com:aud&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts.amazonaws.com&quot;</span><span class="hljs-punctuation">,</span>
+        <span class="hljs-attr">&quot;token.actions.githubusercontent.com:sub&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;repo:example-org/app:ref:refs/heads/main&quot;</span>
+      <span class="hljs-punctuation">}</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-attr">permissions:</span>
+  <span class="hljs-attr">id-token:</span> <span class="hljs-string">write</span>   <span class="hljs-comment"># imprescindible para pedir el JWT</span>
+  <span class="hljs-attr">contents:</span> <span class="hljs-string">read</span>
+<span class="hljs-attr">steps:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">uses:</span> <span class="hljs-string">aws-actions/configure-aws-credentials@v4</span>
+    <span class="hljs-attr">with:</span>
+      <span class="hljs-attr">role-to-assume:</span> <span class="hljs-string">arn:aws:iam::111122223333:role/github-deploy</span>
+      <span class="hljs-attr">aws-region:</span> <span class="hljs-string">us-east-1</span></code></pre>
+<p>Si no restringes <code>sub</code>, un repositorio ajeno podría asumir el role. IAM lo comprueba al crear o actualizar la trust policy: rechaza políticas para el IdP de GitHub sin <code>sub</code> o con un valor que sea solo comodines.</p>
+<h3 id="8-4-iam-identity-center">8.4 IAM Identity Center</h3>
+<p>Es la respuesta por defecto para &quot;acceso de empleados a múltiples cuentas&quot;. Componentes:</p>
+<ul>
+<li><strong>Identity source</strong>: directorio propio, Active Directory (Managed Microsoft AD o AD Connector) o IdP externo por SAML 2.0.</li>
+<li><strong>SCIM</strong>: aprovisiona y desaprovisiona users y groups automáticamente desde el IdP. SAML autentica; <strong>SCIM sincroniza</strong>. Sin SCIM tendrías que crear a mano cada usuario.</li>
+<li><strong>Permission set</strong>: plantilla de permisos (AWS managed, customer managed, inline y boundary). Al asignarlo a (grupo, cuenta), Identity Center crea en la cuenta un role <code>AWSReservedSSO_...</code>.</li>
+<li><strong>Duración</strong>: por permission set, 1 h por defecto, máximo 12 h. La sesión del portal es otra configuración: 8 h por defecto.</li>
+<li><strong>ABAC</strong>: <em>attributes for access control</em> envía atributos del usuario como session tags, utilizables con <code>aws:PrincipalTag</code>.</li>
+<li><strong>Trusted identity propagation</strong>: propaga la identidad de la persona, no solo la del role, a servicios de datos como Redshift, Athena, Lake Formation o S3 Access Grants, para autorizar y auditar por usuario.</li>
+<li><strong>Delegated administrator</strong>: puede administrar Identity Center desde una cuenta miembro, sin usar la management account.</li>
+<li><strong>Multi-Region</strong>: una organization instance conectada a un IdP externo puede replicarse a otras Regiones; exige una customer managed KMS key multi-Region. Mejora la resiliencia del acceso.</li>
+</ul>
+<p>Detalle: una customer managed policy referenciada en un permission set tiene que <strong>existir en cada cuenta destino</strong> con el mismo nombre y path. Si falta, el aprovisionamiento falla; se resuelve desplegándola antes con StackSets.</p>
+<pre><code class="hljs">aws configure sso          <span class="hljs-comment"># crea el perfil con sso-session</span>
+aws sso login <span class="hljs-attr">--profile</span> dev
+aws sts get-caller-identity <span class="hljs-attr">--profile</span> dev</code></pre>
+<h3 id="8-5-amazon-cognito">8.5 Amazon Cognito</h3>
+<ul>
+<li><strong>User pool</strong>: directorio y servidor OIDC/OAuth 2.0 de usuarios finales. Emite <strong>JWT</strong> (ID, access y refresh token). Se integra con ALB (<code>authenticate-cognito</code>) y API Gateway.</li>
+<li><strong>Identity pool</strong>: cambia un token (de un user pool, SAML, OIDC, o incluso un invitado) por <strong>credenciales temporales de AWS</strong>.</li>
+</ul>
+<p>&quot;La app móvil debe subir directamente a S3 con acceso solo a su prefijo&quot;: identity pool y una política con <code>${cognito-identity.amazonaws.com:sub}</code>. &quot;La API necesita login de usuarios&quot;: user pool. Cognito no es para acceso de empleados a la consola.</p>
+<h3 id="8-6-aws-directory-service">8.6 AWS Directory Service</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Opción</th>
+<th>Qué es</th>
+<th>Elígela si</th>
+<th>No la elijas si</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>AWS Managed Microsoft AD</strong></td>
+<td>Windows Server AD real, Multi-AZ</td>
+<td>Necesitas trusts, Group Policy, RDS SQL Server, FSx for Windows, compartir con varias cuentas, multi-Region (Enterprise Edition)</td>
+<td>Solo quieres reutilizar tu AD on-premises sin nada en AWS</td>
+</tr>
+<tr>
+<td><strong>AD Connector</strong></td>
+<td>Proxy a tu AD existente; no guarda ni replica datos</td>
+<td>Quieres que Identity Center, WorkSpaces o el domain join usen tu AD on-premises</td>
+<td>Necesitas resistir la caída del enlace, RDS o FSx con AD, o trusts</td>
+</tr>
+<tr>
+<td><strong>Simple AD</strong></td>
+<td>Compatible basado en Samba 4</td>
+<td>Casos pequeños y baratos</td>
+<td>Necesitas trusts, MFA o integración con Identity Center</td>
+</tr>
+</tbody></table></div>
+<p><strong>Estado actual</strong>: Simple AD está en modo maintenance (anunciado el 30 de junio de 2026): ya no admite clientes nuevos. AWS recomienda Managed Microsoft AD o AD Connector. Existe también una <strong>Hybrid Edition</strong> de Managed Microsoft AD que extiende tu dominio autogestionado a AWS.</p>
+<h3 id="8-7-iam-roles-anywhere">8.7 IAM Roles Anywhere</h3>
+<p>Da credenciales temporales a cargas <strong>fuera de AWS</strong> con certificados X.509. Piezas:</p>
+<ol>
+<li><strong>Trust anchor</strong>: tu CA (AWS Private CA o una CA externa).</li>
+<li><strong>Profile</strong>: qué roles se pueden asumir, con session policy opcional.</li>
+<li><strong>Role</strong> que confía en <code>rolesanywhere.amazonaws.com</code> con <code>sts:AssumeRole</code>, <code>sts:TagSession</code> y <code>sts:SetSourceIdentity</code>.</li>
+</ol>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;rolesanywhere.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;sts:AssumeRole&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:TagSession&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:SetSourceIdentity&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;aws:PrincipalTag/x509Subject/CN&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;backup-server-01&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ArnEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;aws:SourceArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:rolesanywhere:us-east-1:111122223333:trust-anchor/TA_ID&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<pre><code class="hljs"><span class="hljs-section">[profile onprem]</span>
+<span class="hljs-attr">credential_process</span> = aws_signing_helper credential-process --certificate /etc/pki/host.pem --private-key /etc/pki/host.key --trust-anchor-arn arn:aws:rolesanywhere:us-east-<span class="hljs-number">1</span>:<span class="hljs-number">111122223333</span>:trust-anchor/TA_ID --profile-arn arn:aws:rolesanywhere:us-east-<span class="hljs-number">1</span>:<span class="hljs-number">111122223333</span>:profile/P_ID --role-arn arn:aws:iam::<span class="hljs-number">111122223333</span>:role/backup</code></pre>
+<p>La sesión dura de 15 minutos a 12 horas. Si no restringes por atributos del certificado, <strong>cualquier</strong> certificado de esa CA puede asumir el role. Alternativa cuando solo necesitas Systems Manager: hybrid activations.</p>
+<h3 id="8-8-irsa-y-eks-pod-identity">8.8 IRSA y EKS Pod Identity</h3>
+<p><strong>IRSA</strong>: el cluster tiene un issuer OIDC; creas un IAM OIDC provider por cluster y anotas el service account con el ARN del role. El SDK llama a <code>AssumeRoleWithWebIdentity</code> con el token proyectado.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;Federated&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:iam::111122223333:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts:AssumeRoleWithWebIdentity&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Condition&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;StringEquals&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+      <span class="hljs-attr">&quot;oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE:sub&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;system:serviceaccount:pagos:api&quot;</span><span class="hljs-punctuation">,</span>
+      <span class="hljs-attr">&quot;oidc.eks.us-east-1.amazonaws.com/id/EXAMPLE:aud&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;sts.amazonaws.com&quot;</span>
+    <span class="hljs-punctuation">}</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><strong>EKS Pod Identity</strong>: un agente (DaemonSet, ya incluido en EKS Auto Mode) entrega credenciales, y una <em>association</em> une cluster, namespace y service account con un role. La trust policy es la misma para todos los clusters:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;Effect&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Allow&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Principal&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;Service&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;pods.eks.amazonaws.com&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;Action&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;sts:AssumeRole&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;sts:TagSession&quot;</span><span class="hljs-punctuation">]</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Criterio</th>
+<th>IRSA</th>
+<th>EKS Pod Identity</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>OIDC provider por cluster</td>
+<td>Sí</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Reutilizar el role en muchos clusters</td>
+<td>Hay que editar la trust policy por cluster</td>
+<td>Sin cambios</td>
+</tr>
+<tr>
+<td>Session tags para ABAC</td>
+<td>No automáticos</td>
+<td>Sí: namespace, service account, cluster; son transitivos</td>
+</tr>
+<tr>
+<td>Cross-account</td>
+<td>Asumiendo un role remoto o con el OIDC provider en la otra cuenta</td>
+<td>Target role en la association (encadenado)</td>
+</tr>
+<tr>
+<td>Fargate</td>
+<td>Sí</td>
+<td><strong>No</strong></td>
+</tr>
+<tr>
+<td>Windows, EKS Anywhere, Kubernetes propio en EC2</td>
+<td>IRSA o equivalente autogestionado</td>
+<td><strong>No</strong>: solo nodos Linux EC2 en EKS</td>
+</tr>
+</tbody></table></div>
+<p>En ambos casos bloquea el acceso de los pods a IMDS (hop limit 1), o podrán usar el role del nodo.</p>
+<h2 id="9-rotacion-de-credenciales">9. Rotación de credenciales</h2>
+<h3 id="9-1-secrets-manager-como-rota-por-dentro">9.1 Secrets Manager: cómo rota por dentro</h3>
+<p>Cada secreto tiene versiones marcadas con <strong>staging labels</strong>: <code>AWSCURRENT</code> (la válida), <code>AWSPENDING</code> (en curso) y <code>AWSPREVIOUS</code> (la anterior). <code>GetSecretValue</code> devuelve <code>AWSCURRENT</code> si no pides otra cosa.</p>
+<p>La rotación con Lambda llama a tu función cuatro veces, con <code>Step</code>, <code>SecretId</code> y <code>ClientRequestToken</code>:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Paso</th>
+<th>Qué hace</th>
+<th>Si falla</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>createSecret</code></td>
+<td>Genera la credencial nueva y la guarda como <code>AWSPENDING</code></td>
+<td>Falta <code>secretsmanager:PutSecretValue</code> o KMS</td>
+</tr>
+<tr>
+<td><code>setSecret</code></td>
+<td>Cambia la credencial en la base de datos o servicio</td>
+<td>Sin red a la DB o credencial actual incorrecta</td>
+</tr>
+<tr>
+<td><code>testSecret</code></td>
+<td>Prueba a conectarse con <code>AWSPENDING</code></td>
+<td>Permisos de la DB</td>
+</tr>
+<tr>
+<td><code>finishSecret</code></td>
+<td>Mueve <code>AWSCURRENT</code> a la versión nueva</td>
+<td>La versión antigua pasa a <code>AWSPREVIOUS</code></td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> boto3
+
+sm = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;secretsmanager&quot;</span>)
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, _ctx</span>):
+    arn, token, step = event[<span class="hljs-string">&quot;SecretId&quot;</span>], event[<span class="hljs-string">&quot;ClientRequestToken&quot;</span>], event[<span class="hljs-string">&quot;Step&quot;</span>]
+    meta = sm.<span class="hljs-title function_ invoke__">describe_secret</span>(SecretId=arn)
+    <span class="hljs-keyword">if</span> <span class="hljs-keyword">not</span> meta.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;RotationEnabled&quot;</span>):
+        <span class="hljs-keyword">raise</span> ValueError(<span class="hljs-string">&quot;Rotation is not enabled&quot;</span>)
+    stages = meta[<span class="hljs-string">&quot;VersionIdsToStages&quot;</span>].<span class="hljs-title function_ invoke__">get</span>(token, [])
+    <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;AWSCURRENT&quot;</span> <span class="hljs-keyword">in</span> stages:          <span class="hljs-comment"># idempotencia: ya terminó</span>
+        <span class="hljs-keyword">return</span>
+    <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;AWSPENDING&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> stages:
+        <span class="hljs-keyword">raise</span> ValueError(<span class="hljs-string">&quot;Version not staged as AWSPENDING&quot;</span>)
+
+    <span class="hljs-keyword">if</span> step == <span class="hljs-string">&quot;createSecret&quot;</span>:
+        <span class="hljs-keyword">try</span>:
+            sm.<span class="hljs-title function_ invoke__">get_secret_value</span>(SecretId=arn, VersionId=token, VersionStage=<span class="hljs-string">&quot;AWSPENDING&quot;</span>)
+        <span class="hljs-keyword">except</span> sm.<span class="hljs-property">exceptions</span>.<span class="hljs-property">ResourceNotFoundException</span>:
+            pwd = sm.<span class="hljs-title function_ invoke__">get_random_password</span>(PasswordLength=<span class="hljs-number">32</span>, ExcludePunctuation=<span class="hljs-literal">True</span>)[<span class="hljs-string">&quot;RandomPassword&quot;</span>]
+            sm.<span class="hljs-title function_ invoke__">put_secret_value</span>(SecretId=arn, ClientRequestToken=token,
+                                SecretString=pwd, VersionStages=[<span class="hljs-string">&quot;AWSPENDING&quot;</span>])
+    <span class="hljs-keyword">elif</span> step == <span class="hljs-string">&quot;setSecret&quot;</span>:
+        apply_to_service(arn, token)     <span class="hljs-comment"># específico del sistema</span>
+    <span class="hljs-keyword">elif</span> step == <span class="hljs-string">&quot;testSecret&quot;</span>:
+        verify_login(arn, token)         <span class="hljs-comment"># específico del sistema</span>
+    <span class="hljs-keyword">elif</span> step == <span class="hljs-string">&quot;finishSecret&quot;</span>:
+        current = <span class="hljs-built_in">next</span>(v <span class="hljs-keyword">for</span> v, s <span class="hljs-keyword">in</span> meta[<span class="hljs-string">&quot;VersionIdsToStages&quot;</span>].<span class="hljs-title function_ invoke__">items</span>() <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;AWSCURRENT&quot;</span> <span class="hljs-keyword">in</span> s)
+        sm.<span class="hljs-title function_ invoke__">update_secret_version_stage</span>(SecretId=arn, VersionStage=<span class="hljs-string">&quot;AWSCURRENT&quot;</span>,
+                                       MoveToVersionId=token, RemoveFromVersionId=current)</code></pre>
+<p>Permisos necesarios:</p>
+<ul>
+<li>La función necesita <code>DescribeSecret</code>, <code>GetSecretValue</code>, <code>PutSecretValue</code>, <code>UpdateSecretVersionStage</code>, <code>GetRandomPassword</code>, y KMS si usas una customer managed key.</li>
+<li>La función necesita una resource-based policy que permita <code>lambda:InvokeFunction</code> a <code>secretsmanager.amazonaws.com</code>, idealmente con <code>aws:SourceAccount</code>.</li>
+<li><strong>Red</strong>: si la DB está en subnets privadas, la función va en la VPC, y entonces necesita llegar <strong>también</strong> al endpoint de Secrets Manager (interface endpoint o NAT). Causa típica de &quot;rotation timed out&quot;.</li>
+</ul>
+<p>Programación: <code>rate()</code> o <code>cron()</code> en UTC, con una ventana. Puedes rotar tan a menudo como cada <strong>4 horas</strong>.</p>
+<h3 id="9-2-single-user-vs-alternating-users">9.2 Single user vs alternating users</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Single user</th>
+<th>Alternating users</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Usuarios en la DB</td>
+<td>Uno</td>
+<td>Dos (<code>app</code> y <code>app_clone</code>)</td>
+</tr>
+<tr>
+<td>Riesgo durante la rotación</td>
+<td>Hueco breve: password cambiada, secreto aún no actualizado</td>
+<td>Casi nulo: ambos juegos de credenciales siguen válidos</td>
+</tr>
+<tr>
+<td>Requisito extra</td>
+<td>Ninguno (en general)</td>
+<td>Otro secreto con un <strong>superuser</strong></td>
+</tr>
+<tr>
+<td>Elígelo si</td>
+<td>Simplicidad, la app reintenta</td>
+<td>Alta disponibilidad, sin errores de autenticación</td>
+</tr>
+</tbody></table></div>
+<p>Las conexiones abiertas no se cortan al rotar: la autenticación solo ocurre al conectar. La app debe <strong>volver a leer el secreto</strong> cuando falle la autenticación. Usa los clientes de caché de Secrets Manager o la Lambda extension para no llamar en cada petición.</p>
+<h3 id="9-3-managed-rotation">9.3 Managed rotation</h3>
+<p>Para el <strong>master user</strong> de RDS, Aurora, DocumentDB y el admin de Redshift, el servicio gestiona secreto y rotación <strong>sin Lambda</strong> (<code>ManageMasterUserPassword</code>). Hay managed rotation también para app client secrets de Cognito, certificados TLS de ECS Service Connect y <em>managed external secrets</em> de partners. &quot;Rotar la contraseña master con el menor esfuerzo operativo&quot; apunta aquí. Para el usuario de la aplicación, usa Lambda con alternating users, o IAM database authentication si cabe.</p>
+<h3 id="9-4-replica-multi-region-y-cross-account">9.4 Réplica multi-Region y cross-account</h3>
+<ul>
+<li><strong>Réplica</strong>: el secreto primario se replica con el mismo nombre y sufijo de ARN; solo cambia la Región. La rotación se configura <strong>solo en el primario</strong> y se propaga. Las réplicas son de solo lectura; en un DR se <strong>promueve</strong> la réplica a secreto independiente. La réplica copia el host de la DB de origen: añade el endpoint regional si lo necesitas.</li>
+<li><strong>Cross-account</strong>: tres permisos, y los tres se preguntan: (1) resource policy en el secreto, (2) key policy de una <strong>customer managed key</strong> con <code>kms:Decrypt</code> para la otra cuenta, y (3) identity-based policy en el principal de destino. La clave <code>aws/secretsmanager</code> no sirve para cross-account.</li>
+</ul>
+<h3 id="9-5-secrets-manager-vs-parameter-store">9.5 Secrets Manager vs Parameter Store</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Secrets Manager</th>
+<th>Parameter Store standard</th>
+<th>Parameter Store advanced</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Rotación integrada</td>
+<td>Sí</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Tamaño</td>
+<td>64 KB</td>
+<td>4 KB</td>
+<td>8 KB</td>
+</tr>
+<tr>
+<td>Cantidad por cuenta y Región</td>
+<td>Muy alta</td>
+<td>10.000</td>
+<td>100.000</td>
+</tr>
+<tr>
+<td>Réplica multi-Region</td>
+<td>Sí</td>
+<td>No</td>
+<td>No</td>
+</tr>
+<tr>
+<td>Cross-account</td>
+<td>Resource policy + CMK</td>
+<td>No</td>
+<td>Sí, compartiendo con AWS RAM</td>
+</tr>
+<tr>
+<td>Políticas de expiración y notificación</td>
+<td>No aplica</td>
+<td>No</td>
+<td>Sí</td>
+</tr>
+<tr>
+<td>Coste</td>
+<td>Por secreto y llamadas</td>
+<td>Sin cargo adicional</td>
+<td>Con cargo</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Configuración no sensible o secreto que no rota, al menor coste&quot;: Parameter Store (<code>SecureString</code> si es sensible). &quot;Rotación automática&quot;: Secrets Manager. Parameter Store puede referenciar secretos con <code>/aws/reference/secretsmanager/nombre</code>. No se puede bajar de advanced a standard.</p>
+<h3 id="9-6-access-keys-de-iam-users">9.6 Access keys de IAM users</h3>
+<p>La mejor rotación es no tenerlas. Cuando no hay alternativa: crea la segunda key, despliega, comprueba con <code>GetAccessKeyLastUsed</code>, <strong>desactiva</strong> la vieja, espera y bórrala. Detección: regla de Config <code>access-keys-rotated</code> con <code>maxAccessKeyAge</code>, más remediación con Systems Manager Automation (por ejemplo <code>AWSConfigRemediation-RevokeUnusedIAMUserCredentials</code>).</p>
+<h2 id="10-mfa-y-root">10. MFA y root</h2>
+<h3 id="10-1-mfa">10.1 MFA</h3>
+<p>Tipos: passkeys y security keys FIDO2 (resistentes a phishing, la opción preferida), TOTP virtual y tokens hardware TOTP. Un usuario puede registrar varios dispositivos.</p>
+<p>Desde CLI con un IAM user:</p>
+<pre><code class="hljs">aws sts get-session-token \
+  <span class="hljs-attr">--serial-number</span> arn:aws:iam::111122223333:mfa/ana <span class="hljs-attr">--token-code</span> 123456 <span class="hljs-attr">--duration-seconds</span> 3600</code></pre>
+<p>O con un role que exige MFA en la trust policy, añadiendo <code>mfa_serial</code> y <code>role_arn</code> al perfil.</p>
+<p><strong>S3 MFA Delete</strong> es distinto: lo habilita solo el <strong>root user</strong> del dueño del bucket, por CLI o API, y exige versioning.</p>
+<h3 id="10-2-root-centralizado-en-cuentas-miembro">10.2 Root centralizado en cuentas miembro</h3>
+<p>IAM permite <strong>centralized root access</strong> desde la management account o un delegated administrator:</p>
+<ul>
+<li><strong>Root credentials management</strong>: eliminar passwords, access keys, certificados y MFA del root de las cuentas miembro, e impedir su recuperación. Las cuentas nuevas creadas desde Organizations nacen sin credenciales de root.</li>
+<li><strong>Privileged root actions</strong>: sesiones root de hasta <strong>15 minutos</strong> acotadas a una tarea con <code>sts:AssumeRoot</code> y una task policy:</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Task policy</th>
+<th>Para</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>IAMDeleteRootUserCredentials</code></td>
+<td>Borrar credenciales root</td>
+</tr>
+<tr>
+<td><code>IAMCreateRootUserPassword</code></td>
+<td>Permitir recuperar el password</td>
+</tr>
+<tr>
+<td><code>IAMAuditRootUserCredentials</code></td>
+<td>Auditar</td>
+</tr>
+<tr>
+<td><code>S3UnlockBucketPolicy</code></td>
+<td>Borrar una bucket policy que bloquea a todos</td>
+</tr>
+<tr>
+<td><code>SQSUnlockQueuePolicy</code></td>
+<td>Lo mismo para una queue policy</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs">aws iam enable-organizations-root-credentials-management
+aws iam enable-organizations-root-sessions
+aws sts assume-root <span class="hljs-attr">--target-principal</span> 444455556666 \
+  <span class="hljs-attr">--task-policy-arn</span> arn=arn:aws:iam::aws:policy/root-task/S3UnlockBucketPolicy \
+  <span class="hljs-attr">--duration-seconds</span> 900</code></pre>
+<p>Escenario: &quot;alguien puso una bucket policy que niega a todos, y ni el admin puede entrar&quot;. Antes: entrar como root de esa cuenta. Ahora, con menos riesgo: <code>AssumeRoot</code> con <code>S3UnlockBucketPolicy</code>. En la <strong>management account</strong> el root sigue existiendo: MFA y sin access keys.</p>
+<h2 id="11-iam-access-analyzer-y-minimo-privilegio">11. IAM Access Analyzer y mínimo privilegio</h2>
+<h3 id="11-1-los-tres-analizadores">11.1 Los tres analizadores</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Analizador</th>
+<th>Responde</th>
+<th>Alcance</th>
+<th>Coste</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><strong>External access</strong></td>
+<td>¿Qué recursos son accesibles desde fuera de mi zona de confianza?</td>
+<td>Por Región; zona = cuenta u organización</td>
+<td>Sin cargo</td>
+</tr>
+<tr>
+<td><strong>Internal access</strong></td>
+<td>¿Quién <em>dentro</em> de la organización puede llegar a estos recursos críticos?</td>
+<td>Recursos que eliges: S3 (y directory buckets), snapshots de RDS, tablas y streams de DynamoDB</td>
+<td>De pago</td>
+</tr>
+<tr>
+<td><strong>Unused access</strong></td>
+<td>¿Qué roles, keys, passwords y permisos no se usan?</td>
+<td>Users y roles; basta uno, no hace falta por Región</td>
+<td>De pago por role o user</td>
+</tr>
+</tbody></table></div>
+<p>El de external access usa razonamiento lógico sobre las políticas, <strong>no</strong> logs: dice qué <em>podría</em> ocurrir aunque nadie haya accedido. Para saber si alguien accedió, CloudTrail data events.</p>
+<p>La zona de confianza &quot;organization&quot; evita findings por compartir entre cuentas propias. Los casos intencionados se archivan con <strong>archive rules</strong>. Los findings van a EventBridge (<code>source: aws.access-analyzer</code>) y a Security Hub.</p>
+<h3 id="11-2-validacion-checks-y-generacion">11.2 Validación, checks y generación</h3>
+<ul>
+<li><strong>Policy validation</strong> (<code>ValidatePolicy</code>): más de cien comprobaciones de gramática y buenas prácticas (errors, security warnings, suggestions).</li>
+<li><strong>Custom policy checks</strong>: con razonamiento automático, ideales en CI/CD:<ul>
+<li><code>CheckNoNewAccess</code>: ¿la versión nueva concede más que la de referencia?</li>
+<li><code>CheckAccessNotGranted</code>: ¿concede alguna de estas acciones prohibidas?</li>
+<li><code>CheckNoPublicAccess</code>: ¿esta resource-based policy abre el recurso al público?</li>
+</ul>
+</li>
+<li><strong>Policy generation</strong>: analiza hasta <strong>90 días</strong> de CloudTrail y genera una política con lo usado. Necesita un trail y un service role. No identifica todas las acciones a nivel de datos: revísala.</li>
+</ul>
+<p>En un pipeline:</p>
+<pre><code class="hljs">R=$(aws accessanalyzer check-no-new-access \
+  <span class="hljs-attr">--existing-policy-document</span> file://main/policy.json \
+  <span class="hljs-attr">--new-policy-document</span> file://pr/policy.json \
+  <span class="hljs-attr">--policy-type</span> IDENTITY_POLICY <span class="hljs-attr">--query</span> result <span class="hljs-attr">--output</span> text)
+[ <span class="hljs-string">&quot;<span class="hljs-variable">$R</span>&quot;</span> = <span class="hljs-string">&quot;PASS&quot;</span> ] || { <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;La política amplía permisos&quot;</span>; <span class="hljs-built_in">exit</span> 1; }
+
+aws accessanalyzer check-access-not-granted \
+  <span class="hljs-attr">--policy-document</span> file://pr/policy.json <span class="hljs-attr">--policy-type</span> IDENTITY_POLICY \
+  <span class="hljs-attr">--access</span> actions=iam:PassRole,cloudtrail:StopLogging,kms:ScheduleKeyDeletion</code></pre>
+<h3 id="11-3-last-accessed-y-credential-report">11.3 Last accessed y credential report</h3>
+<ul>
+<li><strong>Last accessed information</strong> (Access Advisor): por user, role, group o policy, qué servicios se han usado y cuándo; para algunos servicios, a nivel de acción. Desde la management account también por OU o cuenta, útil para afinar SCPs. APIs: <code>GenerateServiceLastAccessedDetails</code> y <code>GetServiceLastAccessedDetails</code>.</li>
+<li><strong>Credential report</strong>: CSV de <strong>todos los IAM users</strong> con estado de password, MFA y las dos primeras access keys. Se genera como mucho cada <strong>4 horas</strong>. No incluye roles ni service-specific credentials.</li>
+</ul>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pregunta</th>
+<th>Herramienta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>¿Qué users no tienen MFA?</td>
+<td>Credential report o Config <code>iam-user-mfa-enabled</code></td>
+</tr>
+<tr>
+<td>¿Qué servicios no usa este role?</td>
+<td>Last accessed</td>
+</tr>
+<tr>
+<td>Genera una política a partir del uso real</td>
+<td>Access Analyzer policy generation</td>
+</tr>
+<tr>
+<td>Vigila continuamente permisos sin usar en la organización</td>
+<td>Unused access analyzer</td>
+</tr>
+<tr>
+<td>¿Qué buckets están compartidos con terceros?</td>
+<td>External access analyzer</td>
+</tr>
+<tr>
+<td>¿Qué role puede leer este bucket crítico?</td>
+<td>Internal access analyzer</td>
+</tr>
+</tbody></table></div>
+<h2 id="12-tablas-de-decision">12. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice...</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Empleados con IdP corporativo, 40 cuentas</td>
+<td>Identity Center + SAML + SCIM</td>
+<td>IAM users por cuenta: credenciales largas y altas a mano</td>
+</tr>
+<tr>
+<td>Pipeline en la cuenta de herramientas despliega en prod</td>
+<td>Role en prod que confía en el role del pipeline</td>
+<td>IAM user con keys en Secrets Manager</td>
+</tr>
+<tr>
+<td>GitHub Actions sin secretos</td>
+<td>OIDC provider + role con condición <code>sub</code></td>
+<td>Rotar access keys sigue siendo una credencial larga</td>
+</tr>
+<tr>
+<td>Developers crean roles sin escalar</td>
+<td>Permissions boundary con condición</td>
+<td>Un SCP no distingue por identidad de forma tan directa; una revisión manual no escala</td>
+</tr>
+<tr>
+<td>Nadie puede desactivar CloudTrail, ni admins ni root de cuentas miembro</td>
+<td>SCP</td>
+<td>Un boundary no cubre al root; Config solo detecta</td>
+</tr>
+<tr>
+<td>Ningún externo puede leer buckets aunque la policy lo permita</td>
+<td>RCP</td>
+<td>El SCP no aplica a externos</td>
+</tr>
+<tr>
+<td>Acceso por proyecto sin tocar políticas</td>
+<td>ABAC con tags</td>
+<td>RBAC exige una política por proyecto</td>
+</tr>
+<tr>
+<td>Vendor SaaS</td>
+<td>Role + external ID</td>
+<td>IAM user compartido</td>
+</tr>
+<tr>
+<td>Servidor on-premises con PKI</td>
+<td>IAM Roles Anywhere</td>
+<td>Access keys en disco</td>
+</tr>
+<tr>
+<td>Rotar password master de RDS con mínimo esfuerzo</td>
+<td>Managed rotation</td>
+<td>Lambda propia: más piezas</td>
+</tr>
+<tr>
+<td>Rotar credenciales sin un solo fallo de autenticación</td>
+<td>Alternating users</td>
+<td>Single user tiene una ventana breve</td>
+</tr>
+<tr>
+<td>Sesión de role comprometida</td>
+<td>Revoke sessions (<code>aws:TokenIssueTime</code>)</td>
+<td>Cambiar la trust policy no corta sesiones activas</td>
+</tr>
+</tbody></table></div>
+<h2 id="13-trampas-tipicas-del-examen">13. Trampas típicas del examen</h2>
+<ul>
+<li><strong>SCP que &quot;da permisos&quot;</strong>: nunca. Tampoco los boundaries.</li>
+<li><strong>SCP en la management account</strong>: no tiene efecto. Por eso no se ejecutan cargas ahí.</li>
+<li><strong>Quitar <code>FullAWSAccess</code> y dejar solo <code>Deny</code></strong>: bloquea todo.</li>
+<li><strong><code>Bool</code> en vez de <code>BoolIfExists</code></strong> para negar sin MFA.</li>
+<li><strong><code>Principal: &quot;*&quot;</code> + <code>aws:PrincipalOrgID</code></strong> es válido y no es &quot;público&quot; en la práctica; <code>aws:SourceArn</code> para restringir a un role es incorrecto (sería <code>aws:PrincipalArn</code>).</li>
+<li><strong>Groups como principal</strong>: imposible.</li>
+<li><strong>External ID como secreto</strong> o entre cuentas propias: distractor.</li>
+<li><strong>Role chaining de más de 1 hora</strong>: falla.</li>
+<li><strong>KMS olvidado</strong> en accesos cross-account a S3, Secrets Manager o snapshots.</li>
+<li><strong>SCIM vs SAML</strong>: autenticación frente a aprovisionamiento.</li>
+<li><strong>AD Connector para RDS SQL Server Windows Authentication</strong>: no, hace falta Managed Microsoft AD.</li>
+<li><strong>Borrar el IAM user de inmediato</strong> ante una fuga: primero desactivar la key y preservar evidencia.</li>
+</ul>
+<h2 id="14-troubleshooting">14. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>AccessDenied con <code>AdministratorAccess</code></td>
+<td>SCP, RCP, boundary, session policy o endpoint policy</td>
+<td>Leer el mensaje; revisar el camino de OUs</td>
+</tr>
+<tr>
+<td><code>not authorized to perform: sts:AssumeRole</code></td>
+<td>Falta en la trust policy o en la identity-based policy</td>
+<td>Revisar ambas; condiciones MFA, external ID y tags</td>
+</tr>
+<tr>
+<td>AssumeRole funciona sin tags y falla con tags</td>
+<td>Falta <code>sts:TagSession</code> en la trust policy</td>
+<td>Añadirlo</td>
+</tr>
+<tr>
+<td>Falla al recrear un role de confianza</td>
+<td>El <code>Principal</code> apunta al ID antiguo <code>AROA...</code></td>
+<td>Volver a guardar la trust policy con el ARN</td>
+</tr>
+<tr>
+<td><code>iam:PassRole</code> denegado al desplegar</td>
+<td>Falta permiso sobre el ARN del role</td>
+<td><code>PassRole</code> acotado con <code>iam:PassedToService</code></td>
+</tr>
+<tr>
+<td>Bucket cross-account: lista pero no lee</td>
+<td>SSE-KMS sin permiso en la key</td>
+<td>Key policy + <code>kms:Decrypt</code> en el principal</td>
+</tr>
+<tr>
+<td>Rotación de secreto con timeout</td>
+<td>Lambda en VPC sin salida a Secrets Manager o a la DB</td>
+<td>Interface endpoint o NAT; security groups</td>
+</tr>
+<tr>
+<td><code>RotateSecret</code> dice que hay otra rotación en curso</td>
+<td><code>AWSPENDING</code> quedó en una versión que no es <code>AWSCURRENT</code></td>
+<td>Corregir la causa y quitar la etiqueta con <code>update-secret-version-stage</code></td>
+</tr>
+<tr>
+<td>Pod usa el role del nodo</td>
+<td>Falta association o anotación, SDK antiguo, IMDS abierto</td>
+<td>Corregir; hop limit 1</td>
+</tr>
+<tr>
+<td>GitHub Actions: <code>Not authorized to perform sts:AssumeRoleWithWebIdentity</code></td>
+<td><code>sub</code> no coincide (environment, PR, tag) o falta <code>id-token: write</code></td>
+<td>Comparar el <code>sub</code> real con la condición</td>
+</tr>
+<tr>
+<td>Permission set no se aprovisiona</td>
+<td>La customer managed policy no existe en la cuenta</td>
+<td>Desplegarla con StackSets</td>
+</tr>
+<tr>
+<td>Job cae a la hora exacta</td>
+<td>Role chaining o <code>DurationSeconds</code> por defecto</td>
+<td>Renovar credenciales o ampliar la sesión</td>
+</tr>
+</tbody></table></div>
+<h2 id="15-laboratorio-opcional">15. Laboratorio opcional</h2>
+<p>Coste: prácticamente nulo (IAM y el analizador externo no tienen cargo; Secrets Manager cobra por secreto, y el lab lo borra). Hazlo en una cuenta de pruebas.</p>
+<p><strong>A. Boundary que impide escalar</strong></p>
+<pre><code class="hljs">ACC=$(aws sts get-caller-identity <span class="hljs-attr">--query</span> Account <span class="hljs-attr">--output</span> text)
+<span class="hljs-built_in">cat</span> &gt; boundary.json &lt;&lt;<span class="hljs-string">&#x27;JSON&#x27;</span>
+{<span class="hljs-string">&quot;Version&quot;</span>:<span class="hljs-string">&quot;2012-10-17&quot;</span>,<span class="hljs-string">&quot;Statement&quot;</span>:[{<span class="hljs-string">&quot;Effect&quot;</span>:<span class="hljs-string">&quot;Allow&quot;</span>,<span class="hljs-string">&quot;Action&quot;</span>:[<span class="hljs-string">&quot;s3:*&quot;</span>,<span class="hljs-string">&quot;logs:*&quot;</span>],<span class="hljs-string">&quot;Resource&quot;</span>:<span class="hljs-string">&quot;*&quot;</span>}]}
+JSON
+aws iam create-policy <span class="hljs-attr">--policy-name</span> LabBoundary <span class="hljs-attr">--policy-document</span> file://boundary.json
+<span class="hljs-built_in">cat</span> &gt; trust.json &lt;&lt;<span class="hljs-string">JSON
+{&quot;Version&quot;:&quot;2012-10-17&quot;,&quot;Statement&quot;:[{&quot;Effect&quot;:&quot;Allow&quot;,&quot;Principal&quot;:{&quot;AWS&quot;:&quot;arn:aws:iam::${ACC}:root&quot;},&quot;Action&quot;:&quot;sts:AssumeRole&quot;}]}
+JSON</span>
+aws iam create-role <span class="hljs-attr">--role-name</span> lab-role <span class="hljs-attr">--assume-role-policy-document</span> file://trust.json \
+  <span class="hljs-attr">--permissions-boundary</span> arn:aws:iam::<span class="hljs-variable">${ACC}</span>:policy/LabBoundary
+aws iam attach-role-policy <span class="hljs-attr">--role-name</span> lab-role \
+  <span class="hljs-attr">--policy-arn</span> arn:aws:iam::aws:policy/AdministratorAccess</code></pre>
+<p>Asume el role y prueba: <code>aws s3 ls</code> funciona y <code>aws iam list-users</code> falla mencionando el permissions boundary, a pesar de tener <code>AdministratorAccess</code>.</p>
+<p><strong>B. Session policy</strong>: asume <code>lab-role</code> con <code>--policy &#39;{&quot;Version&quot;:&quot;2012-10-17&quot;,&quot;Statement&quot;:[{&quot;Effect&quot;:&quot;Allow&quot;,&quot;Action&quot;:&quot;s3:ListAllMyBuckets&quot;,&quot;Resource&quot;:&quot;*&quot;}]}&#39;</code> y comprueba que ya no puedes crear buckets.</p>
+<p><strong>C. Revocar</strong>: con la sesión abierta, pulsa <em>Revoke active sessions</em> en la consola y repite <code>aws s3 ls</code>.</p>
+<p><strong>D. Custom check</strong>: compara dos políticas con <code>check-no-new-access</code> y observa <code>PASS</code> y <code>FAIL</code> (estos checks tienen un coste pequeño por llamada).</p>
+<p>Limpieza:</p>
+<pre><code class="hljs">aws iam detach-role-policy <span class="hljs-attr">--role-name</span> lab-role <span class="hljs-attr">--policy-arn</span> arn:aws:iam::aws:policy/AdministratorAccess
+aws iam delete-role-policy <span class="hljs-attr">--role-name</span> lab-role <span class="hljs-attr">--policy-name</span> AWSRevokeOlderSessions || <span class="hljs-literal">true</span>
+aws iam delete-role <span class="hljs-attr">--role-name</span> lab-role
+aws iam delete-policy <span class="hljs-attr">--policy-arn</span> arn:aws:iam::<span class="hljs-variable">${ACC}</span>:policy/LabBoundary</code></pre>
+<h2 id="16-repaso-rapido">16. Repaso rápido</h2>
+<ul>
+<li>Explicit deny &gt; todo. Misma cuenta: unión de identity y resource. Cross-account: ambos lados.</li>
+<li>No conceden: SCP, RCP, boundary, session policy, endpoint policy.</li>
+<li>SCP: principals de cuentas miembro, incluido root. RCP: recursos, aunque el caller sea externo. Management account y service-linked roles, exentos.</li>
+<li>KMS key policy y role trust policy deben permitir siempre.</li>
+<li><code>AssumeRole</code>: 15 min a 12 h, default 1 h; role chaining, máximo 1 h.</li>
+<li><code>GetSessionToken</code>: MFA para IAM users, hasta 36 h.</li>
+<li>External ID: terceros. <code>aws:SourceArn</code>: servicios. <code>aws:PrincipalOrgID</code>: tu organización.</li>
+<li><code>BoolIfExists</code> con <code>aws:MultiFactorAuthPresent=false</code> en <code>Deny</code>.</li>
+<li>Revocar sesiones: <code>aws:TokenIssueTime</code>. Cambiar la trust policy no corta sesiones.</li>
+<li><code>iam:PassRole</code> no aparece como evento en CloudTrail.</li>
+<li>Instance profile: un solo role. IMDSv2: <code>HttpTokens=required</code>, hop limit 1.</li>
+<li>Identity Center: SAML autentica, SCIM sincroniza; permission set de 1 a 12 h.</li>
+<li>User pool = login y JWT. Identity pool = credenciales AWS.</li>
+<li>AD Connector = proxy. Managed Microsoft AD = AD real. Simple AD = cerrado a clientes nuevos.</li>
+<li>Pod Identity: sin OIDC provider, con session tags, no en Fargate. IRSA: sí en Fargate.</li>
+<li>Rotación: create, set, test, finish. Mínimo cada 4 horas. Alternating users necesita superuser.</li>
+<li>Cross-account de secretos: resource policy + CMK + identity policy.</li>
+<li>Root centralizado: <code>AssumeRoot</code>, 15 minutos, por tarea.</li>
+<li>Access Analyzer external no usa logs; policy generation usa hasta 90 días de CloudTrail.</li>
+<li>Credential report: users, cada 4 horas.</li>
+</ul>
+<h2 id="17-fuentes">17. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic_policy-eval-denyallow.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic_policy-eval-denyallow.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies-cross-account-resource-access.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies-cross-account-resource-access.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html</a></li>
+<li><a href="https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/organizations/latest/userguide/orgs_reference_limits.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/unlock-new-possibilities-aws-organizations-service-control-policy-now-supports-full-iam-language/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/unlock-new-possibilities-aws-organizations-service-control-policy-now-supports-full-iam-language/</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_sts-comparison.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_sts-comparison.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_iam-quotas.html</a></li>
+<li><a href="https://repost.aws/knowledge-center/iam-role-chaining-limit" target="_blank" rel="noopener">https://repost.aws/knowledge-center/iam-role-chaining-limit</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/announcing-an-update-to-iam-role-trust-policy-behavior/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/announcing-an-update-to-iam-role-trust-policy-behavior/</a></li>
+<li><a href="https://repost.aws/knowledge-center/mfa-iam-user-aws-cli" target="_blank" rel="noopener">https://repost.aws/knowledge-center/mfa-iam-user-aws-cli</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_examples_ec2_require-mfa.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_examples_ec2_require-mfa.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/secure-root-user-access-for-member-accounts-in-aws-organizations/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/secure-root-user-access-for-member-accounts-in-aws-organizations/</a></li>
+<li><a href="https://docs.aws.amazon.com/singlesignon/latest/userguide/howtosessionduration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/singlesignon/latest/userguide/howtosessionduration.html</a></li>
+<li><a href="https://docs.aws.amazon.com/singlesignon/latest/userguide/trustedidentitypropagation-overview.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/singlesignon/latest/userguide/trustedidentitypropagation-overview.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/aws/aws-iam-identity-center-now-supports-multi-region-replication-for-aws-account-access-and-application-use/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/aws/aws-iam-identity-center-now-supports-multi-region-replication-for-aws-account-access-and-application-use/</a></li>
+<li><a href="https://docs.aws.amazon.com/directoryservice/latest/admin-guide/simple-ad-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/directoryservice/latest/admin-guide/simple-ad-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/directoryservice/latest/admin-guide/directory_microsoft_ad.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/directoryservice/latest/admin-guide/directory_microsoft_ad.html</a></li>
+<li><a href="https://docs.aws.amazon.com/rolesanywhere/latest/userguide/trust-model.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/rolesanywhere/latest/userguide/trust-model.html</a></li>
+<li><a href="https://docs.aws.amazon.com/rolesanywhere/latest/userguide/authentication-create-session.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/rolesanywhere/latest/userguide/authentication-create-session.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html</a></li>
+<li><a href="https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html</a></li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_lambda-functions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_lambda-functions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_managed.html</a></li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_schedule.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotate-secrets_schedule.html</a></li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/replicate-secrets.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/secretsmanager/latest/userguide/replicate-secrets.html</a></li>
+<li><a href="https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html</a></li>
+<li><a href="https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/systems-manager/latest/userguide/systems-manager-parameter-store.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-resources.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-resources.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-custom-policy-checks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-custom-policy-checks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-policy-generation.html</a></li>
+<li><a href="https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_getting-report.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_getting-report.html</a></li>
+<li><a href="https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/general/latest/gr/maintenance_services.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="17-iam-identidad-a-escala"> Capítulo estudiado</label><div class="pn"><a href="16-troubleshooting.html">Anterior: Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><a href="18-proteccion-datos-red.html">Siguiente: 18. Protección de red y de datos</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-del-exam-guide-y-por-que-importa">1. Qué cubre del exam guide y por qué importa</a><a class="d2" href="#2-principals-y-tipos-de-politica">2. Principals y tipos de política</a><a class="d3" href="#2-1-quien-hace-la-llamada">2.1 Quién hace la llamada</a><a class="d3" href="#2-2-los-tipos-de-politica">2.2 Los tipos de política</a><a class="d3" href="#2-3-scp-y-rcp-el-par-preventivo-de-la-organizacion">2.3 SCP y RCP: el par preventivo de la organización</a><a class="d2" href="#3-logica-de-evaluacion">3. Lógica de evaluación</a><a class="d3" href="#3-1-reglas-base">3.1 Reglas base</a><a class="d3" href="#3-2-misma-cuenta">3.2 Misma cuenta</a><a class="d3" href="#3-3-cross-account">3.3 Cross-account</a><a class="d3" href="#3-4-casos-resueltos">3.4 Casos resueltos</a><a class="d3" href="#3-5-diagnosticar-un-accessdenied">3.5 Diagnosticar un AccessDenied</a><a class="d2" href="#4-condiciones-frecuentes">4. Condiciones frecuentes</a><a class="d3" href="#4-1-boolifexists-y-mfa-el-detalle-que-cae">4.1 BoolIfExists y MFA: el detalle que cae</a><a class="d3" href="#4-2-operadores-y-multivalor">4.2 Operadores y multivalor</a><a class="d2" href="#5-rbac-y-abac">5. RBAC y ABAC</a><a class="d2" href="#6-permissions-boundaries-para-delegar">6. Permissions boundaries para delegar</a><a class="d3" href="#6-1-la-politica-boundary-el-techo">6.1 La política boundary (el techo)</a><a class="d3" href="#6-2-la-politica-del-desarrollador-delegado">6.2 La política del desarrollador delegado</a><a class="d2" href="#7-roles-trust-policies-y-sts">7. Roles, trust policies y STS</a><a class="d3" href="#7-1-las-dos-politicas-de-un-role">7.1 Las dos políticas de un role</a><a class="d3" href="#7-2-apis-de-sts">7.2 APIs de STS</a><a class="d3" href="#7-3-session-tags-y-source-identity">7.3 Session tags y source identity</a><a class="d3" href="#7-4-external-id-y-confused-deputy">7.4 External ID y confused deputy</a><a class="d3" href="#7-5-revocar-sesiones">7.5 Revocar sesiones</a><a class="d3" href="#7-6-passrole-service-roles-y-service-linked-roles">7.6 PassRole, service roles y service-linked roles</a><a class="d3" href="#7-7-instance-profiles-e-imdsv2">7.7 Instance profiles e IMDSv2</a><a class="d2" href="#8-federacion-e-identidad-de-personas">8. Federación e identidad de personas</a><a class="d3" href="#8-1-mapa-de-decision">8.1 Mapa de decisión</a><a class="d3" href="#8-2-saml-2-0">8.2 SAML 2.0</a><a class="d3" href="#8-3-oidc-github-actions-sin-access-keys">8.3 OIDC: GitHub Actions sin access keys</a><a class="d3" href="#8-4-iam-identity-center">8.4 IAM Identity Center</a><a class="d3" href="#8-5-amazon-cognito">8.5 Amazon Cognito</a><a class="d3" href="#8-6-aws-directory-service">8.6 AWS Directory Service</a><a class="d3" href="#8-7-iam-roles-anywhere">8.7 IAM Roles Anywhere</a><a class="d3" href="#8-8-irsa-y-eks-pod-identity">8.8 IRSA y EKS Pod Identity</a><a class="d2" href="#9-rotacion-de-credenciales">9. Rotación de credenciales</a><a class="d3" href="#9-1-secrets-manager-como-rota-por-dentro">9.1 Secrets Manager: cómo rota por dentro</a><a class="d3" href="#9-2-single-user-vs-alternating-users">9.2 Single user vs alternating users</a><a class="d3" href="#9-3-managed-rotation">9.3 Managed rotation</a><a class="d3" href="#9-4-replica-multi-region-y-cross-account">9.4 Réplica multi-Region y cross-account</a><a class="d3" href="#9-5-secrets-manager-vs-parameter-store">9.5 Secrets Manager vs Parameter Store</a><a class="d3" href="#9-6-access-keys-de-iam-users">9.6 Access keys de IAM users</a><a class="d2" href="#10-mfa-y-root">10. MFA y root</a><a class="d3" href="#10-1-mfa">10.1 MFA</a><a class="d3" href="#10-2-root-centralizado-en-cuentas-miembro">10.2 Root centralizado en cuentas miembro</a><a class="d2" href="#11-iam-access-analyzer-y-minimo-privilegio">11. IAM Access Analyzer y mínimo privilegio</a><a class="d3" href="#11-1-los-tres-analizadores">11.1 Los tres analizadores</a><a class="d3" href="#11-2-validacion-checks-y-generacion">11.2 Validación, checks y generación</a><a class="d3" href="#11-3-last-accessed-y-credential-report">11.3 Last accessed y credential report</a><a class="d2" href="#12-tablas-de-decision">12. Tablas de decisión</a><a class="d2" href="#13-trampas-tipicas-del-examen">13. Trampas típicas del examen</a><a class="d2" href="#14-troubleshooting">14. Troubleshooting</a><a class="d2" href="#15-laboratorio-opcional">15. Laboratorio opcional</a><a class="d2" href="#16-repaso-rapido">16. Repaso rápido</a><a class="d2" href="#17-fuentes">17. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

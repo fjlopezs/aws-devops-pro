@@ -1,0 +1,1 @@
+{"name":"aws-devops-pro-site","private":true,"type":"module","scripts":{"build":"node build.mjs"},"dependencies":{"highlight.js":"^11.13.0","marked":"^14.1.4","mermaid":"^13.0.0"}}

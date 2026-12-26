@@ -1,0 +1,800 @@
+[
+  {
+    "id": "D1A-001",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A company runs a CodePipeline pipeline in a tooling account. A new stage must deploy a CloudFormation stack into a separate production account. The team created a cross-account role in the production account, allowed the pipeline service role to assume it, and updated the artifact bucket policy. The deploy action fails with an AccessDenied error when it reads the input artifact. The artifact bucket uses the default encryption that the CodePipeline console configured. What should a DevOps engineer do to resolve the error?",
+    "options": {
+      "A": "Add kms:Decrypt for the aws/s3 key to the identity policy of the production role, and grant the production account read access to every object through the bucket ACL.",
+      "B": "Re-encrypt the bucket with a customer managed key, grant the production role use of the key in its key policy and identity policy, and set the key ARN in the pipeline.",
+      "C": "Enable S3 Cross-Region Replication to a bucket in the production account, and configure the deploy action to read the replicated artifact.",
+      "D": "Edit the key policy of the aws/s3 key to allow the production account, add the aws/s3 key alias to the artifact store definition, and run the pipeline again from the source stage."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "El artifact store usa la clave gestionada por AWS `aws/s3`, cuya key policy no se puede editar. Ninguna identidad de otra cuenta puede descifrar con ella. Hay que usar una customer managed key, conceder permiso en la key policy (lado del recurso) y en la identity policy del rol de producción, e indicar el ARN de la clave en el pipeline. El ARN evita que un alias o ID se resuelva en la cuenta equivocada.",
+    "why_not": {
+      "A": "Un permiso en la identity policy no basta: la key policy de `aws/s3` no autoriza a otras cuentas y no se puede modificar.",
+      "C": "La replicación no resuelve el cifrado y CodePipeline no lee artefactos de un bucket replicado en otra cuenta.",
+      "D": "Las key policies de las claves gestionadas por AWS no se pueden editar."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/S3-artifact-encryption.html"
+    ]
+  },
+  {
+    "id": "D1A-002",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A company keeps 12 microservices in one GitHub repository. Each microservice has its own directory and its own CodePipeline pipeline, connected through AWS CodeConnections. Every push to the main branch currently starts all 12 pipelines, which increases cost and delays releases. The company wants each pipeline to start only when files in its own directory change, with the LEAST operational overhead. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a GitHub webhook that calls an API Gateway endpoint, and use a Lambda function to compare the changed files and start the correct pipeline.",
+      "B": "Add a Lambda invoke action as the first action of every pipeline to inspect the commit and stop the execution if no relevant file changed.",
+      "C": "Split the repository into 12 repositories, and connect each pipeline to its own repository by using a separate connection.",
+      "D": "Use V2 type pipelines, and configure a push trigger on each pipeline with a branch filter and a file path filter for its directory."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Los pipelines de tipo V2 admiten triggers con filtros de rama y de rutas de fichero para sources de CodeConnections. Es configuración nativa, sin código propio, y el pipeline ni siquiera arranca si no cambia nada en su directorio.",
+    "why_not": {
+      "A": "Funciona, pero añade un endpoint, una función y un webhook que mantener.",
+      "B": "El pipeline arranca igualmente, y el primer stage solo admite source actions.",
+      "C": "Resuelve el problema a costa de reorganizar el código y de gestionar 12 repositorios."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-filter.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipeline-types-planning.html"
+    ]
+  },
+  {
+    "id": "D1A-003",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A financial company must deploy every merged change to production individually and in order so that auditors can match each release to one change. The company uses a CodePipeline pipeline with a long-running integration test stage. The team notices that when several changes are merged within an hour, some executions show a status of Superseded and never reach production. Which change meets the requirement?",
+    "options": {
+      "A": "Change the pipeline execution mode to QUEUED.",
+      "B": "Change the pipeline execution mode to PARALLEL.",
+      "C": "Add a manual approval action before the integration test stage.",
+      "D": "Disable the inbound transition to the production stage while tests run."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "En el modo por defecto, SUPERSEDED, una ejecución nueva adelanta a la que espera entre stages. QUEUED procesa las ejecuciones una a una, en orden y sin descartar ninguna, que es lo que piden los auditores. Requiere un pipeline V2.",
+    "why_not": {
+      "B": "PARALLEL no descarta ejecuciones, pero son independientes y pueden terminar en otro orden.",
+      "C": "La aprobación bloquea el stage, y las ejecuciones que esperan detrás siguen pudiendo ser reemplazadas.",
+      "D": "Con la transición deshabilitada, la ejecución en espera también puede ser reemplazada por otra más nueva."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/execution-modes.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works.html"
+    ]
+  },
+  {
+    "id": "D1A-004",
+    "domain": 1,
+    "task": "1.1",
+    "type": "multiple",
+    "question": "A CodeBuild project builds a container image and pushes it to Amazon ECR. The buildspec runs unit tests and docker build in the build phase, and runs docker push in the post_build phase. A developer reports that an image was published to ECR even though the unit tests failed and the build was marked as failed. Which TWO changes would each prevent this problem? (Choose two.)",
+    "options": {
+      "A": "Move the docker push command into the finally block of the build phase.",
+      "B": "Set on-failure to CONTINUE for the build phase.",
+      "C": "Set on-failure to ABORT for the build phase.",
+      "D": "Enable privileged mode in the build project environment.",
+      "E": "In post_build, run docker push only when CODEBUILD_BUILD_SUCCEEDING equals 1."
+    },
+    "answer": [
+      "C",
+      "E"
+    ],
+    "explanation": "La fase `post_build` se ejecuta aunque falle `build`. Con `on-failure: ABORT` el build termina en la fase que falla. Con la comprobación de `CODEBUILD_BUILD_SUCCEEDING`, `post_build` se ejecuta pero no publica la imagen. Cada cambio resuelve el problema por separado.",
+    "why_not": {
+      "A": "El bloque `finally` se ejecuta también cuando fallan los comandos, así que publicaría igualmente.",
+      "B": "`CONTINUE` sigue a la fase siguiente pese al fallo, justo lo que se quiere evitar.",
+      "D": "Privileged mode permite usar Docker, pero no influye en el flujo entre fases."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html",
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html"
+    ]
+  },
+  {
+    "id": "D1A-005",
+    "domain": 1,
+    "task": "1.1",
+    "type": "multiple",
+    "question": "A company uses GitHub Actions to deploy to AWS. The workflow uses the access keys of an IAM user, which are stored as GitHub secrets. A security review requires the removal of long-lived credentials and requires that only the main branch of one specific repository can deploy. The company has already created an IAM OIDC identity provider for GitHub in the AWS account. Which TWO additional steps meet these requirements? (Choose two.)",
+    "options": {
+      "A": "Store the access keys in AWS Secrets Manager with automatic rotation, and have the workflow read the secret at the start of each run.",
+      "B": "Create an IAM role whose trust policy checks only that the aud claim of the token equals sts.amazonaws.com.",
+      "C": "Create an IAM role whose trust policy checks the aud claim and a sub claim for that repository and branch.",
+      "D": "Create an IAM role that trusts the AWS account of GitHub, and require an external ID in the trust policy.",
+      "E": "Grant the id-token: write permission to the workflow, and configure it to assume the IAM role."
+    },
+    "answer": [
+      "C",
+      "E"
+    ],
+    "explanation": "El rol debe confiar en el OIDC provider y limitar `sub` (`repo:org/repo:ref:refs/heads/main`), que es lo que restringe repositorio y rama; `aud` confirma el destinatario. En el workflow, `id-token: write` permite pedir el token a GitHub, que se cambia por credenciales temporales con `AssumeRoleWithWebIdentity`.",
+    "why_not": {
+      "A": "Siguen siendo claves de un IAM user, y leer el secreto exige credenciales previas de AWS.",
+      "B": "Sin limitar `sub`, el rol no queda restringido al repositorio ni a la rama.",
+      "D": "La federación con GitHub se hace con OIDC, no confiando en una cuenta de AWS."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html",
+      "https://aws.amazon.com/blogs/security/use-iam-roles-to-connect-github-actions-to-actions-in-aws/"
+    ]
+  },
+  {
+    "id": "D1A-006",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A CodePipeline pipeline uses a Lambda invoke action to validate the configuration of an environment. The CloudWatch logs show that the function finishes without errors in 5 seconds. However, the action stays in the In progress state and eventually fails with a timeout. What is the MOST likely cause?",
+    "options": {
+      "A": "The Lambda function returns a value that is not valid JSON, so CodePipeline cannot parse the response.",
+      "B": "The Lambda function does not call PutJobSuccessResult or PutJobFailureResult with the job ID.",
+      "C": "The pipeline service role does not have the lambda:InvokeFunction permission for the function.",
+      "D": "The Lambda function timeout is lower than the timeout of the pipeline action."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "CodePipeline no interpreta el valor devuelto por la función. Espera una llamada explícita a `PutJobSuccessResult` o `PutJobFailureResult` con el job ID. Si no llega, la action sigue en curso hasta el timeout.",
+    "why_not": {
+      "A": "El valor de retorno de la función se ignora, sea JSON o no.",
+      "C": "Sin ese permiso la función no se habría invocado y no habría logs.",
+      "D": "La función terminó en 5 segundos, así que su timeout no intervino."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-invoke-lambda-function.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-Lambda.html"
+    ]
+  },
+  {
+    "id": "D1A-007",
+    "domain": 1,
+    "task": "1.1",
+    "type": "multiple",
+    "question": "A company deploys an application to us-east-1 and eu-west-1 from one CodePipeline pipeline in us-east-1. The pipeline is defined in CloudFormation. A DevOps engineer must add a CloudFormation deploy action that runs in eu-west-1. The artifacts must be encrypted with customer managed keys. Which TWO steps are required? (Choose two.)",
+    "options": {
+      "A": "Replace artifactStore with artifactStores, and define an artifact bucket and a KMS key for each Region.",
+      "B": "Configure S3 Cross-Region Replication from the us-east-1 bucket to the eu-west-1 bucket.",
+      "C": "Create a second pipeline in eu-west-1 that uses the us-east-1 artifact bucket as its source.",
+      "D": "Set the region field of the new deploy action to eu-west-1.",
+      "E": "Add a second source action that runs in eu-west-1 and downloads the same repository."
+    },
+    "answer": [
+      "A",
+      "D"
+    ],
+    "explanation": "Un pipeline cross-Region definido fuera de la consola necesita `artifactStores`, con un bucket (y su clave regional) por cada Region en la que haya actions. Además, la action indica su Region en el campo `region`. CodePipeline copia los artefactos de entrada por sí mismo.",
+    "why_not": {
+      "B": "CodePipeline ya copia los artefactos entre Regions; la replicación sobra.",
+      "C": "No hace falta un segundo pipeline y se perdería el control único de la release.",
+      "E": "Las source actions no admiten cross-Region y no son necesarias aquí."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-create-cross-region.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipeline-requirements.html"
+    ]
+  },
+  {
+    "id": "D1A-008",
+    "domain": 1,
+    "task": "1.1",
+    "type": "multiple",
+    "question": "A company uses CodeCommit. Developers have the AWSCodeCommitPowerUser managed policy. The company wants all changes to the main branch of its 40 repositories to go through a pull request that has at least two approvals. New repositories are added every month. Which combination of steps meets these requirements with the LEAST ongoing effort? (Choose two.)",
+    "options": {
+      "A": "Create an approval rule manually on every pull request that targets the main branch.",
+      "B": "Create a repository trigger that invokes a Lambda function to revert direct pushes to the main branch.",
+      "C": "Create an approval rule template that requires two approvals for the main branch, and associate it with the repositories.",
+      "D": "Attach a resource-based policy to each repository that denies codecommit:GitPush to the main branch.",
+      "E": "Attach an IAM policy to the developers that denies pushes and direct changes when codecommit:References is refs/heads/main."
+    },
+    "answer": [
+      "C",
+      "E"
+    ],
+    "explanation": "El approval rule template crea la regla de dos aprobaciones en cada pull request hacia `main` de los repositorios asociados. La política `Deny` con la condition key `codecommit:References` cierra la otra vía: el push directo, que `AWSCodeCommitPowerUser` permite. Hacen falta las dos piezas.",
+    "why_not": {
+      "A": "Es manual y depende de que alguien lo recuerde en cada pull request.",
+      "B": "Actúa después del push y exige mantener código.",
+      "D": "CodeCommit no admite políticas basadas en recursos en los repositorios."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codecommit/latest/userguide/approval-rule-templates.html",
+      "https://docs.aws.amazon.com/codecommit/latest/userguide/how-to-conditional-branch.html"
+    ]
+  },
+  {
+    "id": "D1A-009",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "After moving a CodeBuild project into a VPC so that it can reach a private Amazon RDS database, a team finds that builds time out while downloading packages from a public registry. The project uses two public subnets whose route table sends 0.0.0.0/0 to an internet gateway. The security group allows all outbound traffic. Which change resolves the issue?",
+    "options": {
+      "A": "Enable auto-assign public IPv4 addresses on both public subnets.",
+      "B": "Add an inbound rule to the project security group that allows HTTPS return traffic from 0.0.0.0/0.",
+      "C": "Enable privileged mode so that the build container can use the host network.",
+      "D": "Move the project to private subnets whose route table sends 0.0.0.0/0 to a NAT gateway."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "CodeBuild no asigna direcciones IP públicas a las interfaces de red que crea en la VPC, por lo que un internet gateway no le sirve. La configuración indicada es usar subnets privadas con salida por NAT gateway; el build sigue llegando a RDS por la red privada.",
+    "why_not": {
+      "A": "El ajuste de la subnet no hace que CodeBuild asigne una IP pública a su interfaz.",
+      "B": "Los security groups son stateful y el tráfico es saliente; no falta ninguna regla de entrada.",
+      "C": "Privileged mode sirve para ejecutar Docker, no para cambiar la salida de red."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/vpc-support.html",
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/enabling-vpc-access-in-projects.html"
+    ]
+  },
+  {
+    "id": "D1A-010",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A company uses a V2 type pipeline that deploys to production with CloudFormation. After each deployment, the company wants to watch a CloudWatch alarm for 30 minutes. If the alarm enters the ALARM state, the production stage must return to the last successful version without human intervention. The company wants to minimize custom code. Which solution meets these requirements?",
+    "options": {
+      "A": "Configure an on success condition on the production stage with a CloudWatchAlarm rule, a wait time of 30 minutes, and a rollback result.",
+      "B": "Add a manual approval action after the deployment, and send the alarm notification to the approvers by using Amazon SNS so that they can reject the release.",
+      "C": "Add a Lambda invoke action that polls the alarm for 30 minutes and calls the CloudFormation API to restore the earlier template.",
+      "D": "Configure an entry condition on the production stage with a CloudWatchAlarm rule, a wait time of 30 minutes, and a skip result."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Una condición on success se evalúa cuando el stage termina bien. Con la regla gestionada `CloudWatchAlarm`, un tiempo de espera de 30 minutos y resultado Rollback, CodePipeline revierte el stage a la última ejecución correcta sin código propio.",
+    "why_not": {
+      "B": "Exige intervención humana.",
+      "C": "Funciona con trabajo adicional, pero añade código y choca con el límite de 15 minutos por invocación.",
+      "D": "La condición de entrada se evalúa antes de desplegar, y Skip no admite la regla `CloudWatchAlarm`."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/concepts-how-it-works-conditions.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/rule-reference-CloudWatchAlarm.html"
+    ]
+  },
+  {
+    "id": "D1A-011",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A DevOps engineer creates a pipeline with CloudFormation. The template includes an AWS::CodeConnections::Connection resource for a GitHub organization and a source action that uses it. The stack is created successfully, but the source action fails and reports that the connection is not available. What should the engineer do?",
+    "options": {
+      "A": "Add a DependsOn attribute so that the pipeline is created after the connection resource.",
+      "B": "Store a GitHub personal access token in Secrets Manager and reference it in the connection resource.",
+      "C": "Complete the pending connection in the AWS console by authorizing it with GitHub, and then run the pipeline again.",
+      "D": "Change the source action provider from CodeStarSourceConnection to CodeConnections in the pipeline definition, and update the stack."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Las conexiones creadas con CloudFormation, CLI o SDK quedan en estado `PENDING`. Hay que completar la autorización con el proveedor en la consola para que pasen a `AVAILABLE`; ese paso no se puede automatizar en la plantilla.",
+    "why_not": {
+      "A": "El orden de creación no cambia el estado `PENDING` de la conexión.",
+      "B": "El recurso de conexión no usa un personal access token para GitHub.",
+      "D": "El proveedor de la action se sigue llamando `CodeStarSourceConnection` tras el cambio de nombre del servicio."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-codeconnections-connection.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodestarConnectionSource.html"
+    ]
+  },
+  {
+    "id": "D1A-012",
+    "domain": 1,
+    "task": "1.1",
+    "type": "multiple",
+    "question": "A CodeBuild project must read a database password that is stored in AWS Secrets Manager in a different AWS account. The secret is encrypted with the aws/secretsmanager key. The CodeBuild service role already has the secretsmanager:GetSecretValue permission for the secret ARN. The build fails with an access error. Which TWO actions are required to grant access? (Choose two.)",
+    "options": {
+      "A": "Replicate the secret to the CodeBuild account by using the multi-Region replication feature.",
+      "B": "Encrypt the secret with a customer managed key, and allow the CodeBuild role to decrypt with that key in the key policy and in the role's policy.",
+      "C": "Copy the secret value to a PLAINTEXT environment variable in the CodeBuild project.",
+      "D": "Attach a resource policy to the secret that allows the CodeBuild service role to call secretsmanager:GetSecretValue.",
+      "E": "Edit the key policy of the aws/secretsmanager key to allow the CodeBuild account."
+    },
+    "answer": [
+      "B",
+      "D"
+    ],
+    "explanation": "El acceso cross-account a un secreto exige permiso en ambos lados. Falta la resource policy del secreto y falta poder descifrar: la clave `aws/secretsmanager` no sirve para otras cuentas, así que hay que usar una customer managed key y autorizar `kms:Decrypt` en la key policy y en el rol.",
+    "why_not": {
+      "A": "La replicación copia el secreto a otras Regions de la misma cuenta, no a otra cuenta.",
+      "C": "Expone la contraseña en texto plano en la configuración del proyecto y rompe la rotación.",
+      "E": "La key policy de una clave gestionada por AWS no se puede modificar."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html",
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html"
+    ]
+  },
+  {
+    "id": "D1A-013",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A pipeline builds a container image with CodeBuild and performs a blue/green deployment with the Amazon ECS (blue/green) CodeDeployToECS action. The action fails because the input artifact is larger than the allowed size. The input artifact is the complete source repository, which contains large media files. The media files must stay in the repository. What is the MOST appropriate solution?",
+    "options": {
+      "A": "Request a quota increase for the maximum artifact size of the CodeDeployToECS action.",
+      "B": "Have CodeBuild output an artifact that contains only taskdef.json, appspec.yaml, and imageDetail.json, and use it as the input of the deploy action.",
+      "C": "Change the output format of the source action to CODEBUILD_CLONE_REF so that the deploy action performs a full Git clone instead of downloading the artifact.",
+      "D": "Replace the deploy action with a CodeDeploy EC2/On-Premises action, which accepts larger artifacts."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "`CodeDeployToECS` admite artefactos de entrada de hasta 3 MB y solo necesita la task definition, el AppSpec y el detalle de la imagen. CodeBuild puede generar un artefacto con esos ficheros y dejar el repositorio como está.",
+    "why_not": {
+      "A": "El límite de tamaño no se resuelve con un aumento de cuota y el problema es de diseño del artefacto.",
+      "C": "`CODEBUILD_CLONE_REF` solo lo pueden consumir actions de CodeBuild.",
+      "D": "Un despliegue a EC2 no actualiza un servicio de ECS."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CodestarConnectionSource.html"
+    ]
+  },
+  {
+    "id": "D1A-014",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A company has an on-premises code signing system that must sign artifacts as part of a CodePipeline pipeline. The corporate firewall blocks all inbound connections, but on-premises servers can make outbound HTTPS requests to AWS. There is no VPN or Direct Connect connection. Which solution integrates the signing step into the pipeline?",
+    "options": {
+      "A": "Add a Lambda invoke action that calls the private API of the signing system from a function attached to a VPC.",
+      "B": "Add a CodeBuild action that connects to the signing system over SSH by using a private key that is stored in Secrets Manager.",
+      "C": "Add a webhook to the pipeline that the signing system exposes through its public IP address.",
+      "D": "Create a custom action type, and run an on-premises job worker that polls CodePipeline for jobs and reports the result."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Con una custom action, el job worker inicia siempre la conexión: consulta trabajos con `PollForJobs`, los confirma y envía el resultado a la API de CodePipeline por HTTPS. No hace falta abrir ninguna entrada en el firewall.",
+    "why_not": {
+      "A": "Sin VPN ni Direct Connect, la VPC no llega a la red on-premises.",
+      "B": "SSH hacia la red corporativa es una conexión entrante, que el firewall bloquea.",
+      "C": "También requiere conexiones entrantes hacia el sistema de firma."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-create-custom-action.html"
+    ]
+  },
+  {
+    "id": "D1A-015",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A company defines a pipeline in CloudFormation with a CodeCommit source action and an EventBridge rule that starts the pipeline on changes to the main branch. After deployment, every commit starts two executions of the pipeline. The company wants one execution for each commit and wants to keep event-based detection. What should a DevOps engineer do?",
+    "options": {
+      "A": "Set PollForSourceChanges to false in the configuration of the source action.",
+      "B": "Delete the EventBridge rule and rely on the default behavior of the source action.",
+      "C": "Change the pipeline execution mode to QUEUED so that duplicate executions are merged.",
+      "D": "Remove the codepipeline:StartPipelineExecution permission from the role that the EventBridge rule uses."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Si se omite `PollForSourceChanges`, la action hace polling por defecto. Junto con la regla de EventBridge, cada commit se detecta dos veces. Ponerlo en `false` deja solo la detección por eventos, que es la recomendada.",
+    "why_not": {
+      "B": "Dejaría una sola ejecución, pero con polling, y el requisito es mantener los eventos.",
+      "C": "`QUEUED` ordena las ejecuciones; no fusiona duplicados.",
+      "D": "La regla dejaría de arrancar el pipeline y quedaría solo el polling."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/change-detection-methods.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-trigger-source-repo-changes-cli.html"
+    ]
+  },
+  {
+    "id": "D1A-016",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A team wants a CodeBuild stage that builds container images for x86 and ARM in parallel after unit tests pass, and then publishes one multi-architecture manifest. The three steps must run in one CodePipeline action. Which solution meets these requirements?",
+    "options": {
+      "A": "Configure a batch build that uses build-matrix with both architectures, and publish the manifest in the post_build phase of each build.",
+      "B": "Configure a batch build that uses build-fanout with a parallelism value of 2, and publish the manifest from the first build.",
+      "C": "Configure a batch build that uses build-graph with dependencies between the tests, the two image builds, and the manifest build.",
+      "D": "Configure a batch build that uses build-list with four builds, and set fast-fail to true to enforce the order."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "`build-graph` permite declarar dependencias con `depend-on`: primero los tests, después las dos imágenes en paralelo y al final el manifest, cuando ambas han terminado. En el pipeline es una sola action con batch activado.",
+    "why_not": {
+      "A": "`build-matrix` lanza combinaciones independientes; el manifest podría publicarse antes de que exista la otra imagen.",
+      "B": "`build-fanout` divide una suite de pruebas entre builds idénticos, sin orden entre ellos.",
+      "D": "`build-list` ejecuta tareas independientes; `fast-fail` detiene ante un fallo, pero no ordena."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/batch-build.html",
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/batch-build-buildspec.html"
+    ]
+  },
+  {
+    "id": "D1A-017",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "An operations team must be able to approve releases in the Prod stage of a pipeline named orders. The team must not be able to edit the pipeline or approve actions in other stages. The approval action is named ApproveRelease. Which IAM configuration follows the principle of least privilege?",
+    "options": {
+      "A": "Attach the AWSCodePipeline_FullAccess managed policy, and add an explicit deny for codepipeline:UpdatePipeline.",
+      "B": "Allow codepipeline:PutApprovalResult on the ARN that ends in orders/Prod/ApproveRelease, and allow read actions on the pipeline.",
+      "C": "Allow codepipeline:PutJobSuccessResult on the ARN that ends in orders/Prod, and allow read actions on the pipeline.",
+      "D": "Allow codepipeline:PutApprovalResult on all resources, and add a condition to the statement that matches the name of the production stage."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "`PutApprovalResult` se puede limitar al recurso `pipeline/stage/action`. Con ese ARN, más `GetPipeline`, `GetPipelineState` y `GetPipelineExecution` para ver el estado, el equipo aprueba solo esa action.",
+    "why_not": {
+      "A": "Concede muchas más acciones de las necesarias, incluidas otras aprobaciones.",
+      "C": "`PutJobSuccessResult` es para job workers y Lambda, no para aprobaciones.",
+      "D": "Permite aprobar en cualquier pipeline; el alcance se define con el ARN del recurso, no con una condición de stage."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/approvals-iam-permissions.html"
+    ]
+  },
+  {
+    "id": "D1A-018",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A CodePipeline deploy action in account A deploys a CloudFormation stack to account B. The action declares roleArn with a cross-account role in account B and specifies a CloudFormation execution role, also in account B, in the RoleArn configuration property. The action fails with the message 'is not authorized to perform: iam:PassRole'. Artifacts are read successfully. What should a DevOps engineer change?",
+    "options": {
+      "A": "Add iam:PassRole for the cross-account role to the policy of the CloudFormation execution role in account B.",
+      "B": "Add account A as a trusted principal in the trust policy of the CloudFormation execution role.",
+      "C": "Add sts:AssumeRole for the CloudFormation execution role to the pipeline service role in account A.",
+      "D": "Add iam:PassRole for the CloudFormation execution role to the policy of the cross-account role in account B."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "CodePipeline asume el rol cross-account y, con esa identidad, llama a CloudFormation entregándole el rol de ejecución. Quien entrega el rol es quien necesita `iam:PassRole`, con el ARN del rol de ejecución como recurso.",
+    "why_not": {
+      "A": "Invierte la relación: el rol de ejecución no entrega ningún rol.",
+      "B": "Ese rol debe confiar en `cloudformation.amazonaws.com`, y el error no es de trust policy.",
+      "C": "El pipeline no asume el rol de ejecución; lo usa CloudFormation."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CloudFormation.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/pipelines-create-cross-account.html"
+    ]
+  },
+  {
+    "id": "D1A-019",
+    "domain": 1,
+    "task": "1.1",
+    "type": "single",
+    "question": "A company builds a Java application with CodeBuild. Builds start once or twice each day and spend 6 minutes downloading the same Maven dependencies. The project runs in a VPC because the integration tests use a private database. The company wants to reduce the build time without provisioning permanent capacity. Which solution should a DevOps engineer implement?",
+    "options": {
+      "A": "Enable local caching with the custom cache mode for the Maven repository directory, and keep the current VPC configuration.",
+      "B": "Create a reserved capacity fleet with one instance, and assign the project to the fleet.",
+      "C": "Configure an Amazon S3 cache for the Maven repository directory, with a cache key based on a hash of the pom.xml file.",
+      "D": "Enable local caching with the Docker layer cache mode, and enable privileged mode."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "La caché de S3 se comparte entre hosts y persiste entre builds separados por horas, y es compatible con VPC. Una clave basada en el hash de `pom.xml` la renueva solo cuando cambian las dependencias.",
+    "why_not": {
+      "A": "La caché local no se admite en builds con VPC y, con uno o dos builds al día, el host raramente se reutiliza.",
+      "B": "Una fleet es capacidad permanente que se factura aunque no haya builds.",
+      "D": "Es caché local, no admitida en VPC, y guarda capas de Docker, no dependencias de Maven."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/caching-s3.html",
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/caching-local.html"
+    ]
+  },
+  {
+    "id": "D1A-020",
+    "domain": 1,
+    "task": "1.1",
+    "type": "multiple",
+    "question": "A company runs a V2 type pipeline in SUPERSEDED mode. A deployment to the Prod stage succeeded yesterday, but today's deployment introduced a defect that alarms did not detect. An engineer wants to use CodePipeline stage rollback to return Prod to yesterday's execution. Which TWO conditions must be true for the rollback to work? (Choose two.)",
+    "options": {
+      "A": "Yesterday's execution completed successfully in the Prod stage.",
+      "B": "The source repository still has yesterday's commit at the head of the main branch.",
+      "C": "The Prod stage contains a manual approval action that can reject the current execution.",
+      "D": "The pipeline is changed to PARALLEL mode before the rollback starts.",
+      "E": "Yesterday's execution ran on the current version of the pipeline structure."
+    },
+    "answer": [
+      "A",
+      "E"
+    ],
+    "explanation": "El rollback de stage vuelve a ejecutar el stage con las revisiones, artefactos y variables de una ejecución anterior. Esa ejecución debe haber tenido éxito en ese stage y pertenecer a la versión actual de la estructura del pipeline; si el pipeline se editó después, no es un destino válido.",
+    "why_not": {
+      "B": "El rollback usa los artefactos ya guardados, no el estado actual de la rama.",
+      "C": "No hace falta ninguna aprobación para lanzar un rollback.",
+      "D": "El rollback de stage no está disponible en modo PARALLEL."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-rollback.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/execution-modes.html"
+    ]
+  },
+  {
+    "id": "D1A-021",
+    "domain": 1,
+    "task": "1.2",
+    "type": "single",
+    "question": "A company stores its code in CodeCommit. The company wants CodeBuild to run unit tests automatically whenever a pull request that targets the main branch is created or updated. The build must test the code of the source branch. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a CodeCommit repository trigger for pull request events that invokes the CodeBuild project directly.",
+      "B": "Create an EventBridge rule for CodeCommit pull request state changes that targets CodeBuild and passes the source commit as sourceVersion.",
+      "C": "Enable a CodeBuild webhook with PULL_REQUEST_CREATED and PULL_REQUEST_UPDATED event filters for the repository.",
+      "D": "Create an EventBridge rule for CodeCommit referenceUpdated events on the main branch that targets CodeBuild and passes the new commit ID."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "CodeCommit publica en EventBridge los eventos `pullRequestCreated` y `pullRequestSourceBranchUpdated`. Un input transformer pasa el commit de origen como `sourceVersion`, de modo que CodeBuild prueba el código del pull request y no la rama por defecto.",
+    "why_not": {
+      "A": "Los triggers de CodeCommit no cubren pull requests y solo tienen como destino SNS o Lambda.",
+      "C": "Los webhooks de CodeBuild son para proveedores como GitHub, GitLab o Bitbucket, no para CodeCommit.",
+      "D": "Ese evento llega cuando `main` ya ha cambiado, es decir, después del merge."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codecommit/latest/userguide/monitoring-events.html",
+      "https://aws.amazon.com/blogs/devops/automated-code-review-on-pull-requests-using-aws-codecommit-and-aws-codebuild/"
+    ]
+  },
+  {
+    "id": "D1A-022",
+    "domain": 1,
+    "task": "1.2",
+    "type": "single",
+    "question": "A CodeBuild project runs the command 'npm test | tee test.log' in the build phase. The test report in the CodeBuild console shows 4 failed test cases, but the build succeeds and CodePipeline deploys the application. The company wants failed tests to stop the pipeline and wants to keep the log file. What should a DevOps engineer do?",
+    "options": {
+      "A": "Add a manual approval action after the build so that a reviewer can check the test report.",
+      "B": "Configure the report group to export the raw test results to Amazon S3.",
+      "C": "Set on-failure to ABORT for the build phase of the buildspec.",
+      "D": "Use bash as the shell, and run set -o pipefail in the same command block before the tests."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "El exit code de una tubería es el del último comando, aquí `tee`, que devuelve 0. Con `set -o pipefail` en bash la tubería devuelve el fallo de `npm test`, la fase falla y el pipeline se detiene. El informe solo muestra resultados: no decide el estado del build.",
+    "why_not": {
+      "A": "Añade un paso manual y no corrige que el build se marque como correcto.",
+      "B": "Exportar los resultados los conserva, pero no cambia el resultado del build.",
+      "C": "`on-failure` actúa cuando la fase falla, y aquí la fase termina con éxito."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html",
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/test-reporting.html"
+    ]
+  },
+  {
+    "id": "D1A-023",
+    "domain": 1,
+    "task": "1.2",
+    "type": "single",
+    "question": "A company uses CodePipeline to build container images, push them to Amazon ECR, and deploy them to Amazon ECS. A new policy states that images with any critical vulnerability must not be deployed. ECR scan on push is enabled, but images with critical findings are still being deployed. The company wants the solution with the LEAST custom code. What should a DevOps engineer do?",
+    "options": {
+      "A": "Add an InspectorScan action in ECRImageScan mode before the deploy action, and set the critical threshold to 0.",
+      "B": "Change the ECR registry to enhanced scanning with continuous scan so that ECR rejects vulnerable images.",
+      "C": "Create an EventBridge rule for scan findings that sends a notification to the security team through an Amazon SNS topic.",
+      "D": "Add a CodeBuild action that runs a script to wait for the scan, read the findings, and exit with an error code."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Scan on push solo informa; no bloquea el push ni el despliegue. La action `InspectorScan` analiza la imagen y falla cuando el número de vulnerabilidades supera el umbral configurado, así que el stage se detiene antes del despliegue sin escribir código.",
+    "why_not": {
+      "B": "Enhanced scanning amplía la cobertura, pero ECR no rechaza imágenes por sus hallazgos.",
+      "C": "Notifica, pero no impide el despliegue.",
+      "D": "Cumple el objetivo, pero con un script propio que hay que mantener."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-InspectorScan.html",
+      "https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html"
+    ]
+  },
+  {
+    "id": "D1A-024",
+    "domain": 1,
+    "task": "1.2",
+    "type": "multiple",
+    "question": "A team uses CodeDeploy to run blue/green deployments for an Amazon ECS service behind an Application Load Balancer. The team wants automated API tests to run against the new task set before any production traffic reaches it. If the tests fail, the deployment must roll back. Which TWO steps should the team take? (Choose two.)",
+    "options": {
+      "A": "Add a ValidateService hook to the AppSpec file that runs a shell script on the container instances.",
+      "B": "Configure a test listener on the load balancer in the CodeDeploy deployment group.",
+      "C": "Run the tests from a Lambda function in the AfterAllowTraffic hook, and return an error if a test fails.",
+      "D": "Run the tests from a Lambda function in the AfterAllowTestTraffic hook that calls PutLifecycleEventHookExecutionStatus.",
+      "E": "Add a manual approval action to the pipeline after the CodeDeploy action finishes."
+    },
+    "answer": [
+      "B",
+      "D"
+    ],
+    "explanation": "El test listener dirige tráfico de prueba al task set nuevo mientras producción sigue en el anterior. El hook `AfterAllowTestTraffic` se ejecuta en ese momento; la función prueba la API y comunica `Succeeded` o `Failed` con `PutLifecycleEventHookExecutionStatus`. Con `Failed`, el despliegue falla y se revierte.",
+    "why_not": {
+      "A": "`ValidateService` solo existe en despliegues a EC2 y on-premises.",
+      "C": "`AfterAllowTraffic` se ejecuta cuando el tráfico de producción ya llega a la versión nueva.",
+      "E": "Al terminar la action de CodeDeploy, el tráfico ya se ha movido."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html"
+    ]
+  },
+  {
+    "id": "D1A-025",
+    "domain": 1,
+    "task": "1.2",
+    "type": "single",
+    "question": "A mobile company releases an Android application. Customers report defects that appear only on certain device models and OS versions. The company uses CodePipeline and has an existing Appium test suite. The company wants to run the suite on real devices for every release and to stop the release if tests fail. Which solution requires the LEAST operational effort?",
+    "options": {
+      "A": "Run Android emulators in a CodeBuild project with privileged mode, and execute the Appium suite for each OS version.",
+      "B": "Create CloudWatch Synthetics canaries that run the Appium suite on a schedule and raise an alarm on failures.",
+      "C": "Add an AWS Device Farm test action to the pipeline, with a device pool that contains the affected models and versions.",
+      "D": "Launch Amazon EC2 instances with physical devices attached, and use a Step Functions state machine to run the Appium suite."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Device Farm ejecuta suites de Appium en dispositivos físicos y tiene una action de test nativa en CodePipeline. El device pool define modelos y versiones; si las pruebas fallan, falla la action y la release se detiene.",
+    "why_not": {
+      "A": "Los emuladores no son dispositivos reales y no reproducen defectos propios de un modelo.",
+      "B": "Los canaries prueban endpoints web y API, no aplicaciones Android.",
+      "D": "No se pueden conectar dispositivos físicos propios a instancias de EC2."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-DeviceFarm.html",
+      "https://aws.amazon.com/device-farm/faqs/"
+    ]
+  },
+  {
+    "id": "D1A-026",
+    "domain": 1,
+    "task": "1.2",
+    "type": "single",
+    "question": "A company's unit test suite contains 3,000 independent test files and takes 55 minutes in one CodeBuild build. Increasing the compute size did not reduce the time because the tests are single-threaded. The company wants results in about 10 minutes, with test files staying on the same shard when new files are added. Which solution meets these requirements?",
+    "options": {
+      "A": "Use a batch build with build-matrix, and define one environment variable for each group of tests.",
+      "B": "Use a batch build with build-fanout, and run codebuild-tests-run with the stability sharding strategy.",
+      "C": "Use a batch build with build-fanout, and run codebuild-tests-run with the equal-distribution sharding strategy.",
+      "D": "Use a pipeline in PARALLEL mode, and start one execution for each directory of tests."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "`build-fanout` lanza varios builds idénticos y `codebuild-tests-run` reparte los ficheros entre ellos. La estrategia `stability` usa hashing consistente: al añadir ficheros, la asignación existente apenas cambia. Es la recomendada para suites grandes.",
+    "why_not": {
+      "A": "Obliga a mantener a mano los grupos de pruebas y no garantiza un reparto estable.",
+      "C": "`equal-distribution` reparte por orden alfabético y puede reasignar ficheros al añadir otros.",
+      "D": "PARALLEL permite ejecuciones independientes del pipeline; no reparte una suite ni agrega el resultado."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test-splitting.html",
+      "https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test-enable.html"
+    ]
+  },
+  {
+    "id": "D1A-027",
+    "domain": 1,
+    "task": "1.2",
+    "type": "single",
+    "question": "A retail company must confirm before each major release that its application supports 50,000 concurrent users from three AWS Regions. A single CodeBuild project that runs JMeter reaches its CPU limit at 3,000 users. The company wants to keep the existing JMeter scripts and avoid building its own load generation platform. Which solution meets these requirements?",
+    "options": {
+      "A": "Deploy the Distributed Load Testing on AWS solution, configure task counts in the three Regions, and start the tests from the pipeline.",
+      "B": "Create CloudWatch Synthetics canaries in the three Regions, and increase the run frequency and the number of canaries until the target load is reached.",
+      "C": "Use AWS Fault Injection Service to add CPU stress to the application instances while CodeBuild runs the JMeter scripts.",
+      "D": "Use an AWS Device Farm device pool in each Region to run the JMeter scripts from real devices at the same time."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "La solución Distributed Load Testing on AWS ejecuta scripts de JMeter en muchas tareas de Fargate, admite varias Regions y se controla por API. Cubre la escala y conserva los scripts sin construir una plataforma propia.",
+    "why_not": {
+      "B": "Los canaries comprueban disponibilidad y flujos con poca frecuencia; no generan carga de usuarios concurrentes.",
+      "C": "FIS inyecta fallos; no simula usuarios, y el generador seguiría limitado.",
+      "D": "Device Farm prueba aplicaciones en dispositivos y no ejecuta JMeter para generar carga."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/solutions/latest/distributed-load-testing-on-aws/create-test-scenario.html",
+      "https://docs.aws.amazon.com/solutions/latest/distributed-load-testing-on-aws/design-considerations.html"
+    ]
+  },
+  {
+    "id": "D1A-028",
+    "domain": 1,
+    "task": "1.2",
+    "type": "multiple",
+    "question": "A platform team wants to give developers fast feedback on CloudFormation templates in every build. The build must fail when a template contains an invalid resource property, and it must also fail when a template violates company rules, such as unencrypted S3 buckets. No resources can be created during these checks. Which TWO actions should the team add to the CodeBuild project? (Choose two.)",
+    "options": {
+      "A": "Deploy each template to a sandbox account, and use AWS Config rules to evaluate the resources.",
+      "B": "Run cfn-guard validate with rules that express the company requirements.",
+      "C": "Run Amazon Inspector enhanced scanning on the repository that stores the templates.",
+      "D": "Run cfn-lint against the templates to check them against the resource specifications.",
+      "E": "Create a change set for each template, and execute it with rollback on failure enabled."
+    },
+    "answer": [
+      "B",
+      "D"
+    ],
+    "explanation": "cfn-lint compara la plantilla con el esquema de los recursos y detecta propiedades no válidas. cfn-guard evalúa reglas propias de la empresa escritas como policy as code. Ambos devuelven un exit code distinto de cero al fallar y no crean recursos.",
+    "why_not": {
+      "A": "Crea recursos y evalúa después del despliegue.",
+      "C": "Enhanced scanning analiza imágenes de contenedor en ECR, no plantillas.",
+      "E": "Ejecutar el change set crea o modifica recursos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-guard.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/best-practices.html"
+    ]
+  },
+  {
+    "id": "D1A-029",
+    "domain": 1,
+    "task": "1.2",
+    "type": "single",
+    "question": "A pipeline must run a system test workflow after each deployment to staging. The workflow starts a data load, waits up to 40 minutes for it to finish, runs three validations in parallel, and retries failed validations. The pipeline must stop if the workflow fails. The company wants to minimize custom orchestration code. Which solution meets these requirements?",
+    "options": {
+      "A": "Add a Lambda invoke action that runs the complete workflow in one function with the maximum timeout.",
+      "B": "Add a CodePipeline Step Functions action that starts an Express state machine that implements the workflow.",
+      "C": "Add an EventBridge rule that starts a Step Functions state machine when the staging stage succeeds.",
+      "D": "Add a CodePipeline Step Functions action that starts a Standard state machine that implements the workflow."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Una máquina de estados Standard ofrece esperas, ramas paralelas y reintentos declarativos, y puede durar mucho más de 40 minutos. La action de CodePipeline sigue la ejecución y falla si esta falla, con lo que el pipeline se detiene.",
+    "why_not": {
+      "A": "Lambda tiene un máximo de 15 minutos por invocación y habría que programar la orquestación.",
+      "B": "Con Express la action termina con éxito en cuanto arranca la ejecución y no espera el resultado, así que un fallo no detendría el pipeline.",
+      "C": "Se ejecuta fuera del pipeline, que seguiría adelante sin conocer el resultado."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-StepFunctions.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html"
+    ]
+  },
+  {
+    "id": "D1A-030",
+    "domain": 1,
+    "task": "1.2",
+    "type": "multiple",
+    "question": "A company wants to verify in its staging pipeline that an application keeps serving requests when Amazon EC2 instances in the Auto Scaling group are stopped. The check must run automatically after each staging deployment, must end immediately if the error rate exceeds a threshold, and must fail the pipeline in that case. Which THREE steps should a DevOps engineer take? (Choose three.)",
+    "options": {
+      "A": "Create an AWS FIS experiment template that stops a percentage of the instances that have a staging tag.",
+      "B": "Create a CloudWatch Synthetics canary with visual monitoring, and compare screenshots before and after the deployment.",
+      "C": "Configure a CloudWatch alarm on the error rate as a stop condition of the experiment template.",
+      "D": "Add an AWS FIS deploy action to the pipeline, and set the experiment template as its input artifact.",
+      "E": "Add a CodeBuild action that starts the experiment, polls its state, and exits with a nonzero code if the state is stopped or failed.",
+      "F": "Configure a stop condition that resumes the experiment when the CloudWatch alarm returns to the OK state."
+    },
+    "answer": [
+      "A",
+      "C",
+      "E"
+    ],
+    "explanation": "El experiment template define el fallo y los targets por tag. La stop condition con una alarma de CloudWatch detiene el experimento en cuanto la tasa de errores supera el umbral. Una action de CodeBuild lo lanza, consulta el estado y traduce `stopped` o `failed` a un exit code distinto de cero, que hace fallar el pipeline.",
+    "why_not": {
+      "B": "Visual monitoring detecta cambios de aspecto; no inyecta fallos ni mide la tolerancia a la pérdida de instancias.",
+      "D": "CodePipeline no tiene una action de despliegue de FIS; se integra mediante CodeBuild, Lambda o Step Functions.",
+      "F": "Un experimento detenido por una stop condition no se puede reanudar."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/fis/latest/userguide/what-is.html",
+      "https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html",
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-valid-providers.html"
+    ]
+  }
+]

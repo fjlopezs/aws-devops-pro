@@ -1,0 +1,1299 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CloudFormation I: templates, funciones, atributos de recurso y helper scripts | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html" class="on" aria-current="page">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="cloudformation-i-templates-funciones-atributos-de-recurso-y-helper-scripts">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</h1>
+<h2 id="1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</h2>
+<p>Este capítulo y el siguiente (&quot;CloudFormation II&quot;) cubren la <strong>task 2.1</strong> del dominio 2 (<em>Configuration Management and IaC</em>, 17 % del examen): definir infraestructura cloud y componentes reutilizables para aprovisionar y administrar sistemas durante su ciclo de vida. CloudFormation es, con diferencia, la herramienta de IaC más preguntada: aparece también en el dominio 1 (pipelines que ejecutan change sets), en el 3 (recuperación en otra Region) y en el 5 (stacks atascados).</p>
+<p>Lo que el examen evalúa de esta primera parte:</p>
+<ul>
+<li>Escribir templates reutilizables entre cuentas y Regions sin valores fijos: parameters, mappings, conditions, SSM parameter types, pseudo parameters.</li>
+<li>Saber <strong>qué atributo de recurso</strong> resuelve cada problema: <code>DependsOn</code>, <code>CreationPolicy</code>, <code>UpdatePolicy</code>, <code>DeletionPolicy</code>, <code>UpdateReplacePolicy</code>, <code>Metadata</code>.</li>
+<li>Coordinar el estado de una instancia con el estado del stack: <code>cfn-init</code>, <code>cfn-signal</code>, <code>cfn-hup</code>, wait conditions.</li>
+<li>Actualizar Auto Scaling groups y alias de Lambda sin caída desde el propio template.</li>
+</ul>
+<h3 id="modelo-mental-para-quien-viene-de-terraform">Modelo mental para quien viene de Terraform</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Concepto en Terraform</th>
+<th>Equivalente en CloudFormation</th>
+<th>Diferencia que importa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Root module + state</td>
+<td>Stack</td>
+<td>El estado lo guarda AWS. No hay backend, ni lock que administrar: un stack admite una sola operación a la vez</td>
+</tr>
+<tr>
+<td><code>terraform plan</code></td>
+<td>Change set</td>
+<td>El change set clásico compara template contra template, <strong>no</strong> contra la realidad. No refresca</td>
+</tr>
+<tr>
+<td><code>terraform apply</code> que falla a medias</td>
+<td>Rollback automático</td>
+<td>Terraform deja lo creado y se detiene. CloudFormation vuelve al estado anterior por defecto</td>
+</tr>
+<tr>
+<td><code>terraform refresh</code> / drift en plan</td>
+<td>Drift detection, operación aparte</td>
+<td>Por defecto, un update no corrige drift de propiedades que no cambiaron en el template</td>
+</tr>
+<tr>
+<td><code>variable</code>, <code>locals</code>, <code>output</code></td>
+<td>Parameters, (no hay locals; se usan mappings y conditions), Outputs</td>
+<td>Las conditions solo dependen de parameters, mappings y pseudo parameters</td>
+</tr>
+<tr>
+<td><code>for_each</code> / <code>count</code></td>
+<td><code>Fn::ForEach</code> (language extensions) y <code>Condition</code></td>
+<td>Sin la extensión no hay bucles</td>
+</tr>
+<tr>
+<td><code>data</code> source</td>
+<td>SSM parameter types, dynamic references, custom resource</td>
+<td>No hay data sources genéricos</td>
+</tr>
+<tr>
+<td><code>module</code></td>
+<td>Nested stack, module del registry, macro, construct de CDK</td>
+<td>Un nested stack es un stack real, con su propio estado</td>
+</tr>
+<tr>
+<td><code>terraform_remote_state</code></td>
+<td><code>Fn::ImportValue</code> o <code>Fn::GetStackOutput</code></td>
+<td><code>ImportValue</code> crea un acoplamiento <strong>fuerte</strong>: bloquea borrar el export</td>
+</tr>
+<tr>
+<td><code>lifecycle.prevent_destroy</code></td>
+<td>Termination protection, stack policy, <code>DeletionPolicy: Retain</code></td>
+<td>Tres mecanismos distintos con alcances distintos</td>
+</tr>
+<tr>
+<td><code>create_before_destroy</code></td>
+<td>Comportamiento por defecto en <em>replacement</em></td>
+<td>CloudFormation crea el nuevo, reapunta dependencias y borra el viejo en la fase de cleanup</td>
+</tr>
+<tr>
+<td><code>ignore_changes</code></td>
+<td>No existe un equivalente general</td>
+<td><code>IgnoreUnmodifiedGroupSizeProperties</code> cubre el caso del ASG</td>
+</tr>
+<tr>
+<td><code>terraform import</code>, <code>moved</code></td>
+<td>Resource import, stack refactoring</td>
+<td>Ver &quot;CloudFormation II&quot;</td>
+</tr>
+<tr>
+<td><code>null_resource</code> + <code>local-exec</code></td>
+<td>Custom resource (Lambda/SNS)</td>
+<td>Debe responder a CloudFormation o el stack se cuelga</td>
+</tr>
+</tbody></table></div>
+<h2 id="2-como-funciona-el-motor">2. Cómo funciona el motor</h2>
+<p>Cuando se llama a <code>CreateStack</code>, <code>UpdateStack</code> o <code>ExecuteChangeSet</code>, CloudFormation:</p>
+<ol>
+<li>Valida la sintaxis del template y los parameters (tipos, <code>AllowedValues</code>, <code>AllowedPattern</code>, existencia de los valores de tipos específicos de AWS).</li>
+<li>Procesa transforms y macros. El resultado es el <strong>processed template</strong>, que es el que cuenta para las quotas.</li>
+<li>Resuelve parameters, mappings, conditions y construye el grafo de dependencias.</li>
+<li>Llama a las APIs de cada servicio <strong>en paralelo</strong> donde el grafo lo permite, con las credenciales del llamante o con las del <em>service role</em>.</li>
+<li>Espera a que cada recurso se <strong>estabilice</strong> (por ejemplo, un <code>AWS::RDS::DBInstance</code> pasa a <code>available</code>, un <code>AWS::ECS::Service</code> alcanza steady state). Este paso explica muchos stacks &quot;colgados&quot;: el recurso existe, pero no llega al estado esperado.</li>
+<li>En updates, si todo salió bien, entra en <code>UPDATE_COMPLETE_CLEANUP_IN_PROGRESS</code> y borra los recursos reemplazados o eliminados.</li>
+</ol>
+<p>CloudFormation es regional. Un stack vive en una Region y una cuenta. Para desplegar en varias se usan StackSets o un pipeline.</p>
+<h3 id="limites-que-conviene-saber">Límites que conviene saber</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Elemento</th>
+<th>Límite</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Recursos por template</td>
+<td>500</td>
+</tr>
+<tr>
+<td>Parameters / Outputs / Mappings por template</td>
+<td>200 / 200 / 200</td>
+</tr>
+<tr>
+<td>Tamaño del valor de un parameter</td>
+<td>4,096 bytes</td>
+</tr>
+<tr>
+<td>Template enviado en la petición (<code>--template-body</code>)</td>
+<td>51,200 bytes</td>
+</tr>
+<tr>
+<td>Template desde S3 (<code>--template-url</code>)</td>
+<td>1 MB</td>
+</tr>
+<tr>
+<td>Description</td>
+<td>1,024 bytes</td>
+</tr>
+<tr>
+<td>Dynamic references por template</td>
+<td>60</td>
+</tr>
+<tr>
+<td>Recursos en una operación con nested stacks</td>
+<td>2,500</td>
+</tr>
+<tr>
+<td>Respuesta de un custom resource</td>
+<td>4,096 bytes</td>
+</tr>
+<tr>
+<td>Longitud del nombre del stack</td>
+<td>128 caracteres</td>
+</tr>
+</tbody></table></div>
+<p>Si el escenario dice &quot;el template supera los 500 recursos&quot; o &quot;supera 51,200 bytes&quot;, las respuestas son distintas: para el primero, dividir en nested stacks o en stacks separados; para el segundo, subir el template a S3 (<code>aws cloudformation deploy --s3-bucket</code>, <code>package</code> o <code>--template-url</code>).</p>
+<h2 id="3-anatomia-de-un-template">3. Anatomía de un template</h2>
+<p><code>Resources</code> es la única sección obligatoria. El orden recomendado:</p>
+<pre><code class="hljs"><span class="hljs-attr">AWSTemplateFormatVersion:</span> <span class="hljs-string">&quot;2010-09-09&quot;</span>   <span class="hljs-comment"># único valor válido</span>
+<span class="hljs-attr">Description:</span> <span class="hljs-string">Capa</span> <span class="hljs-string">web</span> <span class="hljs-string">de</span> <span class="hljs-string">ejemplo</span>
+
+<span class="hljs-attr">Metadata:</span>            <span class="hljs-comment"># datos para herramientas y para la consola</span>
+  <span class="hljs-attr">AWS::CloudFormation::Interface:</span>
+    <span class="hljs-attr">ParameterGroups:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Label:</span> { <span class="hljs-attr">default:</span> <span class="hljs-string">Red</span> }
+        <span class="hljs-attr">Parameters:</span> [<span class="hljs-string">VpcId</span>, <span class="hljs-string">SubnetIds</span>]
+    <span class="hljs-attr">ParameterLabels:</span>
+      <span class="hljs-attr">VpcId:</span> { <span class="hljs-attr">default:</span> <span class="hljs-string">&quot;VPC donde se despliega&quot;</span> }
+
+<span class="hljs-attr">Parameters:</span> {}       <span class="hljs-comment"># entradas</span>
+<span class="hljs-attr">Rules:</span> {}            <span class="hljs-comment"># validación cruzada de parameters</span>
+<span class="hljs-attr">Mappings:</span> {}         <span class="hljs-comment"># tablas estáticas</span>
+<span class="hljs-attr">Conditions:</span> {}       <span class="hljs-comment"># booleanos evaluados antes de crear nada</span>
+<span class="hljs-attr">Transform:</span> []        <span class="hljs-comment"># macros (AWS::Serverless-2016-10-31, AWS::Include, propias)</span>
+<span class="hljs-attr">Hooks:</span> {}            <span class="hljs-comment"># solo blue/green de ECS con CodeDeploy</span>
+<span class="hljs-attr">Resources:</span> {}        <span class="hljs-comment"># obligatorio</span>
+<span class="hljs-attr">Outputs:</span> {}          <span class="hljs-comment"># valores de salida, exportables</span></code></pre>
+<p><code>Metadata</code> a nivel de template <strong>no</strong> protege secretos: cualquiera con <code>cloudformation:GetTemplate</code> lo lee. Lo mismo sucede con <code>Outputs</code>, <code>Description</code> y los valores de parameters sin <code>NoEcho</code>.</p>
+<h3 id="3-1-parameters">3.1 Parameters</h3>
+<pre><code class="hljs"><span class="hljs-attr">Parameters:</span>
+  <span class="hljs-attr">Environment:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>
+    <span class="hljs-attr">AllowedValues:</span> [<span class="hljs-string">dev</span>, <span class="hljs-string">staging</span>, <span class="hljs-string">prod</span>]
+    <span class="hljs-attr">Default:</span> <span class="hljs-string">dev</span>
+  <span class="hljs-attr">VpcCidr:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>
+    <span class="hljs-attr">AllowedPattern:</span> <span class="hljs-string">&#x27;^(\d{1,3}\.){3}\d{1,3}/\d{1,2}$&#x27;</span>
+    <span class="hljs-attr">ConstraintDescription:</span> <span class="hljs-string">Debe</span> <span class="hljs-string">ser</span> <span class="hljs-string">un</span> <span class="hljs-string">CIDR</span> <span class="hljs-string">IPv4,</span> <span class="hljs-string">por</span> <span class="hljs-string">ejemplo</span> <span class="hljs-number">10.20</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">/16</span>
+  <span class="hljs-attr">DesiredCapacity:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">Number</span>
+    <span class="hljs-attr">MinValue:</span> <span class="hljs-number">1</span>
+    <span class="hljs-attr">MaxValue:</span> <span class="hljs-number">20</span>
+    <span class="hljs-attr">Default:</span> <span class="hljs-number">2</span>
+  <span class="hljs-attr">SubnetIds:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">List&lt;AWS::EC2::Subnet::Id&gt;</span>
+  <span class="hljs-attr">DbPassword:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>
+    <span class="hljs-attr">NoEcho:</span> <span class="hljs-literal">true</span>
+    <span class="hljs-attr">MinLength:</span> <span class="hljs-number">12</span></code></pre>
+<p>Tipos disponibles:</p>
+<ul>
+<li><strong>Básicos</strong>: <code>String</code>, <code>Number</code>, <code>List&lt;Number&gt;</code>, <code>CommaDelimitedList</code>.</li>
+<li><strong>Específicos de AWS</strong>: <code>AWS::EC2::AvailabilityZone::Name</code>, <code>AWS::EC2::Image::Id</code>, <code>AWS::EC2::Instance::Id</code>, <code>AWS::EC2::KeyPair::KeyName</code>, <code>AWS::EC2::SecurityGroup::Id</code>, <code>AWS::EC2::SecurityGroup::GroupName</code>, <code>AWS::EC2::Subnet::Id</code>, <code>AWS::EC2::Volume::Id</code>, <code>AWS::EC2::VPC::Id</code>, <code>AWS::Route53::HostedZone::Id</code>, y sus versiones <code>List&lt;...&gt;</code>. CloudFormation comprueba que el valor <strong>existe en la cuenta y Region</strong> del despliegue. Falla antes de crear nada, que es mucho mejor que fallar a mitad del stack.</li>
+<li><strong>SSM parameter types</strong>: ver la sección siguiente.</li>
+</ul>
+<p><code>NoEcho: true</code> enmascara el valor con asteriscos en la consola, la CLI y la API. <strong>No</strong> lo cifra ni lo oculta si se copia a <code>Metadata</code>, <code>Outputs</code> o a una propiedad que luego se lee con el servicio. Para secretos, la respuesta correcta es una dynamic reference a Secrets Manager, no <code>NoEcho</code>.</p>
+<p>En un update se puede usar <code>UsePreviousValue=true</code> para no volver a pasar el valor:</p>
+<pre><code class="hljs">aws cloudformation update-stack <span class="hljs-attr">--stack-name</span> web \
+  <span class="hljs-attr">--use-previous-template</span> \
+  <span class="hljs-attr">--parameters</span> ParameterKey=Environment,UsePreviousValue=<span class="hljs-literal">true</span> \
+               ParameterKey=DesiredCapacity,ParameterValue=4</code></pre>
+<h3 id="3-2-ssm-parameter-types">3.2 SSM parameter types</h3>
+<p>Permiten que el parameter sea el <strong>nombre</strong> de un parámetro de Systems Manager Parameter Store:</p>
+<pre><code class="hljs"><span class="hljs-attr">Parameters:</span>
+  <span class="hljs-comment"># CloudFormation lee el valor en cada create/update</span>
+  <span class="hljs-attr">LatestAmi:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::Parameter::Value&lt;AWS::EC2::Image::Id&gt;</span>
+    <span class="hljs-attr">Default:</span> <span class="hljs-string">/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64</span>
+  <span class="hljs-comment"># Solo comprueba que el nombre existe; el valor lo lee la aplicación</span>
+  <span class="hljs-attr">AppConfigName:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::Parameter::Name</span>
+    <span class="hljs-attr">Default:</span> <span class="hljs-string">/app/prod/config</span>
+
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Server:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::Instance</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ImageId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">LatestAmi</span>        <span class="hljs-comment"># se resuelve al AMI ID, no al nombre</span>
+      <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">t3.micro</span></code></pre>
+<p>Comportamiento que se pregunta:</p>
+<ul>
+<li>El tipo <code>AWS::SSM::Parameter::Value&lt;...&gt;</code> guarda la <strong>clave</strong> y vuelve a leer el valor en <strong>cada operación</strong> del stack, incluso con <code>UsePreviousValue</code>. Por eso una actualización sin cambios en el template puede reemplazar instancias si el AMI &quot;latest&quot; cambió. Si el equipo se queja de reemplazos inesperados, hay que fijar una versión o usar un parámetro propio que se promueve de forma controlada.</li>
+<li>Que cambie el parámetro en SSM <strong>no</strong> dispara un update. Alguien tiene que ejecutarlo: un pipeline, o una regla de EventBridge sobre <code>Parameter Store Change</code> que invoque un proceso.</li>
+<li><code>AllowedValues</code> y <code>AllowedPattern</code> validan el nombre del parámetro, no su valor.</li>
+<li><strong>No</strong> hay soporte para <code>SecureString</code>. Para eso existe la dynamic reference <code>ssm-secure</code>.</li>
+<li>Con change sets, el valor se fija al crear el change set, y ese es el que se ejecuta.</li>
+<li>Un parámetro compartido desde otra cuenta requiere el ARN completo.</li>
+</ul>
+<p>Comparación con Terraform: equivale a <code>data &quot;aws_ssm_parameter&quot;</code>, con la misma consecuencia de cambios por &quot;latest&quot;.</p>
+<h3 id="3-3-mappings">3.3 Mappings</h3>
+<p>Tabla estática de dos niveles, consultada con <code>Fn::FindInMap</code>. Los valores son literales: no se puede usar <code>Ref</code> dentro de un mapping.</p>
+<pre><code class="hljs"><span class="hljs-attr">Mappings:</span>
+  <span class="hljs-attr">EnvConfig:</span>
+    <span class="hljs-attr">dev:</span>  { <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">t3.micro</span>, <span class="hljs-attr">MinSize:</span> <span class="hljs-number">1</span> }
+    <span class="hljs-attr">prod:</span> { <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">m7g.large</span>, <span class="hljs-attr">MinSize:</span> <span class="hljs-number">3</span> }
+
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Lt:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::LaunchTemplate</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">LaunchTemplateData:</span>
+        <span class="hljs-attr">InstanceType:</span> <span class="hljs-type">!FindInMap</span> [<span class="hljs-string">EnvConfig</span>, <span class="hljs-type">!Ref</span> <span class="hljs-string">Environment</span>, <span class="hljs-string">InstanceType</span>]</code></pre>
+<p>Con la transform <code>AWS::LanguageExtensions</code>, <code>FindInMap</code> acepta <code>DefaultValue</code> y más funciones intrínsecas como claves.</p>
+<p>El mapping clásico Region → AMI ID es correcto, pero obliga a mantenerlo. Si el enunciado pide &quot;la menor carga operativa&quot; para usar siempre la AMI más reciente, la respuesta es el SSM parameter público.</p>
+<h3 id="3-4-conditions">3.4 Conditions</h3>
+<p>Se evalúan antes de crear recursos. Solo ven parameters, mappings, pseudo parameters y otras conditions. <strong>No</strong> pueden usar <code>Fn::GetAtt</code> ni leer atributos de recursos.</p>
+<pre><code class="hljs"><span class="hljs-attr">Conditions:</span>
+  <span class="hljs-attr">IsProd:</span> <span class="hljs-type">!Equals</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">Environment</span>, <span class="hljs-string">prod</span>]
+  <span class="hljs-attr">IsPrimary:</span> <span class="hljs-type">!Equals</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">&quot;AWS::Region&quot;</span>, <span class="hljs-string">us-east-1</span>]
+  <span class="hljs-attr">CreateReplica:</span> <span class="hljs-type">!And</span> [<span class="hljs-type">!Condition</span> <span class="hljs-string">IsProd</span>, <span class="hljs-type">!Not</span> [<span class="hljs-type">!Condition</span> <span class="hljs-string">IsPrimary</span>]]
+
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">ReplicaBucket:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::S3::Bucket</span>
+    <span class="hljs-attr">Condition:</span> <span class="hljs-string">CreateReplica</span>            <span class="hljs-comment"># el recurso solo existe si es true</span>
+  <span class="hljs-attr">Db:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::RDS::DBInstance</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Engine:</span> <span class="hljs-string">postgres</span>
+      <span class="hljs-attr">DBInstanceClass:</span> <span class="hljs-type">!If</span> [<span class="hljs-string">IsProd</span>, <span class="hljs-string">db.r6g.large</span>, <span class="hljs-string">db.t4g.micro</span>]
+      <span class="hljs-attr">AllocatedStorage:</span> <span class="hljs-string">&quot;100&quot;</span>
+      <span class="hljs-attr">MultiAZ:</span> <span class="hljs-type">!If</span> [<span class="hljs-string">IsProd</span>, <span class="hljs-literal">true</span>, <span class="hljs-literal">false</span>]
+      <span class="hljs-comment"># AWS::NoValue elimina la propiedad, como null en Terraform</span>
+      <span class="hljs-attr">BackupRetentionPeriod:</span> <span class="hljs-type">!If</span> [<span class="hljs-string">IsProd</span>, <span class="hljs-number">14</span>, <span class="hljs-type">!Ref</span> <span class="hljs-string">&quot;AWS::NoValue&quot;</span>]
+      <span class="hljs-attr">MasterUsername:</span> <span class="hljs-string">appadmin</span>
+      <span class="hljs-attr">ManageMasterUserPassword:</span> <span class="hljs-literal">true</span>
+
+<span class="hljs-attr">Outputs:</span>
+  <span class="hljs-attr">ReplicaBucketName:</span>
+    <span class="hljs-attr">Condition:</span> <span class="hljs-string">CreateReplica</span>
+    <span class="hljs-attr">Value:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">ReplicaBucket</span></code></pre>
+<p>Un cambio <strong>solo</strong> en una condition no se reconoce como un update por sí mismo: tiene que afectar a algún recurso.</p>
+<h3 id="3-5-rules">3.5 Rules</h3>
+<p><code>Rules</code> valida combinaciones de parameters antes de tocar recursos. Lo usan los template constraints de Service Catalog y también funciona en stacks normales.</p>
+<pre><code class="hljs"><span class="hljs-attr">Rules:</span>
+  <span class="hljs-attr">ProdNeedsBigInstance:</span>
+    <span class="hljs-attr">RuleCondition:</span> <span class="hljs-type">!Equals</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">Environment</span>, <span class="hljs-string">prod</span>]
+    <span class="hljs-attr">Assertions:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Assert:</span>
+          <span class="hljs-attr">&quot;Fn::Contains&quot;:</span>
+            <span class="hljs-bullet">-</span> [<span class="hljs-string">m7g.large</span>, <span class="hljs-string">m7g.xlarge</span>]
+            <span class="hljs-bullet">-</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">InstanceType</span>
+        <span class="hljs-attr">AssertDescription:</span> <span class="hljs-string">En</span> <span class="hljs-string">prod</span> <span class="hljs-string">solo</span> <span class="hljs-string">se</span> <span class="hljs-string">permiten</span> <span class="hljs-string">m7g.large</span> <span class="hljs-string">o</span> <span class="hljs-string">m7g.xlarge</span>
+  <span class="hljs-attr">SubnetsInVpc:</span>
+    <span class="hljs-attr">Assertions:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-attr">Assert:</span>
+          <span class="hljs-attr">&quot;Fn::EachMemberEquals&quot;:</span>
+            <span class="hljs-bullet">-</span> <span class="hljs-attr">&quot;Fn::ValueOfAll&quot;:</span> [<span class="hljs-string">&quot;AWS::EC2::Subnet::Id&quot;</span>, <span class="hljs-string">VpcId</span>]
+            <span class="hljs-bullet">-</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">VpcId</span>
+        <span class="hljs-attr">AssertDescription:</span> <span class="hljs-string">Todas</span> <span class="hljs-string">las</span> <span class="hljs-string">subnets</span> <span class="hljs-string">deben</span> <span class="hljs-string">pertenecer</span> <span class="hljs-string">a</span> <span class="hljs-string">la</span> <span class="hljs-string">VPC</span></code></pre>
+<p>Funciones exclusivas de <code>Rules</code>: <code>Fn::Contains</code>, <code>Fn::EachMemberEquals</code>, <code>Fn::EachMemberIn</code>, <code>Fn::RefAll</code>, <code>Fn::ValueOf</code>, <code>Fn::ValueOfAll</code>. El equivalente en Terraform sería un bloque <code>validation</code> o <code>precondition</code>.</p>
+<h3 id="3-6-outputs">3.6 Outputs</h3>
+<pre><code class="hljs"><span class="hljs-attr">Outputs:</span>
+  <span class="hljs-attr">VpcId:</span>
+    <span class="hljs-attr">Description:</span> <span class="hljs-string">VPC</span> <span class="hljs-string">compartida</span>
+    <span class="hljs-attr">Value:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Vpc</span>
+    <span class="hljs-attr">Export:</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;${AWS::StackName}-VpcId&quot;</span></code></pre>
+<p>Sin <code>Export</code>, el output solo se lee con <code>DescribeStacks</code>, desde el stack padre con <code>!GetAtt Child.Outputs.VpcId</code>, o con <code>Fn::GetStackOutput</code>. Con <code>Export</code>, otros stacks de la <strong>misma cuenta y Region</strong> lo leen con <code>Fn::ImportValue</code>. El nombre del export es único por cuenta y Region, y no puede contener <code>Ref</code> ni <code>GetAtt</code> que dependan de un recurso.</p>
+<h3 id="3-7-pseudo-parameters">3.7 Pseudo parameters</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Pseudo parameter</th>
+<th>Valor</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>AWS::AccountId</code></td>
+<td>ID de la cuenta del stack</td>
+</tr>
+<tr>
+<td><code>AWS::Region</code></td>
+<td>Region del stack</td>
+</tr>
+<tr>
+<td><code>AWS::StackName</code> / <code>AWS::StackId</code></td>
+<td>Nombre y ARN del stack</td>
+</tr>
+<tr>
+<td><code>AWS::Partition</code></td>
+<td><code>aws</code>, <code>aws-cn</code>, <code>aws-us-gov</code></td>
+</tr>
+<tr>
+<td><code>AWS::URLSuffix</code></td>
+<td>Normalmente <code>amazonaws.com</code></td>
+</tr>
+<tr>
+<td><code>AWS::NotificationARNs</code></td>
+<td>Lista de topics SNS de notificación del stack</td>
+</tr>
+<tr>
+<td><code>AWS::NoValue</code></td>
+<td>Elimina la propiedad cuando se usa en <code>Fn::If</code></td>
+</tr>
+</tbody></table></div>
+<p>Un template portable construye ARNs con <code>!Sub &quot;arn:${AWS::Partition}:s3:::${Bucket}&quot;</code> y nunca fija el account ID.</p>
+<h2 id="4-funciones-intrinsecas">4. Funciones intrínsecas</h2>
+<p>Se usan en propiedades de recursos, outputs, atributos <code>Metadata</code> y <code>UpdatePolicy</code>, y (algunas) en conditions. No sirven en cualquier lugar: por ejemplo, no se pueden usar en el nombre lógico de un recurso ni en <code>Parameters</code>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Función</th>
+<th>Para qué</th>
+<th>Detalle que se pregunta</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Ref</code></td>
+<td>Valor de un parameter o ID físico de un recurso</td>
+<td>Lo que devuelve depende del tipo: en <code>AWS::EC2::Instance</code> el ID, en <code>AWS::S3::Bucket</code> el nombre, en <code>AWS::ElasticLoadBalancingV2::LoadBalancer</code> el ARN, en <code>AWS::IAM::Role</code> el nombre</td>
+</tr>
+<tr>
+<td><code>Fn::GetAtt</code></td>
+<td>Atributo de un recurso</td>
+<td><code>!GetAtt Role.Arn</code>, <code>!GetAtt Alb.DNSName</code></td>
+</tr>
+<tr>
+<td><code>Fn::Sub</code></td>
+<td>Interpolar cadenas</td>
+<td><code>${!Literal}</code> escapa. Admite un mapa de variables como segundo argumento</td>
+</tr>
+<tr>
+<td><code>Fn::Join</code></td>
+<td>Unir lista con delimitador</td>
+<td>Útil cuando la entrada es una lista</td>
+</tr>
+<tr>
+<td><code>Fn::Split</code> / <code>Fn::Select</code></td>
+<td>Partir cadena / elegir por índice</td>
+<td><code>!Select [0, !Split [&quot;/&quot;, !Ref Arn]]</code></td>
+</tr>
+<tr>
+<td><code>Fn::GetAZs</code></td>
+<td>AZs de una Region</td>
+<td>Devuelve las AZs con default subnet cuando existe una default VPC; si no hay default VPC, todas</td>
+</tr>
+<tr>
+<td><code>Fn::Cidr</code></td>
+<td>Generar bloques CIDR</td>
+<td><code>!Cidr [!GetAtt Vpc.CidrBlock, 6, 8]</code> crea 6 bloques /24 (8 bits de host)</td>
+</tr>
+<tr>
+<td><code>Fn::FindInMap</code></td>
+<td>Leer mapping</td>
+<td>Dos claves</td>
+</tr>
+<tr>
+<td><code>Fn::Base64</code></td>
+<td>Codificar</td>
+<td>Casi siempre para <code>UserData</code></td>
+</tr>
+<tr>
+<td><code>Fn::ImportValue</code></td>
+<td>Leer un export</td>
+<td>Misma cuenta y Region. Referencia fuerte</td>
+</tr>
+<tr>
+<td><code>Fn::GetStackOutput</code></td>
+<td>Leer un output de otro stack</td>
+<td>Función reciente. Referencia débil, admite cross-account y cross-Region, no necesita <code>Export</code></td>
+</tr>
+<tr>
+<td><code>Fn::If</code>, <code>Equals</code>, <code>And</code>, <code>Or</code>, <code>Not</code></td>
+<td>Lógica</td>
+<td><code>If</code> se usa en Resources y Outputs; las demás, en Conditions</td>
+</tr>
+<tr>
+<td><code>Fn::Transform</code></td>
+<td>Invocar una macro en un punto del template</td>
+<td><code>AWS::Include</code> para insertar snippets desde S3</td>
+</tr>
+<tr>
+<td><code>Fn::ForEach</code></td>
+<td>Bucles</td>
+<td>Requiere <code>AWS::LanguageExtensions</code></td>
+</tr>
+<tr>
+<td><code>Fn::Length</code>, <code>Fn::ToJsonString</code></td>
+<td>Longitud de lista, objeto a JSON</td>
+<td>Requieren <code>AWS::LanguageExtensions</code></td>
+</tr>
+</tbody></table></div>
+<p>En YAML no se pueden anidar dos formas cortas en la misma línea sin separación (<code>!Base64 !Sub</code> es inválido en una línea). Se escribe:</p>
+<pre><code class="hljs"><span class="hljs-attr">UserData:</span>
+  <span class="hljs-attr">Fn::Base64:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">|
+    #!/bin/bash
+    echo &quot;stack ${AWS::StackName}&quot;
+    echo &quot;variable de shell ${!HOME}&quot;   # ${!X} evita que Sub la interprete</span></code></pre>
+<h3 id="4-1-fn-importvalue-frente-a-fn-getstackoutput">4.1 <code>Fn::ImportValue</code> frente a <code>Fn::GetStackOutput</code></h3>
+<p><code>ImportValue</code> es la que asume el examen. Sus consecuencias:</p>
+<ul>
+<li>El stack productor <strong>no puede</strong> borrar el output exportado ni cambiar su valor mientras otro lo importe. El update falla con un mensaje del tipo <code>Export X cannot be updated as it is in use by Y</code>.</li>
+<li>Para saber quién lo usa: <code>aws cloudformation list-imports --export-name NetworkVpcId</code>.</li>
+<li>Para cambiarlo: crear un segundo export con otro nombre, migrar los consumidores y retirar el primero. O sustituir temporalmente <code>ImportValue</code> por el valor literal en los consumidores.</li>
+<li>No cruza cuentas ni Regions. Para eso, históricamente: Parameter Store, custom resource, o parámetros de StackSet con overrides.</li>
+</ul>
+<p><code>Fn::GetStackOutput</code> resuelve el valor al crear o actualizar el stack, sin acoplamiento: el productor puede cambiar o desaparecer. Es la diferencia entre <code>terraform_remote_state</code> (débil) y un vínculo con integridad referencial.</p>
+<p><strong>Estado actual</strong>: <code>Fn::GetStackOutput</code> es nueva. Si una pregunta del examen descarta compartir valores entre Regions con exports, la premisa sigue siendo correcta: los exports no cruzan Regions.</p>
+<h3 id="4-2-language-extensions">4.2 Language extensions</h3>
+<pre><code class="hljs"><span class="hljs-attr">AWSTemplateFormatVersion:</span> <span class="hljs-string">&quot;2010-09-09&quot;</span>
+<span class="hljs-attr">Transform:</span> <span class="hljs-string">AWS::LanguageExtensions</span>
+<span class="hljs-attr">Parameters:</span>
+  <span class="hljs-attr">QueueNames:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">CommaDelimitedList</span>
+    <span class="hljs-attr">Default:</span> <span class="hljs-string">Orders,Invoices,Refunds</span>
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Fn::ForEach::Queues:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">QueueName</span>                 <span class="hljs-comment"># variable del bucle</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">QueueNames</span>           <span class="hljs-comment"># colección</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-string">${QueueName}Queue:</span>        <span class="hljs-comment"># logical ID generado</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SQS::Queue</span>
+        <span class="hljs-attr">Properties:</span>
+          <span class="hljs-attr">QueueName:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;${AWS::StackName}-${QueueName}&quot;</span>
+          <span class="hljs-attr">RedrivePolicy:</span>
+            <span class="hljs-attr">Fn::ToJsonString:</span>
+              <span class="hljs-attr">maxReceiveCount:</span> <span class="hljs-number">5</span>
+              <span class="hljs-attr">deadLetterTargetArn:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">Dlq.Arn</span>
+  <span class="hljs-attr">Dlq:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SQS::Queue</span></code></pre>
+<p>El <code>ToJsonString</code> del ejemplo ilustra la sintaxis; <code>RedrivePolicy</code> ya admite un objeto JSON sin conversión. Los usos reales son propiedades que exigen una cadena JSON, como <code>DashboardBody</code> de <code>AWS::CloudWatch::Dashboard</code>.</p>
+<p>Reglas prácticas:</p>
+<ul>
+<li>Los logical IDs generados deben ser alfanuméricos. Quitar un elemento de la colección <strong>borra</strong> ese recurso, igual que con <code>for_each</code> en Terraform.</li>
+<li>Si se combina con SAM, <code>AWS::LanguageExtensions</code> va <strong>antes</strong> de <code>AWS::Serverless-2016-10-31</code>.</li>
+<li><code>Fn::ForEach</code> se puede usar en Resources, Conditions, Outputs y propiedades de recursos.</li>
+<li>Es una transform, por lo que crear o actualizar el stack de forma directa exige <code>CAPABILITY_AUTO_EXPAND</code> o pasar por un change set.</li>
+</ul>
+<h2 id="5-transforms-y-macros">5. Transforms y macros</h2>
+<p>Una <strong>macro</strong> procesa el template antes del despliegue. Hay dos hospedadas por AWS que se preguntan mucho:</p>
+<ul>
+<li><code>AWS::Serverless-2016-10-31</code>: convierte recursos SAM en CloudFormation.</li>
+<li><code>AWS::Include</code>: inserta un fragmento guardado en S3, a nivel de template o dentro de una sección con <code>Fn::Transform</code>. Cambiar el fragmento en S3 <strong>no</strong> actualiza los stacks: hay que actualizar el stack para que lo relea.</li>
+</ul>
+<p>Una macro propia es una Lambda registrada con <code>AWS::CloudFormation::Macro</code>:</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">TagMacro:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudFormation::Macro</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">AddMandatoryTags</span>
+      <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">TagMacroFunction.Arn</span></code></pre>
+<p>La función recibe el fragmento y devuelve el fragmento transformado:</p>
+<pre><code class="hljs"><span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    fragment = event[<span class="hljs-string">&quot;fragment&quot;</span>]                 <span class="hljs-comment"># template completo o sección</span>
+    <span class="hljs-keyword">for</span> res <span class="hljs-keyword">in</span> fragment.<span class="hljs-title function_ invoke__">get</span>(<span class="hljs-string">&quot;Resources&quot;</span>, {}).<span class="hljs-title function_ invoke__">values</span>():
+        <span class="hljs-keyword">if</span> res[<span class="hljs-string">&quot;Type&quot;</span>] == <span class="hljs-string">&quot;AWS::S3::Bucket&quot;</span>:
+            tags = res.<span class="hljs-title function_ invoke__">setdefault</span>(<span class="hljs-string">&quot;Properties&quot;</span>, {}).<span class="hljs-title function_ invoke__">setdefault</span>(<span class="hljs-string">&quot;Tags&quot;</span>, [])
+            tags.<span class="hljs-title function_ invoke__">append</span>({<span class="hljs-string">&quot;Key&quot;</span>: <span class="hljs-string">&quot;CostCenter&quot;</span>,
+                         <span class="hljs-string">&quot;Value&quot;</span>: event[<span class="hljs-string">&quot;templateParameterValues&quot;</span>][<span class="hljs-string">&quot;CostCenter&quot;</span>]})
+    <span class="hljs-keyword">return</span> {
+        <span class="hljs-string">&quot;requestId&quot;</span>: event[<span class="hljs-string">&quot;requestId&quot;</span>],         <span class="hljs-comment"># debe coincidir</span>
+        <span class="hljs-string">&quot;status&quot;</span>: <span class="hljs-string">&quot;success&quot;</span>,                      <span class="hljs-comment"># cualquier otro valor es error</span>
+        <span class="hljs-string">&quot;fragment&quot;</span>: fragment,
+    }</code></pre>
+<p>Puntos de examen:</p>
+<ul>
+<li>La macro debe existir en la <strong>misma Region</strong> que el stack que la usa. En otras cuentas, se necesita permiso para invocar la función o desplegar la macro en cada cuenta.</li>
+<li>Un template no puede definir y usar la misma macro.</li>
+<li>Se requiere <code>CAPABILITY_AUTO_EXPAND</code> si se crea o actualiza sin revisar un change set. La recomendación es usar change set para <strong>ver</strong> el resultado expandido.</li>
+<li>Las macros se ejecutan con sus propios permisos (los de la Lambda). Un usuario que puede usarlas no necesita esos permisos.</li>
+<li>Las dynamic references no se resuelven antes de la transform: la macro ve la cadena <code>{{resolve:...}}</code>.</li>
+</ul>
+<p>Diferencia con un custom resource: la macro <strong>transforma el template</strong> antes de desplegar; el custom resource <strong>ejecuta lógica durante</strong> el despliegue como si fuera un recurso.</p>
+<h2 id="6-atributos-de-recurso">6. Atributos de recurso</h2>
+<h3 id="6-1-dependson">6.1 DependsOn</h3>
+<p>CloudFormation infiere dependencias de <code>Ref</code>, <code>Fn::GetAtt</code> y <code>Fn::Sub</code>. <code>DependsOn</code> se usa cuando la relación no aparece en propiedades. El borrado sigue el orden inverso.</p>
+<p>Casos en los que <strong>hace falta</strong>:</p>
+<ul>
+<li>Recursos con IP pública o rutas al Internet Gateway deben esperar al <code>AWS::EC2::VPCGatewayAttachment</code> (Auto Scaling group, instancias, ELB, Elastic IP, RDS en VPC con endpoint público, ruta al IGW).</li>
+<li>Un <code>AWS::ECS::Service</code> que depende de que exista el listener del load balancer o la capacidad del ASG.</li>
+<li>Un recurso que asume un role cuya policy está en un <code>AWS::IAM::Policy</code> aparte: sin <code>DependsOn</code> sobre la policy, el servicio arranca antes de que los permisos existan.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">PublicRoute:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::Route</span>
+    <span class="hljs-attr">DependsOn:</span> <span class="hljs-string">GatewayAttachment</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">RouteTableId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PublicRt</span>
+      <span class="hljs-attr">DestinationCidrBlock:</span> <span class="hljs-number">0.0</span><span class="hljs-number">.0</span><span class="hljs-number">.0</span><span class="hljs-string">/0</span>
+      <span class="hljs-attr">GatewayId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Igw</span></code></pre>
+<p><code>DependsOn</code> espera a que el recurso esté en <code>CREATE_COMPLETE</code>. Eso <strong>no</strong> significa que la aplicación dentro de una instancia esté lista. Para eso existe <code>CreationPolicy</code>.</p>
+<h3 id="6-2-creationpolicy">6.2 CreationPolicy</h3>
+<p>Retiene el recurso en <code>CREATE_IN_PROGRESS</code> hasta recibir un número de señales de éxito o agotar el tiempo.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">WebAsg:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AutoScaling::AutoScalingGroup</span>
+    <span class="hljs-attr">CreationPolicy:</span>
+      <span class="hljs-attr">ResourceSignal:</span>
+        <span class="hljs-attr">Count:</span> <span class="hljs-number">3</span>              <span class="hljs-comment"># por defecto 1</span>
+        <span class="hljs-attr">Timeout:</span> <span class="hljs-string">PT15M</span>        <span class="hljs-comment"># por defecto PT5M, máximo 12 horas</span>
+      <span class="hljs-attr">AutoScalingCreationPolicy:</span>
+        <span class="hljs-attr">MinSuccessfulInstancesPercent:</span> <span class="hljs-number">100</span></code></pre>
+<ul>
+<li>Soportada en <code>AWS::AutoScaling::AutoScalingGroup</code>, <code>AWS::EC2::Instance</code>, <code>AWS::CloudFormation::WaitCondition</code> y <code>AWS::AppStream::Fleet</code>.</li>
+<li>Solo actúa en la <strong>creación</strong>. Para updates del ASG se usa <code>UpdatePolicy</code> con <code>WaitOnResourceSignals</code>.</li>
+<li>Si no llegan las señales, el recurso pasa a <code>CREATE_FAILED</code> y el stack hace rollback.</li>
+</ul>
+<h3 id="6-3-waitcondition-y-waitconditionhandle">6.3 WaitCondition y WaitConditionHandle</h3>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Handle:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudFormation::WaitConditionHandle</span>
+  <span class="hljs-attr">Wait:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::CloudFormation::WaitCondition</span>
+    <span class="hljs-attr">DependsOn:</span> <span class="hljs-string">Instance</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Handle:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Handle</span>     <span class="hljs-comment"># !Ref devuelve una presigned URL de S3</span>
+      <span class="hljs-attr">Count:</span> <span class="hljs-number">1</span>
+      <span class="hljs-attr">Timeout:</span> <span class="hljs-string">&quot;1800&quot;</span>         <span class="hljs-comment"># segundos, máximo 43200</span>
+<span class="hljs-attr">Outputs:</span>
+  <span class="hljs-attr">Data:</span>
+    <span class="hljs-attr">Value:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">Wait.Data</span>  <span class="hljs-comment"># JSON con los datos de cada señal</span></code></pre>
+<p>Diferencias que deciden la respuesta:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Necesidad</th>
+<th>Usar</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Esperar a que instancias EC2 o un ASG estén configurados</td>
+<td><code>CreationPolicy</code> (recomendación de AWS)</td>
+</tr>
+<tr>
+<td>Esperar a un proceso <strong>externo</strong> al stack, por ejemplo un servidor on-premises o un pipeline</td>
+<td><code>WaitCondition</code> con handle</td>
+</tr>
+<tr>
+<td>Recibir datos en la señal y usarlos en outputs</td>
+<td><code>WaitCondition</code> (<code>Data</code>)</td>
+</tr>
+<tr>
+<td>Ejecutar lógica y usar su resultado como atributo</td>
+<td>Custom resource</td>
+</tr>
+</tbody></table></div>
+<p>El handle es una presigned URL, por lo que quien envía la señal no necesita credenciales de AWS. Una wait condition no se vuelve a usar en updates: para una nueva espera hace falta un handle nuevo (cambiar el logical ID).</p>
+<h3 id="6-4-updatepolicy">6.4 UpdatePolicy</h3>
+<p>Controla cómo se actualizan ciertos recursos. Soporta Auto Scaling groups, alias de Lambda, ElastiCache replication groups, dominios de OpenSearch y AppStream fleets.</p>
+<p><strong>Sin <code>UpdatePolicy</code>, cambiar el launch template de un ASG no reemplaza las instancias existentes</strong>: solo las nuevas usan la configuración nueva. Es una de las preguntas más repetidas: &quot;se actualizó el stack con la nueva AMI, terminó en UPDATE_COMPLETE, pero las instancias siguen con la AMI antigua&quot;.</p>
+<h4 id="autoscalingrollingupdate">AutoScalingRollingUpdate</h4>
+<p>Reemplaza instancias por lotes dentro del <strong>mismo</strong> ASG.</p>
+<pre><code class="hljs">  <span class="hljs-attr">WebAsg:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::AutoScaling::AutoScalingGroup</span>
+    <span class="hljs-attr">CreationPolicy:</span>
+      <span class="hljs-attr">ResourceSignal:</span> { <span class="hljs-attr">Count:</span> <span class="hljs-number">4</span>, <span class="hljs-attr">Timeout:</span> <span class="hljs-string">PT15M</span> }
+    <span class="hljs-attr">UpdatePolicy:</span>
+      <span class="hljs-attr">AutoScalingRollingUpdate:</span>
+        <span class="hljs-attr">MinInstancesInService:</span> <span class="hljs-number">4</span>          <span class="hljs-comment"># por defecto 0</span>
+        <span class="hljs-attr">MaxBatchSize:</span> <span class="hljs-number">2</span>                   <span class="hljs-comment"># por defecto 1</span>
+        <span class="hljs-attr">PauseTime:</span> <span class="hljs-string">PT15M</span>                  <span class="hljs-comment"># máximo PT1H</span>
+        <span class="hljs-attr">WaitOnResourceSignals:</span> <span class="hljs-literal">true</span>       <span class="hljs-comment"># por defecto false</span>
+        <span class="hljs-attr">MinSuccessfulInstancesPercent:</span> <span class="hljs-number">100</span>
+        <span class="hljs-attr">SuspendProcesses:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">HealthCheck</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">ReplaceUnhealthy</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">AZRebalance</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">AlarmNotification</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-string">ScheduledActions</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">MinSize:</span> <span class="hljs-string">&quot;4&quot;</span>
+      <span class="hljs-attr">MaxSize:</span> <span class="hljs-string">&quot;8&quot;</span>                        <span class="hljs-comment"># debe dejar sitio para el lote</span>
+      <span class="hljs-attr">DesiredCapacity:</span> <span class="hljs-string">&quot;4&quot;</span>
+      <span class="hljs-attr">VPCZoneIdentifier:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">SubnetIds</span>
+      <span class="hljs-attr">TargetGroupARNs:</span> [<span class="hljs-type">!Ref</span> <span class="hljs-string">WebTg</span>]
+      <span class="hljs-attr">HealthCheckType:</span> <span class="hljs-string">ELB</span>
+      <span class="hljs-attr">LaunchTemplate:</span>
+        <span class="hljs-attr">LaunchTemplateId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">WebLt</span>
+        <span class="hljs-attr">Version:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">WebLt.LatestVersionNumber</span></code></pre>
+<p>Detalles:</p>
+<ul>
+<li>Se dispara cuando cambian el launch template o launch configuration, <code>VPCZoneIdentifier</code> o el placement group, o cuando hay instancias que no coinciden con la configuración vigente.</li>
+<li><code>WaitOnResourceSignals: true</code> hace que CloudFormation espere una señal de éxito por instancia nueva durante <code>PauseTime</code>. Sin él, <code>PauseTime</code> es solo una pausa ciega.</li>
+<li><code>MinInstancesInService: 0</code> (el valor por defecto) permite que el lote deje el servicio sin instancias. Debe ser menor que <code>MaxSize</code>.</li>
+<li>No lanza antes de terminar: termina, lanza, espera la señal.</li>
+<li><code>SuspendProcesses</code> evita que Auto Scaling interfiera (por ejemplo, un scheduled action que cambia la capacidad en medio del update). No conviene suspender <code>Launch</code> ni <code>Terminate</code>, porque el update los necesita.</li>
+<li>Se usa <code>Version: !GetAtt Lt.LatestVersionNumber</code> y no <code>$Latest</code>: con <code>$Latest</code> el valor en el template no cambia, y CloudFormation no detecta cambio alguno.</li>
+</ul>
+<h4 id="autoscalingreplacingupdate">AutoScalingReplacingUpdate</h4>
+<p>Crea un <strong>ASG nuevo</strong> completo, espera sus señales y luego borra el viejo. Es un patrón inmutable.</p>
+<pre><code class="hljs">    <span class="hljs-attr">CreationPolicy:</span>                 <span class="hljs-comment"># aquí sí actúa, porque se crea un ASG</span>
+      <span class="hljs-attr">ResourceSignal:</span> { <span class="hljs-attr">Count:</span> <span class="hljs-number">4</span>, <span class="hljs-attr">Timeout:</span> <span class="hljs-string">PT15M</span> }
+      <span class="hljs-attr">AutoScalingCreationPolicy:</span> { <span class="hljs-attr">MinSuccessfulInstancesPercent:</span> <span class="hljs-number">100</span> }
+    <span class="hljs-attr">UpdatePolicy:</span>
+      <span class="hljs-attr">AutoScalingReplacingUpdate:</span>
+        <span class="hljs-attr">WillReplace:</span> <span class="hljs-literal">true</span></code></pre>
+<p>Si las señales fallan, CloudFormation borra el ASG nuevo y <strong>conserva el viejo intacto</strong>: rollback muy rápido. A cambio, necesita el doble de capacidad durante el cambio. Si se especifican las dos políticas, manda <code>WillReplace: true</code>.</p>
+<h4 id="autoscalingscheduledaction">AutoScalingScheduledAction</h4>
+<pre><code class="hljs">    <span class="hljs-attr">UpdatePolicy:</span>
+      <span class="hljs-attr">AutoScalingScheduledAction:</span>
+        <span class="hljs-attr">IgnoreUnmodifiedGroupSizeProperties:</span> <span class="hljs-literal">true</span></code></pre>
+<p>Evita que un update del stack devuelva <code>MinSize</code>, <code>MaxSize</code> y <code>DesiredCapacity</code> a los valores del template cuando una scheduled action los cambió. Síntoma típico: &quot;cada despliegue durante la hora pico reduce la flota&quot;.</p>
+<h4 id="autoscalinginstancerefresh">AutoScalingInstanceRefresh</h4>
+<p><strong>Estado actual</strong>: política nueva que delega en EC2 Auto Scaling <em>instance refresh</em>. Ofrece <code>Strategy</code> (<code>Rolling</code> o <code>ReplaceRootVolume</code>), <code>MinHealthyPercentage</code>, <code>MaxHealthyPercentage</code>, <code>BakeTime</code>, checkpoints y <code>AlarmSpecification</code>. A diferencia del rolling update clásico, puede lanzar antes de terminar. No se combina con <code>AutoScalingRollingUpdate</code> ni admite <code>cfn-signal</code>. El examen puede seguir asumiendo solo las políticas anteriores.</p>
+<h4 id="codedeploylambdaaliasupdate">CodeDeployLambdaAliasUpdate</h4>
+<p>Hace que un cambio de versión en un alias de Lambda se despliegue con CodeDeploy en modo canary o linear.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Alias:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Lambda::Alias</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">FunctionName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Fn</span>
+      <span class="hljs-attr">FunctionVersion:</span> <span class="hljs-type">!GetAtt</span> <span class="hljs-string">FnVersion.Version</span>
+      <span class="hljs-attr">Name:</span> <span class="hljs-string">live</span>
+    <span class="hljs-attr">UpdatePolicy:</span>
+      <span class="hljs-attr">CodeDeployLambdaAliasUpdate:</span>
+        <span class="hljs-attr">ApplicationName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CdApp</span>
+        <span class="hljs-attr">DeploymentGroupName:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">CdGroup</span>
+        <span class="hljs-attr">BeforeAllowTrafficHook:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PreHook</span>
+        <span class="hljs-attr">AfterAllowTrafficHook:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PostHook</span></code></pre>
+<p>Los nombres de los hooks aquí (<code>BeforeAllowTrafficHook</code>, <code>AfterAllowTrafficHook</code>) difieren de los de SAM (<code>PreTraffic</code>, <code>PostTraffic</code>), aunque el resultado es el mismo. Con SAM, <code>AutoPublishAlias</code> y <code>DeploymentPreference</code> generan todo esto.</p>
+<h4 id="tabla-de-eleccion-para-asg">Tabla de elección para ASG</h4>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>El escenario dice</th>
+<th>Elige</th>
+<th>Por qué no la otra</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>&quot;Actualizar por lotes manteniendo N instancias, sin duplicar costo&quot;</td>
+<td><code>AutoScalingRollingUpdate</code></td>
+<td>Replacing duplica capacidad</td>
+</tr>
+<tr>
+<td>&quot;Si falla, volver de inmediato a la flota anterior intacta&quot;</td>
+<td><code>AutoScalingReplacingUpdate</code> + <code>CreationPolicy</code></td>
+<td>Rolling ya terminó instancias viejas</td>
+</tr>
+<tr>
+<td>&quot;El despliegue marca éxito aunque la app no arranca&quot;</td>
+<td><code>WaitOnResourceSignals: true</code> + <code>cfn-signal</code></td>
+<td>Sin señales, CloudFormation solo ve que la instancia se lanzó</td>
+</tr>
+<tr>
+<td>&quot;Los updates deshacen la capacidad de scheduled actions&quot;</td>
+<td><code>IgnoreUnmodifiedGroupSizeProperties</code></td>
+<td>Quitar <code>DesiredCapacity</code> del template no protege <code>MinSize</code>/<code>MaxSize</code></td>
+</tr>
+<tr>
+<td>&quot;Cambio de tráfico por porcentaje con rollback por alarma&quot;</td>
+<td>CodeDeploy (blue/green)</td>
+<td>Ninguna <code>UpdatePolicy</code> de ASG cambia pesos de tráfico</td>
+</tr>
+</tbody></table></div>
+<h3 id="6-5-deletionpolicy">6.5 DeletionPolicy</h3>
+<p>Qué hacer con el recurso cuando se borra el stack o se <strong>quita del template</strong>.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Valor</th>
+<th>Efecto</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Delete</code></td>
+<td>Borra. Es el valor por defecto en general</td>
+</tr>
+<tr>
+<td><code>Retain</code></td>
+<td>Lo deja en la cuenta, fuera de CloudFormation</td>
+</tr>
+<tr>
+<td><code>RetainExceptOnCreate</code></td>
+<td>Como <code>Retain</code>, salvo que falle la operación que lo <strong>creó</strong>: en ese rollback lo borra. Evita huérfanos</td>
+</tr>
+<tr>
+<td><code>Snapshot</code></td>
+<td>Toma un snapshot final y borra</td>
+</tr>
+</tbody></table></div>
+<ul>
+<li><code>Snapshot</code> está soportado en <code>AWS::EC2::Volume</code>, <code>AWS::RDS::DBInstance</code>, <code>AWS::RDS::DBCluster</code>, <code>AWS::ElastiCache::CacheCluster</code>, <code>AWS::ElastiCache::ReplicationGroup</code>, <code>AWS::Redshift::Cluster</code>, <code>AWS::Neptune::DBCluster</code> y <code>AWS::DocDB::DBCluster</code>. <strong>No</strong> en DynamoDB, EFS ni S3.</li>
+<li>El valor por defecto es <code>Snapshot</code> para <code>AWS::RDS::DBCluster</code> y para <code>AWS::RDS::DBInstance</code> sin <code>DBClusterIdentifier</code>.</li>
+<li>Un bucket S3 con objetos no se puede borrar: el stack termina en <code>DELETE_FAILED</code>. Opciones: vaciarlo antes con un custom resource, o <code>Retain</code>.</li>
+<li><strong>No</strong> se aplica cuando el recurso se reemplaza durante un update. Para eso está la siguiente.</li>
+</ul>
+<h3 id="6-6-updatereplacepolicy">6.6 UpdateReplacePolicy</h3>
+<p>Qué hacer con el recurso <strong>viejo</strong> cuando un update lo reemplaza. Valores: <code>Delete</code> (por defecto), <code>Retain</code>, <code>Snapshot</code>.</p>
+<pre><code class="hljs">  <span class="hljs-attr">Db:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::RDS::DBInstance</span>
+    <span class="hljs-attr">DeletionPolicy:</span> <span class="hljs-string">Snapshot</span>          <span class="hljs-comment"># borrado del stack o del recurso</span>
+    <span class="hljs-attr">UpdateReplacePolicy:</span> <span class="hljs-string">Snapshot</span>     <span class="hljs-comment"># reemplazo durante un update</span>
+    <span class="hljs-attr">Properties:</span> { }</code></pre>
+<p>Escenario típico: &quot;un cambio en <code>DBName</code> reemplazó la base de datos y se perdieron los datos, aunque tenía <code>DeletionPolicy: Retain</code>&quot;. La causa es que faltaba <code>UpdateReplacePolicy</code>. cfn-lint avisa cuando se define una sin la otra.</p>
+<p>Recuperar datos tras el reemplazo no es automático: el recurso nuevo nace vacío. Hay que restaurar desde el snapshot (<code>DBSnapshotIdentifier</code>).</p>
+<h3 id="6-7-metadata">6.7 Metadata</h3>
+<p>Asocia datos JSON a un recurso. Lo usan <code>cfn-init</code> (<code>AWS::CloudFormation::Init</code>), cfn-lint, cdk-nag y Guard. Un truco útil: cuando un cambio no se reconoce (&quot;No updates are to be performed&quot;), modificar un valor de <code>Metadata</code> hace que el update proceda.</p>
+<h2 id="7-helper-scripts">7. Helper scripts</h2>
+<p>Son utilidades de Python instaladas en <code>/opt/aws/bin</code> en Amazon Linux. En otras distribuciones se instala el paquete <code>aws-cfn-bootstrap</code>; en Windows, un MSI o la AMI oficial.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Script</th>
+<th>Función</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>cfn-init</code></td>
+<td>Lee <code>AWS::CloudFormation::Init</code> y configura la instancia: paquetes, grupos, usuarios, archivos, comandos, servicios</td>
+</tr>
+<tr>
+<td><code>cfn-signal</code></td>
+<td>Envía éxito o fallo a un <code>CreationPolicy</code>, <code>UpdatePolicy</code> o <code>WaitCondition</code></td>
+</tr>
+<tr>
+<td><code>cfn-hup</code></td>
+<td>Daemon que detecta cambios en el metadata y ejecuta acciones</td>
+</tr>
+<tr>
+<td><code>cfn-get-metadata</code></td>
+<td>Imprime el metadata del recurso, para depurar o usar en scripts</td>
+</tr>
+</tbody></table></div>
+<p>La razón de existir: el <code>UserData</code> corre <strong>una sola vez</strong>, en el primer arranque, y es un script imperativo. <code>cfn-init</code> es declarativo e idempotente, y <code>cfn-hup</code> permite actualizar una instancia <strong>sin reemplazarla</strong> cuando cambia el metadata.</p>
+<p>Los scripts no necesitan credenciales de IAM para leer el metadata de su propio stack: CloudFormation valida que la instancia pertenece al stack. Sí necesitan <strong>salida de red</strong> al endpoint de CloudFormation (NAT, o interface endpoint <code>com.amazonaws.&lt;region&gt;.cloudformation</code>). Con wait conditions, además, alcance a S3.</p>
+<h3 id="7-1-secciones-de-aws-cloudformation-init">7.1 Secciones de AWS::CloudFormation::Init</h3>
+<p><code>cfn-init</code> procesa las secciones en este orden fijo dentro de cada config:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph P1[&quot;Sistema&quot;]
+    direction TB
+    A[&quot;packages&quot;] --&gt; B[&quot;groups&quot;] --&gt; C[&quot;users&quot;]
+  end
+  subgraph P2[&quot;Contenido&quot;]
+    direction TB
+    D[&quot;sources&quot;] --&gt; E[&quot;files&quot;]
+  end
+  subgraph P3[&quot;Ejecución&quot;]
+    direction TB
+    F[&quot;commands&quot;] --&gt; G[&quot;services&quot;]
+  end
+  P1 --&gt; P2 --&gt; P3</pre></div>
+<p>Consecuencia: si un comando tiene que ejecutarse antes de instalar un paquete, no basta con cambiar el orden en el YAML. Hacen falta <strong>configSets</strong> con varias configs.</p>
+<ul>
+<li><code>packages</code>: <code>yum</code>, <code>apt</code>, <code>rpm</code>, <code>python</code>, <code>rubygems</code>, <code>msi</code>.</li>
+<li><code>sources</code>: descarga y descomprime un archivo (tar, zip) en un directorio.</li>
+<li><code>files</code>: contenido en línea o desde URL, con modo, dueño y <code>context</code> para plantillas Mustache.</li>
+<li><code>commands</code>: se ejecutan en orden <strong>alfabético</strong> por nombre. Admiten <code>test</code> (solo corre si devuelve 0), <code>cwd</code>, <code>env</code>, <code>ignoreErrors</code>.</li>
+<li><code>services</code>: <code>enabled</code>, <code>ensureRunning</code> y <code>files</code>/<code>packages</code>/<code>sources</code>/<code>commands</code> que, si cambian, reinician el servicio.</li>
+</ul>
+<h3 id="7-2-ejemplo-completo">7.2 Ejemplo completo</h3>
+<pre><code class="hljs"><span class="hljs-attr">AWSTemplateFormatVersion:</span> <span class="hljs-string">&quot;2010-09-09&quot;</span>
+<span class="hljs-attr">Parameters:</span>
+  <span class="hljs-attr">LatestAmi:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SSM::Parameter::Value&lt;AWS::EC2::Image::Id&gt;</span>
+    <span class="hljs-attr">Default:</span> <span class="hljs-string">/aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64</span>
+  <span class="hljs-attr">SubnetId:</span> { <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::Subnet::Id</span> }
+  <span class="hljs-attr">Greeting:</span> { <span class="hljs-attr">Type:</span> <span class="hljs-string">String</span>, <span class="hljs-attr">Default:</span> <span class="hljs-string">hola</span> }
+
+<span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Web:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::Instance</span>
+    <span class="hljs-attr">CreationPolicy:</span>
+      <span class="hljs-attr">ResourceSignal:</span> { <span class="hljs-attr">Count:</span> <span class="hljs-number">1</span>, <span class="hljs-attr">Timeout:</span> <span class="hljs-string">PT10M</span> }
+    <span class="hljs-attr">Metadata:</span>
+      <span class="hljs-attr">AWS::CloudFormation::Init:</span>
+        <span class="hljs-attr">configSets:</span>
+          <span class="hljs-attr">full:</span> [<span class="hljs-string">cfn_hup</span>, <span class="hljs-string">app</span>]
+        <span class="hljs-attr">cfn_hup:</span>
+          <span class="hljs-attr">files:</span>
+            <span class="hljs-string">/etc/cfn/cfn-hup.conf:</span>
+              <span class="hljs-attr">mode:</span> <span class="hljs-string">&quot;000400&quot;</span>
+              <span class="hljs-attr">owner:</span> <span class="hljs-string">root</span>
+              <span class="hljs-attr">group:</span> <span class="hljs-string">root</span>
+              <span class="hljs-attr">content:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">|
+                [main]
+                stack=${AWS::StackId}
+                region=${AWS::Region}
+                interval=5
+</span>            <span class="hljs-string">/etc/cfn/hooks.d/cfn-auto-reloader.conf:</span>
+              <span class="hljs-attr">mode:</span> <span class="hljs-string">&quot;000400&quot;</span>
+              <span class="hljs-attr">owner:</span> <span class="hljs-string">root</span>
+              <span class="hljs-attr">group:</span> <span class="hljs-string">root</span>
+              <span class="hljs-attr">content:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">|
+                [cfn-auto-reloader-hook]
+                triggers=post.update
+                path=Resources.Web.Metadata.AWS::CloudFormation::Init
+                action=/opt/aws/bin/cfn-init -v --stack ${AWS::StackName} --resource Web --configsets full --region ${AWS::Region}
+                runas=root
+</span>          <span class="hljs-attr">services:</span>
+            <span class="hljs-attr">systemd:</span>
+              <span class="hljs-attr">cfn-hup:</span>
+                <span class="hljs-attr">enabled:</span> <span class="hljs-string">&quot;true&quot;</span>
+                <span class="hljs-attr">ensureRunning:</span> <span class="hljs-string">&quot;true&quot;</span>
+                <span class="hljs-attr">files:</span>
+                  <span class="hljs-bullet">-</span> <span class="hljs-string">/etc/cfn/cfn-hup.conf</span>
+                  <span class="hljs-bullet">-</span> <span class="hljs-string">/etc/cfn/hooks.d/cfn-auto-reloader.conf</span>
+        <span class="hljs-attr">app:</span>
+          <span class="hljs-attr">packages:</span>
+            <span class="hljs-attr">yum:</span> { <span class="hljs-attr">httpd:</span> [] }
+          <span class="hljs-attr">files:</span>
+            <span class="hljs-string">/var/www/html/index.html:</span>
+              <span class="hljs-attr">content:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;&lt;h1&gt;${Greeting}&lt;/h1&gt;&quot;</span>
+              <span class="hljs-attr">mode:</span> <span class="hljs-string">&quot;000644&quot;</span>
+              <span class="hljs-attr">owner:</span> <span class="hljs-string">root</span>
+              <span class="hljs-attr">group:</span> <span class="hljs-string">root</span>
+          <span class="hljs-attr">commands:</span>
+            <span class="hljs-attr">01_check:</span>
+              <span class="hljs-attr">command:</span> <span class="hljs-string">httpd</span> <span class="hljs-string">-t</span>
+          <span class="hljs-attr">services:</span>
+            <span class="hljs-attr">systemd:</span>
+              <span class="hljs-attr">httpd:</span>
+                <span class="hljs-attr">enabled:</span> <span class="hljs-string">&quot;true&quot;</span>
+                <span class="hljs-attr">ensureRunning:</span> <span class="hljs-string">&quot;true&quot;</span>
+                <span class="hljs-attr">files:</span> [<span class="hljs-string">/var/www/html/index.html</span>]
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">ImageId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">LatestAmi</span>
+      <span class="hljs-attr">InstanceType:</span> <span class="hljs-string">t3.micro</span>
+      <span class="hljs-attr">SubnetId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">SubnetId</span>
+      <span class="hljs-attr">UserData:</span>
+        <span class="hljs-attr">Fn::Base64:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">|
+          #!/bin/bash -x
+          dnf install -y aws-cfn-bootstrap
+          /opt/aws/bin/cfn-init -v --stack ${AWS::StackName} --resource Web \
+            --configsets full --region ${AWS::Region}
+          # $? es el código de salida de cfn-init: 0 = SUCCESS, otro = FAILURE
+          /opt/aws/bin/cfn-signal -e $? --stack ${AWS::StackName} \
+            --resource Web --region ${AWS::Region}</span></code></pre>
+<p>Flujo:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  subgraph S1[&quot;CreateStack&quot;]
+    A[&quot;EC2 RunInstances&quot;] --&gt; B[&quot;UserData&quot;] --&gt; C[&quot;cfn-init&lt;br/&gt;lee Metadata&quot;] --&gt; D[&quot;cfn-signal -e $?&quot;]
+    A --&gt; W[&quot;CreationPolicy&lt;br/&gt;espera 1 señal (10 min)&quot;]:::key
+    D --&gt;|&quot;señal&quot;| W
+    W --&gt;|&quot;éxito&quot;| OK[&quot;CREATE_COMPLETE&quot;]:::ok
+    W --&gt;|&quot;fallo o timeout&quot;| KO[&quot;ROLLBACK&quot;]:::bad
+  end
+  subgraph S2[&quot;UpdateStack con Greeting=adios&quot;]
+    M[&quot;Cambia Metadata del recurso&lt;br/&gt;(sin interrupción)&quot;] --&gt; H[&quot;cfn-hup sondea cada 5 min&lt;br/&gt;y detecta post.update&quot;]:::key --&gt; I[&quot;Ejecuta cfn-init&quot;] --&gt; R[&quot;Reinicia httpd&quot;]
+  end
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<p>Lo que hay que notar:</p>
+<ul>
+<li><code>-e $?</code> debe ir inmediatamente después de <code>cfn-init</code>. Si se intercala otro comando (<code>echo</code>), se envía el código de ese otro comando, y el stack marca éxito con una instancia rota.</li>
+<li><code>cfn-init</code> y <code>cfn-signal</code> usan <code>us-east-1</code> si no se pasa <code>--region</code>. En cualquier otra Region, omitirlo provoca fallos o timeouts.</li>
+<li>El intervalo por defecto de <code>cfn-hup</code> es de 15 minutos. El update del stack termina <strong>antes</strong> de que las instancias apliquen el cambio: CloudFormation no espera a <code>cfn-hup</code>.</li>
+<li>En un ASG, <code>--resource</code> es el logical ID del ASG para <code>cfn-signal</code>, y para <code>cfn-init</code> el del recurso que contiene el metadata (a menudo el launch template).</li>
+<li>Cambiar <code>UserData</code> en una instancia EBS-backed implica <em>some interruption</em> (stop/start) y el script no se vuelve a ejecutar por defecto; en instance store, replacement. Cambiar <code>Metadata</code> no interrumpe.</li>
+</ul>
+<h3 id="7-3-donde-mirar-los-logs">7.3 Dónde mirar los logs</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Archivo</th>
+<th>Contiene</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>/var/log/cloud-init.log</code></td>
+<td>Ejecución de cloud-init</td>
+</tr>
+<tr>
+<td><code>/var/log/cloud-init-output.log</code></td>
+<td>Salida estándar del <code>UserData</code></td>
+</tr>
+<tr>
+<td><code>/var/log/cfn-init.log</code></td>
+<td>Pasos de <code>cfn-init</code></td>
+</tr>
+<tr>
+<td><code>/var/log/cfn-init-cmd.log</code></td>
+<td>Salida de cada comando de la sección <code>commands</code></td>
+</tr>
+<tr>
+<td><code>/var/log/cfn-hup.log</code></td>
+<td>Detección de cambios y hooks</td>
+</tr>
+<tr>
+<td><code>C:\cfn\log\</code></td>
+<td>Los equivalentes en Windows</td>
+</tr>
+</tbody></table></div>
+<p>El rollback termina la instancia y con ella los logs. Para depurar: crear el stack con <code>--disable-rollback</code> (o &quot;Preserve successfully provisioned resources&quot;), o enviar esos archivos a CloudWatch Logs con el agente. En producción, lo segundo.</p>
+<h3 id="7-4-cfn-init-ssm-o-ami-horneada">7.4 cfn-init, SSM o AMI horneada</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Escenario</th>
+<th>Elige</th>
+<th>Por qué</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Configurar en el arranque, atado al stack, con señal de éxito</td>
+<td><code>cfn-init</code> + <code>cfn-signal</code></td>
+<td>Integración directa</td>
+</tr>
+<tr>
+<td>Aplicar cambios de forma continua a flotas existentes, incluidas on-premises</td>
+<td>Systems Manager State Manager</td>
+<td>No depende del stack</td>
+</tr>
+<tr>
+<td>Arranque rápido e inmutable en ASG</td>
+<td>AMI con EC2 Image Builder, publicada en un SSM parameter</td>
+<td>Menos trabajo en el arranque, menos puntos de fallo</td>
+</tr>
+<tr>
+<td>Ejecutar algo puntual en muchas instancias</td>
+<td>SSM Run Command</td>
+<td><code>cfn-hup</code> es para cambios de metadata</td>
+</tr>
+</tbody></table></div>
+<h2 id="8-dynamic-references">8. Dynamic references</h2>
+<p>Permiten que CloudFormation resuelva valores durante la operación, sin que queden en el template.</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">Db:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::RDS::DBInstance</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Engine:</span> <span class="hljs-string">postgres</span>
+      <span class="hljs-attr">DBInstanceClass:</span> <span class="hljs-string">db.t4g.micro</span>
+      <span class="hljs-attr">AllocatedStorage:</span> <span class="hljs-string">&quot;20&quot;</span>
+      <span class="hljs-attr">MasterUsername:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{resolve:secretsmanager:prod/db:SecretString:username}}</span>&quot;</span>
+      <span class="hljs-attr">MasterUserPassword:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{resolve:secretsmanager:prod/db:SecretString:password}}</span>&quot;</span>
+      <span class="hljs-comment"># Versión fija de un String de Parameter Store</span>
+      <span class="hljs-attr">DBName:</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{resolve:ssm:/prod/db/name:3}}</span>&quot;</span></code></pre>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Forma</th>
+<th>Fuente</th>
+<th>Dónde se puede usar</th>
+<th>Notas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>{{resolve:ssm:nombre:version}}</code></td>
+<td><code>String</code> / <code>StringList</code></td>
+<td>Todas las propiedades</td>
+<td>Versión opcional: si se omite, usa la última. No cross-account</td>
+</tr>
+<tr>
+<td><code>{{resolve:ssm-secure:nombre:version}}</code></td>
+<td><code>SecureString</code></td>
+<td><strong>Solo</strong> una lista cerrada de propiedades: contraseñas de RDS, Redshift, ElastiCache <code>AuthToken</code>, IAM User <code>LoginProfile</code>, Directory Service, Firehose</td>
+<td>No cross-account</td>
+</tr>
+<tr>
+<td><code>{{resolve:secretsmanager:id:SecretString:clave:stage:version-id}}</code></td>
+<td>Secrets Manager</td>
+<td>Todas las propiedades</td>
+<td>Cross-account con el ARN completo y permisos. Por defecto <code>AWSCURRENT</code></td>
+</tr>
+</tbody></table></div>
+<p>Reglas que producen preguntas:</p>
+<ul>
+<li><strong>Rotar el secreto no actualiza el recurso.</strong> CloudFormation solo vuelve a resolver cuando el recurso se actualiza. Para rotar una contraseña de base de datos se usa la rotación de Secrets Manager (<code>AWS::SecretsManager::RotationSchedule</code>) o <code>ManageMasterUserPassword: true</code> en RDS, y la aplicación lee el secreto en tiempo de ejecución.</li>
+<li>Las referencias seguras (<code>ssm-secure</code>, <code>secretsmanager</code>) <strong>no</strong> se deben usar en <code>UserData</code>, <code>AWS::CloudFormation::Init</code> ni custom resources: quedarían en claro. La instancia debe leer el secreto con su instance role.</li>
+<li>Drift detection no compara valores que vienen de dynamic references.</li>
+<li>Quien ejecuta el stack (o el service role) necesita <code>secretsmanager:GetSecretValue</code>, <code>ssm:GetParameters</code> y, si aplica, <code>kms:Decrypt</code>.</li>
+<li><code>NoEcho</code>, <code>ssm-secure</code> y <code>secretsmanager</code> no son equivalentes: <code>NoEcho</code> solo enmascara y obliga a alguien a conocer el valor.</li>
+</ul>
+<p>Generar el secreto dentro del mismo stack:</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">DbSecret:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SecretsManager::Secret</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">GenerateSecretString:</span>
+        <span class="hljs-attr">SecretStringTemplate:</span> <span class="hljs-string">&#x27;{&quot;username&quot;:&quot;appadmin&quot;}&#x27;</span>
+        <span class="hljs-attr">GenerateStringKey:</span> <span class="hljs-string">password</span>
+        <span class="hljs-attr">PasswordLength:</span> <span class="hljs-number">32</span>
+        <span class="hljs-attr">ExcludeCharacters:</span> <span class="hljs-string">&#x27;&quot;@/\&#x27;</span>
+  <span class="hljs-attr">Db:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::RDS::DBInstance</span>
+    <span class="hljs-attr">DeletionPolicy:</span> <span class="hljs-string">Snapshot</span>
+    <span class="hljs-attr">UpdateReplacePolicy:</span> <span class="hljs-string">Snapshot</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Engine:</span> <span class="hljs-string">postgres</span>
+      <span class="hljs-attr">DBInstanceClass:</span> <span class="hljs-string">db.t4g.micro</span>
+      <span class="hljs-attr">AllocatedStorage:</span> <span class="hljs-string">&quot;20&quot;</span>
+      <span class="hljs-attr">MasterUsername:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{resolve:secretsmanager:${DbSecret}:SecretString:username}}</span>&quot;</span>
+      <span class="hljs-attr">MasterUserPassword:</span> <span class="hljs-type">!Sub</span> <span class="hljs-string">&quot;<span class="hljs-template-variable">{{resolve:secretsmanager:${DbSecret}:SecretString:password}}</span>&quot;</span>
+  <span class="hljs-attr">Attach:</span>                       <span class="hljs-comment"># añade host, puerto y engine al secreto</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::SecretsManager::SecretTargetAttachment</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">SecretId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">DbSecret</span>
+      <span class="hljs-attr">TargetId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">Db</span>
+      <span class="hljs-attr">TargetType:</span> <span class="hljs-string">AWS::RDS::DBInstance</span></code></pre>
+<h2 id="9-comportamientos-de-update-de-un-recurso">9. Comportamientos de update de un recurso</h2>
+<p>Cada propiedad documenta su <em>Update requires</em>:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Comportamiento</th>
+<th>Qué pasa</th>
+<th>Physical ID</th>
+<th>Ejemplo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><em>No interruption</em></td>
+<td>Se modifica en caliente</td>
+<td>Igual</td>
+<td>Cambiar tags, <code>Description</code> de una Lambda</td>
+</tr>
+<tr>
+<td><em>Some interruption</em></td>
+<td>Reinicio o pausa breve</td>
+<td>Igual</td>
+<td>Tipo de instancia EBS-backed</td>
+</tr>
+<tr>
+<td><em>Replacement</em></td>
+<td>Crea uno nuevo, reapunta dependencias, borra el viejo al final</td>
+<td><strong>Cambia</strong></td>
+<td><code>DBName</code> de RDS, <code>CidrBlock</code> de una VPC, el nombre de casi cualquier recurso</td>
+</tr>
+</tbody></table></div>
+<p>Consecuencia importante de los <strong>nombres fijos</strong> (<code>BucketName</code>, <code>RoleName</code>, <code>TableName</code>): como el reemplazo crea antes de borrar, un recurso con nombre fijo choca consigo mismo y el update falla con <code>CloudFormation cannot update a stack when a custom-named resource requires replacing. Rename &lt;nombre&gt; and update the stack again</code>. Por eso se recomienda dejar que CloudFormation genere los nombres. En Terraform, el orden por defecto es el contrario (destruir y crear), y el choque aparece solo con <code>create_before_destroy</code>.</p>
+<p>Los nombres fijos también impiden desplegar el mismo template dos veces en la cuenta y Region, y los de IAM (globales) impiden desplegarlo en dos Regions de la misma cuenta. Exigen <code>CAPABILITY_NAMED_IAM</code>.</p>
+<h2 id="10-tablas-de-decision">10. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Y no</th>
+<th>Motivo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Usar siempre la AMI más reciente sin mantener IDs</td>
+<td><code>AWS::SSM::Parameter::Value&lt;AWS::EC2::Image::Id&gt;</code></td>
+<td>Mapping por Region</td>
+<td>El mapping hay que editarlo</td>
+</tr>
+<tr>
+<td>Fallar antes de crear nada si la VPC no existe</td>
+<td>Parameter con tipo <code>AWS::EC2::VPC::Id</code></td>
+<td><code>AllowedPattern</code></td>
+<td>El patrón solo valida el formato</td>
+</tr>
+<tr>
+<td>Contraseña de RDS que nadie debe ver ni pasar por parámetro</td>
+<td>Dynamic reference a Secrets Manager</td>
+<td><code>NoEcho</code></td>
+<td><code>NoEcho</code> exige introducir el valor</td>
+</tr>
+<tr>
+<td>Esperar a que la app en EC2 esté lista</td>
+<td><code>CreationPolicy</code> + <code>cfn-signal</code></td>
+<td><code>DependsOn</code></td>
+<td><code>DependsOn</code> solo ve el estado del recurso</td>
+</tr>
+<tr>
+<td>Esperar a un sistema externo sin credenciales AWS</td>
+<td><code>WaitCondition</code> + handle</td>
+<td><code>CreationPolicy</code></td>
+<td>El handle es una URL firmada</td>
+</tr>
+<tr>
+<td>Conservar datos si alguien borra el stack</td>
+<td><code>DeletionPolicy: Retain</code> o <code>Snapshot</code></td>
+<td>Stack policy</td>
+<td>La stack policy no actúa en el borrado</td>
+</tr>
+<tr>
+<td>Conservar datos si un cambio reemplaza la base de datos</td>
+<td><code>UpdateReplacePolicy</code></td>
+<td><code>DeletionPolicy</code></td>
+<td><code>DeletionPolicy</code> no se aplica en reemplazos</td>
+</tr>
+<tr>
+<td>Cambiar configuración en instancias existentes sin reemplazarlas</td>
+<td><code>cfn-hup</code> + <code>AWS::CloudFormation::Init</code></td>
+<td>Cambiar <code>UserData</code></td>
+<td><code>UserData</code> no se reejecuta</td>
+</tr>
+<tr>
+<td>Fragmento de template común desde S3</td>
+<td><code>AWS::Include</code></td>
+<td>Nested stack</td>
+<td>Include inserta texto; nested crea un stack</td>
+</tr>
+<tr>
+<td>Aplicar tags o valores por defecto a todo el template</td>
+<td>Macro</td>
+<td>Custom resource</td>
+<td>La macro transforma el template</td>
+</tr>
+<tr>
+<td>Compartir valores entre stacks con integridad</td>
+<td>Export / <code>ImportValue</code></td>
+<td>Copiar a mano</td>
+<td>Bloquea el borrado del productor</td>
+</tr>
+<tr>
+<td>Compartir valores entre Regions o cuentas</td>
+<td>Parameter Store, StackSets con parámetros, <code>Fn::GetStackOutput</code></td>
+<td><code>ImportValue</code></td>
+<td>Misma cuenta y Region</td>
+</tr>
+</tbody></table></div>
+<h2 id="11-trampas-tipicas-y-distractores">11. Trampas típicas y distractores</h2>
+<ul>
+<li><strong>&quot;Añadir <code>DependsOn</code> para que la app espere a que la base de datos acepte conexiones&quot;</strong>: RDS ya se estabiliza en <code>available</code> antes de <code>CREATE_COMPLETE</code>, así que ahí basta. Pero <code>DependsOn</code> sobre una <strong>instancia EC2</strong> no espera a su software.</li>
+<li><strong>&quot;<code>CreationPolicy</code> en el ASG hará que los updates esperen señales&quot;</strong>: falso. Eso lo hace <code>WaitOnResourceSignals</code> en <code>UpdatePolicy</code>.</li>
+<li><strong>&quot;<code>Fn::GetAtt</code> dentro de una condition&quot;</strong>: inválido.</li>
+<li><strong>&quot;Usar <code>$Latest</code> en el launch template para que el stack actualice las instancias&quot;</strong>: el template no cambia, no hay update.</li>
+<li><strong>&quot;<code>DeletionPolicy: Snapshot</code> en una tabla de DynamoDB&quot;</strong>: no está soportado. Use <code>Retain</code>, PITR o AWS Backup.</li>
+<li><strong>&quot;<code>ssm-secure</code> en una variable de entorno de Lambda&quot;</strong>: propiedad no soportada. Además, la variable quedaría visible. La función debe leer el parámetro en ejecución.</li>
+<li><strong>&quot;<code>NoEcho</code> cifra el parameter&quot;</strong>: solo lo enmascara.</li>
+<li><strong>&quot;Actualizar el parámetro en SSM actualiza el stack&quot;</strong>: no hay disparo automático.</li>
+<li><strong>&quot;<code>AWS::Include</code> se refresca solo cuando cambia el objeto en S3&quot;</strong>: hace falta un update.</li>
+<li><strong>Rolling update con <code>MinInstancesInService</code> igual a <code>MaxSize</code></strong>: el valor debe ser menor que <code>MaxSize</code>.</li>
+<li><strong>Señal ausente por red</strong>: instancias en subnets privadas sin NAT ni interface endpoint de CloudFormation. El script funciona, la señal nunca llega.</li>
+</ul>
+<h2 id="12-troubleshooting">12. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa probable</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>Failed to receive 1 resource signal(s) within the specified duration</code></td>
+<td><code>cfn-signal</code> no corrió, Region equivocada, sin salida de red, <code>Timeout</code> corto, AMI sin <code>aws-cfn-bootstrap</code></td>
+<td>Desactivar rollback, revisar <code>cloud-init-output.log</code> y <code>cfn-init.log</code>, comprobar endpoint o NAT, ampliar <code>Timeout</code></td>
+</tr>
+<tr>
+<td><code>Received 1 FAILURE signal(s) out of 1</code></td>
+<td><code>cfn-init</code> terminó con error</td>
+<td><code>cfn-init.log</code>, <code>cfn-init-cmd.log</code></td>
+</tr>
+<tr>
+<td>El stack queda en <code>CREATE_COMPLETE</code>, pero la app no responde</td>
+<td>No hay <code>CreationPolicy</code>, o <code>cfn-signal -e 0</code> fijo, o un comando intercalado antes de <code>$?</code></td>
+<td>Pasar el código real, agregar una comprobación de salud antes de la señal</td>
+</tr>
+<tr>
+<td><code>UPDATE_COMPLETE</code> con instancias antiguas</td>
+<td>ASG sin <code>UpdatePolicy</code></td>
+<td>Añadir rolling, replacing o instance refresh</td>
+</tr>
+<tr>
+<td><code>Group did not stabilize</code> o rolling update que falla con señales</td>
+<td>Scheduled actions o AZRebalance interfieren, o health checks fallan</td>
+<td><code>SuspendProcesses</code>, revisar el target group</td>
+</tr>
+<tr>
+<td><code>cfn-hup</code> no aplica cambios</td>
+<td>Servicio parado, <code>path</code> mal escrito, intervalo de 15 min, cache antigua</td>
+<td><code>cfn-hup.log</code>, reiniciar el servicio (los hooks se cargan al arrancar)</td>
+</tr>
+<tr>
+<td><code>Template format error: Unresolved resource dependencies [X] in the Resources block</code></td>
+<td><code>Ref</code> a un logical ID inexistente o a un recurso con condition falsa</td>
+<td>Corregir el nombre, usar <code>Fn::If</code></td>
+</tr>
+<tr>
+<td><code>Circular dependency between resources</code></td>
+<td>Dos security groups que se referencian, o Lambda + bucket + permiso</td>
+<td>Separar en <code>AWS::EC2::SecurityGroupIngress</code>, o construir el ARN con <code>!Sub</code> a partir de un nombre conocido</td>
+</tr>
+<tr>
+<td><code>Parameter validation failed: parameter value X for parameter name Y does not exist</code></td>
+<td>El recurso no existe en esa cuenta o Region</td>
+<td>Corregir el valor</td>
+</tr>
+<tr>
+<td><code>Template may not exceed 51200 bytes</code></td>
+<td>Template en línea demasiado grande</td>
+<td>Subirlo a S3</td>
+</tr>
+<tr>
+<td><code>cannot update a stack when a custom-named resource requires replacing</code></td>
+<td>Nombre fijo con replacement</td>
+<td>Cambiar el nombre o quitarlo</td>
+</tr>
+</tbody></table></div>
+<p>La dependencia circular de security groups merece un ejemplo, porque aparece como pregunta directa:</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">AppSg:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::SecurityGroup</span>
+    <span class="hljs-attr">Properties:</span> { <span class="hljs-attr">GroupDescription:</span> <span class="hljs-string">app</span>, <span class="hljs-attr">VpcId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">VpcId</span> }
+  <span class="hljs-attr">DbSg:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::SecurityGroup</span>
+    <span class="hljs-attr">Properties:</span> { <span class="hljs-attr">GroupDescription:</span> <span class="hljs-string">db</span>, <span class="hljs-attr">VpcId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">VpcId</span> }
+  <span class="hljs-attr">DbFromApp:</span>                                  <span class="hljs-comment"># regla fuera del grupo: rompe el ciclo</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::EC2::SecurityGroupIngress</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">GroupId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">DbSg</span>
+      <span class="hljs-attr">IpProtocol:</span> <span class="hljs-string">tcp</span>
+      <span class="hljs-attr">FromPort:</span> <span class="hljs-number">5432</span>
+      <span class="hljs-attr">ToPort:</span> <span class="hljs-number">5432</span>
+      <span class="hljs-attr">SourceSecurityGroupId:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">AppSg</span></code></pre>
+<p>Es el mismo patrón que <code>aws_vpc_security_group_ingress_rule</code> en Terraform.</p>
+<h2 id="13-laboratorio-opcional">13. Laboratorio opcional</h2>
+<p>Costo: una instancia <code>t3.micro</code> durante el ejercicio, más la IP pública si la subnet la asigna. Usa una cuenta de pruebas.</p>
+<ol>
+<li><p>Guarda el template de la sección 7.2 como <code>web.yaml</code> y valida: <code>aws cloudformation validate-template --template-body file://web.yaml</code> y <code>cfn-lint web.yaml</code>.</p>
+</li>
+<li><p>Créalo en una subnet con salida a Internet:</p>
+<pre><code class="hljs">aws cloudformation create-stack <span class="hljs-attr">--stack-name</span> lab-web \
+  <span class="hljs-attr">--template-body</span> file://web.yaml \
+  <span class="hljs-attr">--parameters</span> ParameterKey=SubnetId,ParameterValue=subnet-0123456789abcdef0
+aws cloudformation <span class="hljs-built_in">wait</span> stack-create-complete <span class="hljs-attr">--stack-name</span> lab-web</code></pre>
+</li>
+<li><p>Cambia solo el saludo y observa que la instancia no se reemplaza y que la página cambia pasados unos minutos:</p>
+<pre><code class="hljs">aws cloudformation update-stack <span class="hljs-attr">--stack-name</span> lab-web <span class="hljs-attr">--use-previous-template</span> \
+  <span class="hljs-attr">--parameters</span> ParameterKey=SubnetId,UsePreviousValue=<span class="hljs-literal">true</span> \
+               ParameterKey=Greeting,ParameterValue=adios</code></pre>
+</li>
+<li><p>Provoca un fallo: añade un comando <code>02_fail</code> con <code>command: &quot;false&quot;</code> y crea otro stack con <code>--disable-rollback</code>. Entra con Session Manager (requiere un instance profile con <code>AmazonSSMManagedInstanceCore</code>) y lee <code>/var/log/cfn-init.log</code>.</p>
+</li>
+<li><p>Limpieza: <code>aws cloudformation delete-stack --stack-name lab-web</code> y lo mismo con el segundo stack.</p>
+</li>
+</ol>
+<h2 id="14-repaso-rapido">14. Repaso rápido</h2>
+<ul>
+<li><code>Resources</code> es la única sección obligatoria. 500 recursos por template; 51,200 bytes en línea, 1 MB por S3.</li>
+<li>Conditions: solo parameters, mappings y pseudo parameters. <code>AWS::NoValue</code> elimina la propiedad.</li>
+<li><code>AWS::SSM::Parameter::Value&lt;...&gt;</code> relee el valor en cada operación. No soporta <code>SecureString</code>.</li>
+<li><code>ssm-secure</code>: lista cerrada de propiedades. <code>secretsmanager</code>: todas. Rotar no actualiza el recurso.</li>
+<li>Exports: misma cuenta y Region, nombre único, no se pueden cambiar mientras se importan.</li>
+<li><code>CreationPolicy</code>: creación, timeout por defecto 5 min, máximo 12 h. <code>WaitCondition</code>: máximo 43,200 s, para señales externas o con datos.</li>
+<li>ASG sin <code>UpdatePolicy</code>: las instancias existentes no cambian.</li>
+<li>Rolling: <code>MinInstancesInService</code> 0 y <code>MaxBatchSize</code> 1 por defecto, <code>PauseTime</code> máximo 1 h, <code>WaitOnResourceSignals</code> para esperar señales.</li>
+<li>Replacing: ASG nuevo, necesita <code>CreationPolicy</code>, rollback inmediato, doble capacidad.</li>
+<li><code>DeletionPolicy</code>: borrado o retirada del template. <code>UpdateReplacePolicy</code>: reemplazo. Hacen falta las dos.</li>
+<li>Snapshot por defecto en <code>AWS::RDS::DBCluster</code> y en <code>AWS::RDS::DBInstance</code> sin cluster.</li>
+<li>Orden de <code>cfn-init</code>: packages, groups, users, sources, files, commands, services.</li>
+<li><code>cfn-signal -e $?</code> justo después de <code>cfn-init</code>; siempre <code>--region</code>. <code>cfn-hup</code>: 15 min por defecto.</li>
+<li>Macro transforma el template; custom resource ejecuta lógica durante el despliegue. Macros requieren <code>CAPABILITY_AUTO_EXPAND</code>.</li>
+<li>Replacement crea antes de borrar; los nombres fijos lo rompen.</li>
+</ul>
+<h2 id="15-fuentes">15. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-supplied-parameter-types.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-supplied-parameter-types.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/rules-section-structure.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/rules-section-structure.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-macros.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-macros.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-importvalue.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-importvalue.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-getstackoutput.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-getstackoutput.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/transform-aws-languageextensions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/transform-aws-languageextensions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-creationpolicy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-creationpolicy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-dependson.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-dependson.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudformation-waitcondition.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-cloudformation-waitcondition.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-init.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-resource-init.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-init.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-init.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-signal.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-signal.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-hup.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-hup.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="05a-iac-cloudformation-fundamentos"> Capítulo estudiado</label><div class="pn"><a href="04b-sdlc-estrategias-despliegue.html">Anterior: Dominio 1.4 (parte B): estrategias de despliegue</a><a href="05b-iac-cloudformation-avanzado.html">Siguiente: CloudFormation II: operación, gobierno, StackSets y extensibilidad</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-este-capitulo-y-por-que-importa">1. Qué cubre este capítulo y por qué importa</a><a class="d3" href="#modelo-mental-para-quien-viene-de-terraform">Modelo mental para quien viene de Terraform</a><a class="d2" href="#2-como-funciona-el-motor">2. Cómo funciona el motor</a><a class="d3" href="#limites-que-conviene-saber">Límites que conviene saber</a><a class="d2" href="#3-anatomia-de-un-template">3. Anatomía de un template</a><a class="d3" href="#3-1-parameters">3.1 Parameters</a><a class="d3" href="#3-2-ssm-parameter-types">3.2 SSM parameter types</a><a class="d3" href="#3-3-mappings">3.3 Mappings</a><a class="d3" href="#3-4-conditions">3.4 Conditions</a><a class="d3" href="#3-5-rules">3.5 Rules</a><a class="d3" href="#3-6-outputs">3.6 Outputs</a><a class="d3" href="#3-7-pseudo-parameters">3.7 Pseudo parameters</a><a class="d2" href="#4-funciones-intrinsecas">4. Funciones intrínsecas</a><a class="d3" href="#4-1-fn-importvalue-frente-a-fn-getstackoutput">4.1 Fn::ImportValue frente a Fn::GetStackOutput</a><a class="d3" href="#4-2-language-extensions">4.2 Language extensions</a><a class="d2" href="#5-transforms-y-macros">5. Transforms y macros</a><a class="d2" href="#6-atributos-de-recurso">6. Atributos de recurso</a><a class="d3" href="#6-1-dependson">6.1 DependsOn</a><a class="d3" href="#6-2-creationpolicy">6.2 CreationPolicy</a><a class="d3" href="#6-3-waitcondition-y-waitconditionhandle">6.3 WaitCondition y WaitConditionHandle</a><a class="d3" href="#6-4-updatepolicy">6.4 UpdatePolicy</a><a class="d3" href="#6-5-deletionpolicy">6.5 DeletionPolicy</a><a class="d3" href="#6-6-updatereplacepolicy">6.6 UpdateReplacePolicy</a><a class="d3" href="#6-7-metadata">6.7 Metadata</a><a class="d2" href="#7-helper-scripts">7. Helper scripts</a><a class="d3" href="#7-1-secciones-de-aws-cloudformation-init">7.1 Secciones de AWS::CloudFormation::Init</a><a class="d3" href="#7-2-ejemplo-completo">7.2 Ejemplo completo</a><a class="d3" href="#7-3-donde-mirar-los-logs">7.3 Dónde mirar los logs</a><a class="d3" href="#7-4-cfn-init-ssm-o-ami-horneada">7.4 cfn-init, SSM o AMI horneada</a><a class="d2" href="#8-dynamic-references">8. Dynamic references</a><a class="d2" href="#9-comportamientos-de-update-de-un-recurso">9. Comportamientos de update de un recurso</a><a class="d2" href="#10-tablas-de-decision">10. Tablas de decisión</a><a class="d2" href="#11-trampas-tipicas-y-distractores">11. Trampas típicas y distractores</a><a class="d2" href="#12-troubleshooting">12. Troubleshooting</a><a class="d2" href="#13-laboratorio-opcional">13. Laboratorio opcional</a><a class="d2" href="#14-repaso-rapido">14. Repaso rápido</a><a class="d2" href="#15-fuentes">15. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>

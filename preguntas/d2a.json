@@ -1,0 +1,743 @@
+[
+  {
+    "id": "D2A-001",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A company runs a web tier in an Auto Scaling group that is defined in a CloudFormation template. The group uses a launch template in the same stack. A DevOps engineer updates the AMI ID in the launch template and updates the stack. The stack reaches UPDATE_COMPLETE, but all running instances still use the old AMI. Future updates must replace the running instances in batches, keep at least four instances in service, and not require a second full-size fleet. Which change meets these requirements?",
+    "options": {
+      "A": "Add a CreationPolicy attribute with a resource signal count of four to the Auto Scaling group.",
+      "B": "Add an UpdatePolicy attribute with AutoScalingReplacingUpdate and WillReplace set to true.",
+      "C": "Add an UpdatePolicy attribute with AutoScalingRollingUpdate and MinInstancesInService set to 4.",
+      "D": "Set the launch template version to $Latest so that the group launches the newest version on every stack update."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Sin UpdatePolicy, cambiar el launch template solo afecta a las instancias que se lancen después. AutoScalingRollingUpdate reemplaza las instancias por lotes dentro del mismo grupo y MinInstancesInService mantiene la capacidad mínima. MinInstancesInService vale 0 por defecto, así que hay que declararlo.",
+    "why_not": {
+      "A": "CreationPolicy solo actúa cuando se crea el recurso, no en los updates.",
+      "B": "AutoScalingReplacingUpdate crea un segundo Auto Scaling group completo, es decir, el doble de capacidad durante el cambio.",
+      "D": "Con $Latest el texto del template no cambia, CloudFormation no detecta el update y las instancias en ejecución no se reemplazan."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-creationpolicy.html"
+    ]
+  },
+  {
+    "id": "D2A-002",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A CloudFormation stack creates an Auto Scaling group whose instances install an application through user data. The stack often reaches CREATE_COMPLETE even though the application failed to install, and the team discovers the failure hours later. The stack must fail and roll back when any of the three initial instances does not finish its configuration within 15 minutes. Which solution meets these requirements?",
+    "options": {
+      "A": "Add a CreationPolicy with a Count of 3 and a Timeout of PT15M to the group, and run cfn-signal with the exit code of the installation.",
+      "B": "Add a DependsOn attribute to the group that references the launch template, and set the stack creation timeout to 15 minutes.",
+      "C": "Run cfn-hup on every instance with a 15-minute interval, and configure a hook that reruns cfn-init when the installation has not finished.",
+      "D": "Set the health check type of the group to ELB with a grace period of 15 minutes, and enable rollback on failure for the stack."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "CreationPolicy mantiene el recurso en CREATE_IN_PROGRESS hasta recibir las señales pedidas. cfn-signal -e $? envía éxito o fallo según el resultado real de la instalación; un fallo o la falta de señales en 15 minutos provoca CREATE_FAILED y el rollback.",
+    "why_not": {
+      "B": "DependsOn ordena recursos, pero no conoce el estado del software. El timeout del stack tampoco detecta una instalación fallida si el grupo ya se creó.",
+      "C": "cfn-hup detecta cambios de metadata después del despliegue. No informa a CloudFormation del resultado.",
+      "D": "El health check hace que Auto Scaling reemplace instancias, pero CloudFormation no espera a que estén sanas para marcar CREATE_COMPLETE."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-creationpolicy.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-signal.html"
+    ]
+  },
+  {
+    "id": "D2A-003",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A stack contains an AWS::RDS::DBInstance resource with DeletionPolicy set to Retain. A developer changed a property that requires replacement. The stack update succeeded, but the original database and its data were deleted. The company must ensure that a future replacement keeps a recoverable copy of the data. What should a DevOps engineer do?",
+    "options": {
+      "A": "Enable termination protection on the stack.",
+      "B": "Change the DeletionPolicy attribute of the database from Retain to Snapshot.",
+      "C": "Add a DependsOn attribute from the database to an AWS Backup plan in the same stack.",
+      "D": "Add an UpdateReplacePolicy attribute with a value of Snapshot to the database resource."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "DeletionPolicy se aplica al borrar el stack o al quitar el recurso del template, no cuando un update lo reemplaza. UpdateReplacePolicy controla qué pasa con el recurso físico antiguo en un reemplazo; con Snapshot se conserva una copia recuperable.",
+    "why_not": {
+      "A": "Termination protection solo impide borrar el stack.",
+      "B": "Cambiar el valor de DeletionPolicy no cambia su alcance: sigue sin aplicarse en reemplazos.",
+      "C": "DependsOn solo fija el orden de creación y no protege los datos ante un reemplazo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatereplacepolicy.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-deletionpolicy.html"
+    ]
+  },
+  {
+    "id": "D2A-004",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A production stack is in the UPDATE_ROLLBACK_FAILED state. The stack events show that the rollback failed because an engineer had manually deleted an SQS queue that belongs to the stack. The stack also contains a database that must stay available. The team needs to return the stack to a state in which it can be updated again, with the stack matching the real resources. What should the team do?",
+    "options": {
+      "A": "Create a change set that removes the queue from the template, and execute the change set on the stack.",
+      "B": "Re-create the queue with the same name and configuration, and then call ContinueUpdateRollback on the stack.",
+      "C": "Delete the stack with the retain resources option for the database, and create the stack again from the template.",
+      "D": "Run drift detection on the stack, and then run a stack update with the previous template to restore the queue."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "En UPDATE_ROLLBACK_FAILED hay que corregir la causa y llamar a ContinueUpdateRollback. Al volver a crear la cola con el mismo nombre, el rollback termina y el stack coincide con la realidad. Omitir el recurso con ResourcesToSkip también desbloquea, pero dejaría el stack inconsistente.",
+    "why_not": {
+      "A": "No se pueden crear ni ejecutar change sets sobre un stack en UPDATE_ROLLBACK_FAILED.",
+      "C": "Borrar y recrear el stack saca la base de datos de su control y complica la recuperación sin necesidad.",
+      "D": "Drift detection solo informa, y un update no está permitido en este estado."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-continueupdaterollback.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html"
+    ]
+  },
+  {
+    "id": "D2A-005",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A company uses AWS Organizations with all features enabled. A security team must deploy a CloudFormation template that creates an IAM role and an AWS Config rule in every member account of two OUs. Accounts that are added to these OUs in the future must receive the same resources automatically. The solution must require the least operational effort. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a stack set with service-managed permissions, target the two OUs, and enable automatic deployment.",
+      "B": "Create a stack set with self-managed permissions, and add stack instances from a Lambda function that runs when an account is created.",
+      "C": "Create a Service Catalog product from the template, and share its portfolio with the two OUs through AWS Organizations.",
+      "D": "Create a pipeline in CodePipeline with one cross-account CloudFormation action for each account in the two OUs."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Los StackSets con permisos service-managed se integran con Organizations, crean los roles necesarios y admiten OUs como destino. Con automatic deployment, las cuentas nuevas de esas OUs reciben los stacks sin código adicional.",
+    "why_not": {
+      "B": "Self-managed obliga a crear roles en cada cuenta y a mantener la función Lambda.",
+      "C": "Service Catalog es a demanda: alguien tendría que lanzar el producto en cada cuenta.",
+      "D": "El pipeline tendría que modificarse cada vez que se añade una cuenta."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-manage-auto-deployment.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html"
+    ]
+  },
+  {
+    "id": "D2A-006",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A platform team uses a stack set with self-managed permissions to deploy a logging template. After the team adds a new account as a target, the stack instances for that account show the OUTDATED status, and the operation reports that the account should have an execution role with a trust relationship. Deployments to all other accounts succeed. Which action resolves the issue?",
+    "options": {
+      "A": "Activate trusted access for StackSets from the management account of the organization, and retry the operation on the new account.",
+      "B": "Create the AWSCloudFormationStackSetAdministrationRole role in the new account, and trust the CloudFormation service principal.",
+      "C": "Create the AWSCloudFormationStackSetExecutionRole role in the new account, and trust the administrator account.",
+      "D": "Increase the failure tolerance of the stack set so that the operation continues when the new account fails."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "En el modelo self-managed, cada cuenta destino necesita AWSCloudFormationStackSetExecutionRole con una relación de confianza hacia la cuenta administradora. El administration role de esa cuenta lo asume para crear los stacks. Tras crearlo, basta con repetir la operación.",
+    "why_not": {
+      "A": "Trusted access pertenece al modelo service-managed, que no es el que usa este stack set.",
+      "B": "El administration role se crea en la cuenta administradora, no en las cuentas destino.",
+      "D": "La tolerancia a fallos solo evita detener la operación; la cuenta seguiría en OUTDATED."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-prereqs-self-managed.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-troubleshooting.html"
+    ]
+  },
+  {
+    "id": "D2A-007",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A network team manages a VPC in one CloudFormation stack. Five application teams deploy their own stacks to the same account and Region and need the subnet IDs of the VPC. Each team has its own release schedule. The network team must be prevented from deleting or changing a subnet ID output while an application stack still uses it. Which approach meets these requirements?",
+    "options": {
+      "A": "Create a root stack that contains the VPC template and the five application templates as nested stacks.",
+      "B": "Write the subnet IDs to Parameter Store, and reference them in the application templates with SSM parameter types.",
+      "C": "Copy the subnet IDs into a mapping in each application template, and enable termination protection on the VPC stack.",
+      "D": "Export the subnet IDs from the VPC stack, and read them in the application stacks with Fn::ImportValue."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Los exports con Fn::ImportValue crean una referencia fuerte: CloudFormation impide borrar o cambiar un output exportado mientras otro stack lo importe. Además, cada stack mantiene su propio ciclo de vida, dentro de la misma cuenta y Region.",
+    "why_not": {
+      "A": "Los nested stacks atan a todos los equipos a un único ciclo de vida del root stack.",
+      "B": "Parameter Store comparte el valor, pero no impide cambiar o borrar la subnet que está en uso.",
+      "C": "Los valores copiados quedan desactualizados, y termination protection no impide cambios en outputs."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-importvalue.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-nested-stacks.html"
+    ]
+  },
+  {
+    "id": "D2A-008",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "Developers in a company must deploy application stacks that create EC2 instances, RDS databases, and security groups. A security policy states that developers must not have permissions to call the EC2 or RDS APIs directly. The developers currently have permissions only to CloudFormation actions, and their stack creations fail with authorization errors. What should a DevOps engineer do to meet these requirements?",
+    "options": {
+      "A": "Add the CAPABILITY_NAMED_IAM capability to the stack creation commands that the developers run.",
+      "B": "Create an IAM service role for CloudFormation with the required permissions, and allow developers to pass that role.",
+      "C": "Create a stack policy that allows all update actions on EC2 and RDS resources for the developer principals.",
+      "D": "Attach a permissions boundary to the developers that allows EC2 and RDS actions when the request comes from CloudFormation."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Con un service role, CloudFormation usa los permisos del role y no los de quien llama. Los desarrolladores solo necesitan permisos de CloudFormation y iam:PassRole sobre ese role, por lo que no pueden llamar directamente a EC2 ni RDS.",
+    "why_not": {
+      "A": "Las capabilities son una confirmación sobre recursos de IAM; no conceden permisos.",
+      "C": "La stack policy protege recursos durante updates y su Principal solo admite *; no otorga permisos de API.",
+      "D": "Un permissions boundary limita permisos, pero no los concede por sí mismo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-iam-servicerole.html"
+    ]
+  },
+  {
+    "id": "D2A-009",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A stack includes a Lambda-backed custom resource. The Lambda function runs in private subnets of a VPC that has no NAT gateway and no VPC endpoints. When the stack is created, the function logs show that the code completes without errors, but the custom resource stays in CREATE_IN_PROGRESS for about one hour and then fails. What is the MOST likely cause?",
+    "options": {
+      "A": "The function cannot reach the presigned Amazon S3 URL to which it must send its response.",
+      "B": "The function returned a different physical resource ID from the one that CloudFormation expected.",
+      "C": "The function execution role does not have permission to call cloudformation:SignalResource for the stack.",
+      "D": "The function finished before CloudFormation had created the wait condition handle for the custom resource."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Un custom resource debe enviar su respuesta con un PUT a una presigned URL de S3. Desde una subnet sin NAT ni endpoint de S3, la petición no llega y CloudFormation espera hasta el timeout, que por defecto es de 3,600 segundos.",
+    "why_not": {
+      "B": "En una creación no existe un ID esperado: el proveedor devuelve el que elige.",
+      "C": "Los custom resources no usan SignalResource; responden a la URL del evento.",
+      "D": "Los custom resources no usan wait condition handles."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref.html",
+      "https://repost.aws/knowledge-center/cloudformation-lambda-resource-delete"
+    ]
+  },
+  {
+    "id": "D2A-010",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "An operations team suspects that engineers modify stack-managed security groups in the console. The company needs a continuous check across all stacks in an account that reports any stack whose resources differ from the template. The team must receive a notification when a stack is noncompliant. The solution must use the least custom code. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a scheduled Lambda function that creates a change set for each stack from the current template and publishes any differences to an SNS topic.",
+      "B": "Enable the cloudformation-stack-drift-detection-check AWS Config managed rule, and route compliance changes through EventBridge to an SNS topic.",
+      "C": "Apply a stack policy that denies all update actions on security groups, and subscribe an SNS topic to the stack notifications.",
+      "D": "Create an EventBridge rule for CloudFormation stack status changes, and send the matching events to an SNS topic."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "La regla administrada de AWS Config ejecuta drift detection en los stacks y marca NON_COMPLIANT los que tienen drift. EventBridge envía el cambio de cumplimiento a SNS sin código propio.",
+    "why_not": {
+      "A": "Un change set normal compara templates, no el estado real, por lo que no vería los cambios de consola. Además requiere código.",
+      "C": "La stack policy solo actúa durante updates del stack y no detecta cambios hechos en la consola.",
+      "D": "Un cambio manual no modifica el estado del stack, así que no se generaría ningún evento."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/config/latest/developerguide/cloudformation-stack-drift-detection-check.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html"
+    ]
+  },
+  {
+    "id": "D2A-011",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A company created a DynamoDB table manually two years ago. The table holds production data and receives constant traffic. The company now wants to manage the table in an existing CloudFormation stack without downtime or data movement. What should a DevOps engineer do?",
+    "options": {
+      "A": "Add the table to the template with the same table name, and run a stack update so that CloudFormation adopts the existing table.",
+      "B": "Create a new table in the stack, export the data from the existing table to Amazon S3, and import the data into the new table.",
+      "C": "Add the table to the template with a DeletionPolicy attribute, and execute a change set of type IMPORT with the table name as the identifier.",
+      "D": "Create a custom resource that calls DescribeTable, and return the table ARN to the stack as the physical resource ID."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Resource import incorpora un recurso existente al stack sin recrearlo. Cada recurso importado necesita DeletionPolicy y su identificador (TableName). Después conviene ejecutar drift detection para comprobar que el template refleja la configuración real.",
+    "why_not": {
+      "A": "Un update normal intenta crear la tabla y falla porque el nombre ya existe.",
+      "B": "Mover los datos a una tabla nueva implica un corte o una migración, que es justo lo que se quiere evitar.",
+      "D": "El custom resource solo leería datos; la tabla seguiría fuera de la gestión de CloudFormation."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/import-resources-manually.html"
+    ]
+  },
+  {
+    "id": "D2A-012",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A stack update deploys a new application configuration to a production environment. The company wants CloudFormation to revert the entire update automatically if the HTTP 5xx rate of the load balancer is too high during the update or in the 20 minutes after the resources are updated. A CloudWatch alarm already tracks the 5xx rate. Which solution meets these requirements with the LEAST effort?",
+    "options": {
+      "A": "Add a WaitCondition with a timeout of 1,200 seconds, and signal success from a script that checks the alarm.",
+      "B": "Create an EventBridge rule that invokes a Lambda function to call CancelUpdateStack when the alarm changes state.",
+      "C": "Create a stack policy that denies updates while the alarm is in the ALARM state.",
+      "D": "Specify the alarm as a rollback trigger for the operation, and set the monitoring time to 20 minutes."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Los rollback triggers vigilan hasta cinco alarmas durante la operación y durante un tiempo de monitoreo posterior de 0 a 180 minutos. Si la alarma se activa, CloudFormation revierte toda la operación, sin código adicional.",
+    "why_not": {
+      "A": "Requiere un script propio, y una WaitCondition no se vuelve a evaluar en updates con el mismo handle.",
+      "B": "CancelUpdateStack solo funciona con el update en curso, no en los 20 minutos posteriores, y exige mantener código.",
+      "C": "Las stack policies no evalúan el estado de alarmas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-rollback-triggers.html"
+    ]
+  },
+  {
+    "id": "D2A-013",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A company stores the master password of an Amazon RDS database in AWS Secrets Manager. A CloudFormation template must create the database with that password. The password must not appear in the template, in the stack parameters, or in the output of CloudFormation API calls. Which approach meets these requirements?",
+    "options": {
+      "A": "Define a String parameter with NoEcho set to true, and have the deployment pipeline pass the password to the stack at creation time.",
+      "B": "Set MasterUserPassword to a secretsmanager dynamic reference that names the secret and the JSON key.",
+      "C": "Define a parameter of type AWS::SSM::Parameter::Value<String> that refers to the name of the secret.",
+      "D": "Read the secret in a macro, and insert the password into the template before the deployment starts."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "La dynamic reference {{resolve:secretsmanager:...}} hace que CloudFormation lea el secreto durante la operación. En el template y en las APIs solo aparece la referencia, no el valor.",
+    "why_not": {
+      "A": "NoEcho enmascara el valor, pero la contraseña sigue siendo un parameter del stack que el pipeline debe conocer.",
+      "C": "Los SSM parameter types leen parámetros String o StringList de Parameter Store, no secretos de Secrets Manager.",
+      "D": "La macro dejaría la contraseña en claro en el processed template, que se puede leer con GetTemplate."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/dynamic-references.html"
+    ]
+  },
+  {
+    "id": "D2A-014",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A company has a policy that no S3 bucket can be created without encryption settings through CloudFormation in any account of its organization. Application teams use their own pipelines, and some teams deploy from their laptops. The policy must be enforced before resources are provisioned, and teams must not be able to bypass it. Which solution meets these requirements?",
+    "options": {
+      "A": "Add a cfn-guard validation step to a shared CodeBuild project, and require all teams to call that project.",
+      "B": "Enable an AWS Config rule in all accounts that detects unencrypted buckets, and remediate them automatically.",
+      "C": "Deploy a CloudFormation Hook in FAIL mode with Guard rules to all accounts by using StackSets.",
+      "D": "Publish a CloudFormation module with an encrypted bucket, and register the module in every account."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Un Hook se evalúa en el servidor antes de aprovisionar cada recurso. En modo FAIL detiene la operación, venga del pipeline o de un portátil. Los Guard hooks usan reglas declarativas y StackSets lo despliega en toda la organización.",
+    "why_not": {
+      "A": "Un paso de CI se evita desplegando desde fuera del pipeline.",
+      "B": "AWS Config es detectivo: actúa después de crear el bucket.",
+      "D": "Un module facilita la configuración correcta, pero nadie está obligado a usarlo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/cloudformation-cli/latest/hooks-userguide/what-is-cloudformation-hooks.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/modules.html"
+    ]
+  },
+  {
+    "id": "D2A-015",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A CloudFormation template uses an EC2 instance with AWS::CloudFormation::Init metadata to configure a web server. When the team changes a configuration file in the metadata and updates the stack, the update completes, but the running instance keeps the old file. The team must apply metadata changes to running instances without replacing them. What should the team do?",
+    "options": {
+      "A": "Configure the cfn-hup daemon on the instance with a post.update hook that runs cfn-init for the resource.",
+      "B": "Move the configuration file into the user data script so that the script runs again after each stack update.",
+      "C": "Add an UpdatePolicy attribute with WaitOnResourceSignals to the instance so that it reloads its metadata.",
+      "D": "Run cfn-signal at the end of the user data script to request the new metadata from CloudFormation."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "cfn-hup consulta periódicamente el metadata del recurso y, al detectar un cambio, ejecuta la acción del hook. Con post.update y cfn-init, la instancia aplica la configuración nueva sin reemplazo. El intervalo por defecto es de 15 minutos.",
+    "why_not": {
+      "B": "El user data se ejecuta por defecto solo en el primer arranque, y cambiarlo interrumpe o reemplaza la instancia.",
+      "C": "UpdatePolicy no se aplica a AWS::EC2::Instance ni hace que la instancia relea su metadata.",
+      "D": "cfn-signal envía el resultado de una operación; no obtiene metadata."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-hup.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-init.html"
+    ]
+  },
+  {
+    "id": "D2A-016",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A company uses a stack set to deploy a baseline to 100 accounts in one Region. The operation is configured with a maximum concurrency of 50 accounts and a failure tolerance of 0. The team observes that accounts are updated one at a time. The team wants up to 50 accounts to be updated at once and accepts that more accounts can fail before the operation stops. Which change should the team make?",
+    "options": {
+      "A": "Change the Region concurrency type of the operation from SEQUENTIAL to PARALLEL.",
+      "B": "Turn on managed execution for the stack set so that the operations run at the same time.",
+      "C": "Change the maximum concurrency from a count of 50 accounts to a percentage of 100.",
+      "D": "Change the concurrency mode of the operation to SOFT_FAILURE_TOLERANCE."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "En STRICT_FAILURE_TOLERANCE, el modo por defecto, la concurrencia real no supera la tolerancia más uno; con tolerancia 0 es una cuenta a la vez. SOFT_FAILURE_TOLERANCE separa ambos valores y respeta el máximo de 50, a cambio de poder superar la tolerancia de fallos.",
+    "why_not": {
+      "A": "RegionConcurrencyType controla el paralelismo entre Regions, y aquí solo hay una.",
+      "B": "Managed execution permite ejecutar varias operaciones compatibles a la vez, no más cuentas en una operación.",
+      "C": "Subir el máximo no ayuda, porque el límite lo impone la tolerancia en modo estricto."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/concurrency-mode.html"
+    ]
+  },
+  {
+    "id": "D2A-017",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A company deploys the same CloudFormation template to several Regions. The template must always launch EC2 instances from the most recent Amazon Linux 2023 AMI at the time of each stack operation. The team does not want to maintain AMI IDs or write custom code. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a mapping of Regions to AMI IDs, and select the ID with Fn::FindInMap and the AWS::Region pseudo parameter.",
+      "B": "Define a parameter of type AWS::SSM::Parameter::Value<AWS::EC2::Image::Id> that defaults to the public AMI parameter.",
+      "C": "Define a parameter of type AWS::EC2::Image::Id, and set its default value to the name of the public AMI parameter.",
+      "D": "Create a Lambda-backed custom resource that calls DescribeImages and returns the ID of the newest image."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "AWS publica los AMI IDs más recientes en parámetros públicos de Parameter Store en cada Region. Con el tipo AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>, CloudFormation lee el valor vigente en cada operación del stack.",
+    "why_not": {
+      "A": "El mapping hay que actualizarlo a mano cada vez que sale una AMI.",
+      "C": "AWS::EC2::Image::Id espera un AMI ID, no el nombre de un parámetro de Systems Manager.",
+      "D": "Funciona, pero obliga a escribir y mantener código."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-supplied-parameter-types.html"
+    ]
+  },
+  {
+    "id": "D2A-018",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A stack contains a production database and several stateless resources. Deployment engineers must be able to update the stateless resources, but no stack update may replace or delete the database. Once a year, an approved change to the database requires a one-time exception that must not permanently weaken the protection. Which solution meets these requirements?",
+    "options": {
+      "A": "Enable termination protection on the stack, and disable it only during the approved yearly change to the database.",
+      "B": "Set the DeletionPolicy attribute of the database to Retain, and set it to Delete during the approved yearly change.",
+      "C": "Set a stack policy that denies Update:Replace and Update:Delete on the database, and supply a temporary policy for the approved update.",
+      "D": "Move the database to a nested stack, and grant the deployment engineers permissions only on the root stack."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "La stack policy protege recursos concretos durante los updates. Para la excepción se pasa una política temporal en la misma operación (stack-policy-during-update), que no modifica la permanente.",
+    "why_not": {
+      "A": "Termination protection impide borrar el stack, no que un update reemplace un recurso.",
+      "B": "DeletionPolicy no evita la operación, y no se aplica en los reemplazos.",
+      "D": "Un update del root stack se propaga a los nested stacks, por lo que la base de datos seguiría expuesta."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/protect-stack-resources.html"
+    ]
+  },
+  {
+    "id": "D2A-019",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A CloudFormation template defines two security groups. The application group must allow outbound traffic to the database group, and the database group must allow inbound traffic from the application group. The rules are defined inline in both groups. Stack creation fails validation with a circular dependency error. How should a DevOps engineer resolve the error?",
+    "options": {
+      "A": "Add a DependsOn attribute to the database security group that references the application security group.",
+      "B": "Replace the Ref functions in both security groups with Fn::GetAtt functions that return the GroupId attribute.",
+      "C": "Place each security group in its own nested stack, and pass each group ID to the other stack as a parameter.",
+      "D": "Define the rules as separate AWS::EC2::SecurityGroupIngress and AWS::EC2::SecurityGroupEgress resources."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Cada grupo depende del otro porque las reglas están en línea. Al sacarlas a recursos independientes, los dos grupos se crean primero y las reglas después, con lo que desaparece el ciclo.",
+    "why_not": {
+      "A": "DependsOn añade otra dependencia y no elimina el ciclo.",
+      "B": "Fn::GetAtt crea la misma dependencia implícita que Ref.",
+      "C": "Cada nested stack necesitaría un output del otro, así que el ciclo pasaría a estar entre los dos stacks."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html"
+    ]
+  },
+  {
+    "id": "D2A-020",
+    "domain": 2,
+    "task": "2.1",
+    "type": "single",
+    "question": "A team uses CodePipeline to deploy a CloudFormation stack to production. Auditors require that an approver sees exactly which resources will be added, modified, or replaced before the deployment, and that only the reviewed changes are applied. Which pipeline design meets these requirements?",
+    "options": {
+      "A": "An action that uses CHANGE_SET_REPLACE, a manual approval action, and an action that uses CHANGE_SET_EXECUTE.",
+      "B": "An action that uses CREATE_UPDATE on a test stack, a manual approval action, and an action that uses CREATE_UPDATE on production.",
+      "C": "A manual approval action that links to the template diff, followed by an action that uses REPLACE_ON_FAILURE.",
+      "D": "An action that runs drift detection on the production stack, a manual approval action, and an action that uses CREATE_UPDATE."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "CHANGE_SET_REPLACE crea el change set con los cambios previstos, el aprobador lo revisa y CHANGE_SET_EXECUTE aplica ese mismo change set, no uno recalculado.",
+    "why_not": {
+      "B": "El stack de pruebas puede tener otro estado, así que sus cambios no son los de producción.",
+      "C": "La diferencia de templates no muestra los reemplazos, y REPLACE_ON_FAILURE puede borrar el stack; AWS lo recomienda solo para pruebas.",
+      "D": "Drift detection muestra diferencias pasadas, no el efecto del cambio propuesto."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-CloudFormation.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-updating-stacks-changesets.html"
+    ]
+  },
+  {
+    "id": "D2A-021",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A company defines an Auto Scaling group in CloudFormation. During the last deployment, a rolling update replaced every instance with a version that failed to start, and the stack still reported UPDATE_COMPLETE. In addition, a scheduled scaling action changed the group capacity in the middle of the update. The company must make updates stop and roll back when new instances are not ready, and must avoid interference from scaling activities. Which combination of actions should a DevOps engineer take? (Choose two.)",
+    "options": {
+      "A": "Set WaitOnResourceSignals to true in the rolling update policy, and send cfn-signal from each instance after a health check.",
+      "B": "Increase MaxBatchSize in the rolling update policy to the maximum size of the Auto Scaling group.",
+      "C": "Add ScheduledActions, AlarmNotification, and AZRebalance to SuspendProcesses in the rolling update policy.",
+      "D": "Add a DeletionPolicy attribute with a value of Retain to the launch template of the group.",
+      "E": "Add a DependsOn attribute from the group to the target group of the load balancer."
+    },
+    "answer": [
+      "A",
+      "C"
+    ],
+    "explanation": "WaitOnResourceSignals hace que CloudFormation espere una señal de éxito por instancia nueva; si falta o es de fallo, el update se revierte. SuspendProcesses detiene durante el update los procesos de Auto Scaling que podrían cambiar la capacidad.",
+    "why_not": {
+      "B": "Un lote mayor reemplaza más instancias a la vez y agrava el problema.",
+      "D": "Conservar el launch template no detecta instancias defectuosas.",
+      "E": "DependsOn ordena la creación, pero no valida la aplicación."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/aws-attribute-updatepolicy.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-signal.html"
+    ]
+  },
+  {
+    "id": "D2A-022",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A company plans to deploy a security baseline with CloudFormation StackSets that use service-managed permissions. A central security account, which is not the management account, must administer the stack sets. The baseline must also exist in the management account of the organization. Which combination of steps should a DevOps engineer take? (Choose three.)",
+    "options": {
+      "A": "Create the AWSCloudFormationStackSetExecutionRole role in every member account of the organization.",
+      "B": "Activate trusted access between StackSets and AWS Organizations from the management account.",
+      "C": "Export the baseline outputs from the security account, and import them in each member account.",
+      "D": "Register the security account as a delegated administrator for StackSets.",
+      "E": "Deploy the baseline to the management account by using a separate stack.",
+      "F": "Add the management account ID to the account filter of the service-managed stack set."
+    },
+    "answer": [
+      "B",
+      "D",
+      "E"
+    ],
+    "explanation": "Service-managed requiere activar trusted access con Organizations. La cuenta de seguridad puede administrar los stack sets si se registra como delegated administrator. Como los stack sets service-managed no despliegan en la management account, hace falta un stack aparte.",
+    "why_not": {
+      "A": "Ese role es del modelo self-managed; en service-managed AWS crea los roles.",
+      "C": "Los exports no cruzan cuentas y no despliegan recursos.",
+      "F": "Ningún filtro de cuentas incluye la management account en un stack set service-managed."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-orgs-activate-trusted-access.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stacksets-concepts.html"
+    ]
+  },
+  {
+    "id": "D2A-023",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A stack with a Lambda-backed custom resource is stuck in DELETE_IN_PROGRESS. The function code handles only Create requests and raises an exception for any other request type. The function logs each incoming event to CloudWatch Logs. The team needs to unblock the current deletion quickly and prevent the problem in future stacks. Which combination of actions should the team take? (Choose two.)",
+    "options": {
+      "A": "Update the stack to raise the ServiceTimeout property of the custom resource to 3,600 seconds.",
+      "B": "Delete the Lambda function so that CloudFormation skips the custom resource during the deletion.",
+      "C": "Add a stack policy that allows the Update:Delete action on the custom resource.",
+      "D": "Send a SUCCESS response to the ResponseURL value from the logged Delete event.",
+      "E": "Change the function to handle Delete requests and to always send a response, even when an error occurs."
+    },
+    "answer": [
+      "D",
+      "E"
+    ],
+    "explanation": "CloudFormation espera una respuesta en la presigned URL del evento Delete. Como el evento está en los logs, se puede enviar SUCCESS a mano y desbloquear el borrado. La corrección permanente es tratar Delete y capturar las excepciones para responder siempre.",
+    "why_not": {
+      "A": "No se puede actualizar un stack que se está borrando, y un timeout más largo alarga la espera.",
+      "B": "Sin la función nadie respondería, y el recurso acabaría en DELETE_FAILED.",
+      "C": "Las stack policies solo se aplican a updates, no al borrado del stack."
+    },
+    "refs": [
+      "https://repost.aws/knowledge-center/cloudformation-lambda-resource-delete",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/crpg-ref.html"
+    ]
+  },
+  {
+    "id": "D2A-024",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A company is refactoring a CloudFormation template so that one file can be deployed to development and production accounts in several Regions. Production requires Multi-AZ databases and larger instances. Development must not create a read replica at all. The template must not contain account IDs or Region names. Which combination of template features should a DevOps engineer use? (Choose three.)",
+    "options": {
+      "A": "Conditions that compare an environment parameter and control whether the read replica resource is created.",
+      "B": "Fixed physical names for all resources so that the names are identical in every account and Region.",
+      "C": "A mapping that is keyed by environment and that returns the instance class through Fn::FindInMap.",
+      "D": "Exports in the production stack that the development stack reads with Fn::ImportValue.",
+      "E": "Pseudo parameters such as AWS::Region, AWS::AccountId, and AWS::Partition to build ARNs.",
+      "F": "Fn::GetAtt inside the Conditions section to check whether the database is Multi-AZ."
+    },
+    "answer": [
+      "A",
+      "C",
+      "E"
+    ],
+    "explanation": "Las conditions deciden si un recurso existe según el entorno, el mapping devuelve los tamaños por entorno y los pseudo parameters evitan fijar cuenta, Region o partición. Los tres juntos permiten un único template portable.",
+    "why_not": {
+      "B": "Los nombres fijos provocan conflictos con recursos globales como buckets y dificultan los reemplazos.",
+      "D": "Los exports no cruzan cuentas ni Regions.",
+      "F": "Conditions no admite Fn::GetAtt, porque se evalúa antes de crear los recursos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/intrinsic-function-reference-importvalue.html"
+    ]
+  },
+  {
+    "id": "D2A-025",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A single CloudFormation stack has grown to 480 resources and includes a VPC, a database, and three applications. One team owns everything, and all components are released together. The team wants to add 100 more resources, reuse a standard load balancer definition for each application, and keep a single deployment operation that rolls back as a unit. Which combination of actions should the team take? (Choose two.)",
+    "options": {
+      "A": "Split the template into a root stack with nested stacks for the network, the database, and each application.",
+      "B": "Upload the template to Amazon S3 so that the resource quota for the template increases to 1,000.",
+      "C": "Store the load balancer template in Amazon S3, and reference it from each application stack through TemplateURL.",
+      "D": "Move each application to an independent stack, and share values with Fn::ImportValue.",
+      "E": "Convert the template to a stack set, and deploy each application as a stack instance."
+    },
+    "answer": [
+      "A",
+      "C"
+    ],
+    "explanation": "Los nested stacks reparten los recursos entre varios templates (el límite es de 500 por template) y conservan una sola operación con rollback conjunto. Un template de load balancer en S3 se reutiliza con parámetros distintos en cada aplicación.",
+    "why_not": {
+      "B": "S3 aumenta el tamaño permitido del template a 1 MB, no el número de recursos.",
+      "D": "Los stacks independientes no se despliegan ni revierten como una unidad.",
+      "E": "Un stack set replica el mismo template en cuentas y Regions; no sirve para componer una aplicación."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-nested-stacks.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-limits.html"
+    ]
+  },
+  {
+    "id": "D2A-026",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A stack creates an IAM role with a custom name and uses a company macro that adds mandatory tags. A pipeline runs the aws cloudformation create-stack command directly and fails with an InsufficientCapabilities error. In addition, the resulting tags must be reviewable before resources are created in production. Which combination of actions should a DevOps engineer take? (Choose two.)",
+    "options": {
+      "A": "Attach the AdministratorAccess managed policy to the role that the pipeline uses.",
+      "B": "Specify CAPABILITY_NAMED_IAM and CAPABILITY_AUTO_EXPAND for the stack creation in the pipeline.",
+      "C": "Replace the macro with a custom resource that adds the tags when the stack is created.",
+      "D": "For production, create a change set and review the processed template before executing it.",
+      "E": "Set the NoEcho property on the template parameters that the macro reads."
+    },
+    "answer": [
+      "B",
+      "D"
+    ],
+    "explanation": "Un role con nombre propio exige CAPABILITY_NAMED_IAM, y crear directamente un stack con macros exige CAPABILITY_AUTO_EXPAND. Con un change set se puede ver el template ya procesado por la macro antes de crear nada.",
+    "why_not": {
+      "A": "El error no es de permisos IAM; falta la confirmación de capabilities.",
+      "C": "Un custom resource actuaría durante el despliegue, sin posibilidad de revisión previa.",
+      "E": "NoEcho solo enmascara valores y no tiene relación con las capabilities."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/template-macros.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/control-access-with-iam.html"
+    ]
+  },
+  {
+    "id": "D2A-027",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A company wants to detect and correct manual changes to resources that CloudFormation manages. Drift detection reports that a security group is MODIFIED because an engineer opened a port in the console. The port must be closed. The team ran a stack update with the unchanged template, and nothing happened. Which combination of statements explains the behavior and leads to a correct fix? (Choose two.)",
+    "options": {
+      "A": "Drift detection corrects the resource automatically after the next successful stack update.",
+      "B": "The security group must be deleted from the stack because drifted resources cannot be updated.",
+      "C": "A standard update compares the new template with the previous template, so an unchanged template produces no change.",
+      "D": "The stack must be placed in UPDATE_ROLLBACK_FAILED before the original rules can be restored.",
+      "E": "The team can remove the rule manually, or use a drift-aware change set that reverts the resource to the template."
+    },
+    "answer": [
+      "C",
+      "E"
+    ],
+    "explanation": "Un update normal compara templates, no el estado real; sin diferencias no hay cambios. Para corregir el drift se revierte el cambio en el recurso o se usa un change set con el modo REVERT_DRIFT, que sí tiene en cuenta el estado real.",
+    "why_not": {
+      "A": "Drift detection solo informa; nunca corrige.",
+      "B": "Un recurso con drift se puede actualizar sin quitarlo del stack.",
+      "D": "UPDATE_ROLLBACK_FAILED es un estado de error que impide updates, no un mecanismo de restauración."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/using-cfn-stack-drift.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/drift-aware-change-sets.html"
+    ]
+  },
+  {
+    "id": "D2A-028",
+    "domain": 2,
+    "task": "2.1",
+    "type": "multiple",
+    "question": "A stack launches an EC2 instance in a private subnet that has no route to the internet. User data runs cfn-init and then cfn-signal with the correct stack, resource, and Region options. All packages come from an internal repository. Stack creation always fails because CloudFormation does not receive the resource signal in time, and the rollback terminates the instance before anyone can read its logs. Which combination of actions will help the team confirm the cause and fix the problem? (Choose two.)",
+    "options": {
+      "A": "Create an S3 gateway endpoint, and configure cfn-signal to upload its result to a bucket in the account.",
+      "B": "Preserve successfully provisioned resources on failure, and read the cloud-init and cfn-init logs on the instance.",
+      "C": "Attach an instance profile that allows the cloudformation:CreateStack action to the instance.",
+      "D": "Create an interface VPC endpoint for CloudFormation that the instance can reach over HTTPS.",
+      "E": "Replace the CreationPolicy attribute with a DependsOn attribute that references the private subnet."
+    },
+    "answer": [
+      "B",
+      "D"
+    ],
+    "explanation": "cfn-init y cfn-signal llaman al endpoint de CloudFormation; sin ruta a Internet hace falta un interface endpoint. Al conservar los recursos en caso de fallo, la instancia sigue viva y se pueden leer cloud-init-output.log y cfn-init.log.",
+    "why_not": {
+      "A": "Con CreationPolicy, cfn-signal llama a la API de CloudFormation; no escribe resultados en un bucket propio.",
+      "C": "Los helper scripts no necesitan CreateStack; el problema es de red.",
+      "E": "DependsOn ocultaría el fallo, porque ya no se esperaría la señal de la instancia."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/troubleshooting.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/TemplateReference/cfn-signal.html",
+      "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/stack-failure-options.html"
+    ]
+  }
+]

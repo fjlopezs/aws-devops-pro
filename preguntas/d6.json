@@ -1,0 +1,1161 @@
+[
+  {
+    "id": "D6-001",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A company uses AWS Organizations with all features enabled. An engineer in a member account assumes a role that has the AdministratorAccess managed policy attached and no permissions boundary. Calls to Amazon DynamoDB fail with AccessDenied, while calls to Amazon EC2 and Amazon S3 succeed. No resource-based policies or session policies are involved, and the same role definition works in an account that belongs to a different OU. What is the MOST likely cause?",
+    "options": {
+      "A": "The management account has not enabled trusted access for DynamoDB in Organizations.",
+      "B": "The role's trust policy does not list DynamoDB as a trusted service principal.",
+      "C": "An SCP in the account's OU path does not allow DynamoDB actions.",
+      "D": "AdministratorAccess does not include data plane actions for DynamoDB tables by default."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "El role tiene todos los permisos en su identity-based policy, así que el bloqueo viene de un techo. Un SCP debe permitir la acción en cada nivel (root, OUs y cuenta); si falta en uno, el resultado es un implicit deny aunque el principal sea administrador. Que funcione en otra OU confirma la causa.",
+    "why_not": {
+      "A": "Trusted access permite a un servicio operar en la organización; no autoriza llamadas de los principals a DynamoDB.",
+      "B": "La trust policy solo decide quién asume el role; no limita qué servicios puede llamar la sesión.",
+      "D": "AdministratorAccess permite todas las acciones sobre todos los recursos, incluido el data plane."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic_policy-eval-denyallow.html"
+    ]
+  },
+  {
+    "id": "D6-002",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A platform team wants application teams to create their own IAM roles for AWS Lambda functions without opening tickets. Application teams must never be able to create a role that has more permissions than a set defined by the platform team, and they must not be able to remove that restriction later. The solution must work inside a single account shared by several teams, where the platform team's own roles remain unrestricted. Which solution meets these requirements?",
+    "options": {
+      "A": "Allow role creation only when a specified permissions boundary is attached, and deny removing or editing that boundary.",
+      "B": "Grant iam:CreateRole with a condition on iam:PassedToService so that the new roles can be used only by the Lambda service.",
+      "C": "Use IAM Access Analyzer policy generation to create each role's policy and archive any finding that exceeds the approved set.",
+      "D": "Attach an SCP to the account that lists the maximum permissions, and grant the application teams full IAM access within that account."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "El permissions boundary fija el máximo de cada role creado. La condición iam:PermissionsBoundary en CreateRole, AttachRolePolicy y PutRolePolicy obliga a usarlo, y negar su eliminación o edición evita que lo quiten después. Afecta solo a los roles de los equipos, no a los de plataforma.",
+    "why_not": {
+      "B": "iam:PassedToService aplica a iam:PassRole y restringe el servicio receptor, no los permisos del role creado.",
+      "C": "Access Analyzer genera y analiza políticas, pero no impide crear un role con más permisos.",
+      "D": "El SCP limitaría a toda la cuenta, incluidos los roles del equipo de plataforma, y no distingue los roles nuevos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/access_policies_boundaries.html"
+    ]
+  },
+  {
+    "id": "D6-003",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A company runs its CI/CD workflows in GitHub Actions. The workflows deploy to AWS by using access keys of an IAM user that are stored as repository secrets. A security review requires the company to remove all long-term credentials and to make sure that only the main branch of one repository can deploy. The company wants the least operational overhead. Which solution meets these requirements?",
+    "options": {
+      "A": "Run self-hosted runners on Amazon EC2 instances with an instance profile and register the runners at the organization level.",
+      "B": "Create an IAM OIDC identity provider for GitHub and a role whose trust policy restricts the sub claim to that repository and branch.",
+      "C": "Store the access keys in AWS Secrets Manager, enable automatic rotation every 24 hours, and have the workflow read the secret at startup.",
+      "D": "Create an IAM OIDC identity provider for GitHub and a role whose trust policy checks only that the aud claim is sts.amazonaws.com."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Con un IAM OIDC provider, GitHub presenta un JWT y AWS STS devuelve credenciales temporales por AssumeRoleWithWebIdentity. La condición sobre el claim sub limita el acceso al repositorio y a la rama; aud se fija a sts.amazonaws.com. No queda ninguna credencial larga ni infraestructura que mantener.",
+    "why_not": {
+      "A": "Elimina las keys, pero obliga a operar instancias y cualquier repositorio de la organización podría usar el role.",
+      "C": "Siguen siendo credenciales largas, y el workflow necesitaría otras credenciales para leer el secreto.",
+      "D": "Validar solo aud dejaría asumir el role desde cualquier repositorio; además IAM exige evaluar el claim sub para GitHub."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_create_for-idp_oidc.html"
+    ]
+  },
+  {
+    "id": "D6-004",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A monitoring SaaS vendor needs read access to a company's AWS account. The vendor uses a single AWS account to access the environments of all of its customers. The company's security team is concerned that another customer of the vendor could trick the vendor into accessing the company's resources. Which solution addresses this concern?",
+    "options": {
+      "A": "Create an IAM user with read-only permissions, send the access keys to the vendor, and restrict them by using aws:SourceIp.",
+      "B": "Create a role that trusts the vendor's account and requires aws:SourceAccount to match the company's own AWS account ID.",
+      "C": "Create a role that trusts the vendor's account and requires aws:PrincipalOrgID to match the company's organization ID.",
+      "D": "Create a role that trusts the vendor's account and requires the sts:ExternalId value that the vendor generated for this company."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Es el problema del confused deputy entre cuentas. El vendor genera un external ID único por cliente y lo envía en cada AssumeRole; la trust policy lo exige con sts:ExternalId. Si otro cliente da el ARN de este role, el vendor enviará el ID de ese otro cliente y la llamada falla.",
+    "why_not": {
+      "A": "Entrega credenciales largas, y la IP del vendor es la misma para todos sus clientes, así que el problema persiste.",
+      "B": "aws:SourceAccount protege llamadas hechas por servicios de AWS, no un AssumeRole desde la cuenta de un tercero.",
+      "C": "El vendor no pertenece a la organización de la empresa: la condición bloquearía su acceso legítimo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/confused-deputy.html"
+    ]
+  },
+  {
+    "id": "D6-005",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A nightly job runs on an Amazon EC2 instance. The job uses the instance profile credentials to assume a role in a data account, and the job copies data for about 3 hours. The role in the data account has a maximum session duration of 12 hours. The job always fails with ExpiredToken errors after 1 hour, and when a developer sets DurationSeconds to 14400, the AssumeRole call itself fails. What should a DevOps engineer do to resolve the issue?",
+    "options": {
+      "A": "Configure the job to refresh the credentials by assuming the role again before each session expires.",
+      "B": "Add sts:TagSession to the trust policy of the role in the data account and pass transitive tags.",
+      "C": "Increase the maximum session duration on the instance profile role to 12 hours as well.",
+      "D": "Call GetSessionToken from the instance first, and then use the result to assume the role for 4 hours."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Usar las credenciales de un role para asumir otro es role chaining, y STS limita esa sesión a 1 hora sea cual sea la duración máxima del role; pedir más hace fallar la llamada. La solución es volver a asumir el role antes de que caduque, algo que los SDK hacen solos con un provider de tipo assume role.",
+    "why_not": {
+      "B": "TagSession permite pasar tags de sesión; no afecta a la duración.",
+      "C": "El límite de 1 hora viene del role chaining y no depende de la duración máxima de ninguno de los dos roles.",
+      "D": "GetSessionToken no está pensado para sesiones de role, y el límite del encadenamiento seguiría aplicando."
+    },
+    "refs": [
+      "https://repost.aws/knowledge-center/iam-role-chaining-limit",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_sts-comparison.html"
+    ]
+  },
+  {
+    "id": "D6-006",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A company wants to deny all API actions for IAM users who have not authenticated with MFA, except for the actions needed to register an MFA device. The current policy denies actions when the Bool condition aws:MultiFactorAuthPresent equals false. The policy works for console users, but users who call the AWS CLI with long-term access keys are not denied. Which change fixes the policy?",
+    "options": {
+      "A": "Change the condition value from false to true.",
+      "B": "Add a condition that aws:ViaAWSService is false.",
+      "C": "Replace the condition key with aws:TokenIssueTime.",
+      "D": "Replace the Bool operator with BoolIfExists."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Las peticiones firmadas con access keys largas no incluyen la clave aws:MultiFactorAuthPresent. Con Bool, una clave ausente no coincide y el Deny no aplica. Con BoolIfExists la condición se considera cumplida si la clave falta, y se deniega.",
+    "why_not": {
+      "A": "Denegaría justo a quienes sí usaron MFA y dejaría pasar al resto.",
+      "B": "Solo indica si un servicio llama en nombre del principal; las llamadas de la CLI sin MFA seguirían sin denegarse.",
+      "C": "aws:TokenIssueTime sirve para invalidar sesiones temporales antiguas, no para comprobar MFA."
+    },
+    "refs": [
+      "https://repost.aws/knowledge-center/mfa-iam-user-aws-cli",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_examples_ec2_require-mfa.html"
+    ]
+  },
+  {
+    "id": "D6-007",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A company has 60 AWS accounts in AWS Organizations and an external identity provider that supports SAML 2.0 and SCIM. Employees must sign in with their corporate credentials and receive different permissions in different accounts. When an employee leaves the company, access to all accounts must be removed automatically. The solution must minimize ongoing administration. Which solution meets these requirements?",
+    "options": {
+      "A": "Create a SAML identity provider and a set of roles in every account by using AWS CloudFormation StackSets.",
+      "B": "Connect IAM Identity Center to the provider with SAML and SCIM, and assign permission sets to groups.",
+      "C": "Create an Amazon Cognito user pool federated with the provider, and map groups to roles in an identity pool.",
+      "D": "Connect IAM Identity Center to the provider with SAML only, and create matching users by using a scheduled script."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "IAM Identity Center centraliza el acceso a todas las cuentas con permission sets asignados a grupos. SAML autentica y SCIM aprovisiona y desaprovisiona usuarios y grupos desde el IdP, de modo que la baja se propaga sola. No hay que mantener providers ni roles cuenta por cuenta.",
+    "why_not": {
+      "A": "Funciona para autenticar, pero hay que mantener providers y roles en 60 cuentas y el mapeo en el IdP: más administración.",
+      "C": "Cognito está pensado para usuarios finales de aplicaciones, no para el acceso de empleados a muchas cuentas.",
+      "D": "Sin SCIM las altas y bajas dependen de un script propio; no es automático ni de bajo mantenimiento."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/singlesignon/latest/userguide/users-groups-provisioning.html"
+    ]
+  },
+  {
+    "id": "D6-008",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "An application uses a database user whose credentials are stored in AWS Secrets Manager and rotated every 30 days by a Lambda function. During each rotation, the application logs a small number of authentication failures. The application opens new database connections constantly, and the business requires that rotation cause no authentication failures. A second secret with database superuser credentials is available. What should a DevOps engineer do?",
+    "options": {
+      "A": "Shorten the rotation window to 1 hour so that failures occur outside business hours.",
+      "B": "Have the application request the AWSPENDING version whenever a login attempt fails.",
+      "C": "Switch the rotation function to the alternating users strategy.",
+      "D": "Replicate the secret to a second AWS Region and read the replica during rotation."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Con alternating users la rotación actualiza un usuario clonado mientras el actual sigue siendo válido, y luego cambia AWSCURRENT. Siempre hay un juego de credenciales utilizable. Requiere un secreto con superuser para crear el clon, y ya existe.",
+    "why_not": {
+      "A": "Mueve o acota el momento de los fallos, pero no los elimina.",
+      "B": "AWSPENDING puede no estar aún aplicada ni probada; mitiga después del fallo, no lo evita.",
+      "D": "La réplica recibe el mismo valor rotado; la ventana en la que la contraseña antigua ya no vale sigue existiendo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/secretsmanager/latest/userguide/rotation-strategy.html"
+    ]
+  },
+  {
+    "id": "D6-009",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A company stores a secret in AWS Secrets Manager in account A. The secret is encrypted with the default aws/secretsmanager key. A Lambda function in account B must read the secret. The secret's resource policy already allows the function's execution role, and the execution role allows secretsmanager:GetSecretValue on the secret ARN. The calls still fail. What should a DevOps engineer do?",
+    "options": {
+      "A": "Add a statement to the key policy of the aws/secretsmanager key that grants kms:Decrypt to the execution role in account B.",
+      "B": "Encrypt the secret with a customer managed key, and allow the role to use kms:Decrypt in both the key policy and its IAM policy.",
+      "C": "Create a replica of the secret in account B, and update the function so that it reads the replica with its existing role.",
+      "D": "Create an interface VPC endpoint for Secrets Manager in account B, and attach an endpoint policy that allows the secret ARN."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "El acceso cross-account requiere tres piezas: resource policy, identity-based policy y permiso sobre la KMS key. La key gestionada por AWS aws/secretsmanager no permite uso desde otra cuenta ni editar su key policy; hay que recifrar con una customer managed key que conceda kms:Decrypt al role, y dar ese permiso también en el role.",
+    "why_not": {
+      "A": "Las key policies de las AWS managed keys no se pueden modificar.",
+      "C": "La réplica de Secrets Manager es entre Regiones de la misma cuenta, no entre cuentas.",
+      "D": "El endpoint cambia el camino de red; el fallo es de autorización sobre la key."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/secretsmanager/latest/userguide/auth-and-access_examples_cross.html"
+    ]
+  },
+  {
+    "id": "D6-010",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A company runs the same microservice in 25 Amazon EKS clusters on Linux Amazon EC2 nodes. Each service account needs AWS permissions through an IAM role. The team currently uses IAM roles for service accounts (IRSA) and must edit the role trust policy each time a cluster is created. The team wants to reuse one role across all clusters without trust policy changes and to write policies based on the Kubernetes namespace. Which solution meets these requirements?",
+    "options": {
+      "A": "Keep IRSA, and replace each cluster's OIDC provider ARN in the trust policy with the account root principal.",
+      "B": "Store access keys in Kubernetes secrets for each namespace, and rotate the keys with AWS Secrets Manager.",
+      "C": "Use EKS Pod Identity associations, and reference the session tags in the IAM policies.",
+      "D": "Attach the required permissions to the node role, and restrict each namespace with Kubernetes RBAC rules."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "EKS Pod Identity usa el principal pods.eks.amazonaws.com, idéntico para todos los clusters, y no necesita un OIDC provider por cluster. Añade session tags como kubernetes-namespace, que se usan con aws:PrincipalTag. Los nodos son EC2 Linux, que es el entorno soportado.",
+    "why_not": {
+      "A": "IRSA necesita confiar en el provider federado concreto; con el root de la cuenta AssumeRoleWithWebIdentity no funciona.",
+      "B": "Introduce credenciales largas y no aporta tags de namespace a las políticas.",
+      "D": "Todos los pods del nodo heredarían los permisos; RBAC controla la API de Kubernetes, no la de AWS."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eks/latest/userguide/pod-identities.html",
+      "https://docs.aws.amazon.com/eks/latest/userguide/pod-id-abac.html"
+    ]
+  },
+  {
+    "id": "D6-011",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A security engineer discovers that temporary credentials of an IAM role used by several applications were stolen and are being used from an unknown IP address. The role has a maximum session duration of 12 hours. The engineer must immediately stop the use of the stolen credentials while allowing the legitimate applications to obtain new credentials and continue working. What should the engineer do?",
+    "options": {
+      "A": "Revoke the role's active sessions by denying sessions issued before the current time.",
+      "B": "Reduce the role's maximum session duration to 1 hour and wait for the sessions to end.",
+      "C": "Delete the role and create a new role with the same name and the same permissions policies.",
+      "D": "Remove the suspicious principal from the role's trust policy and save the updated policy."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Las credenciales temporales no se pueden borrar. La política que adjunta Revoke active sessions (AWSRevokeOlderSessions) deniega todo a las sesiones con aws:TokenIssueTime anterior a un instante. Las aplicaciones legítimas vuelven a asumir el role y siguen funcionando.",
+    "why_not": {
+      "B": "El cambio aplica a sesiones nuevas; las robadas durarían hasta su caducidad original.",
+      "C": "Corta el acceso, pero también interrumpe las aplicaciones y rompe referencias al ID único del role.",
+      "D": "La trust policy solo afecta a nuevas llamadas AssumeRole; las sesiones ya emitidas siguen siendo válidas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html",
+      "https://docs.aws.amazon.com/guardduty/latest/ug/compromised-creds.html"
+    ]
+  },
+  {
+    "id": "D6-012",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A bucket policy in a member account was changed by mistake and now denies all principals, including the account's administrators. The company uses AWS Organizations and has centralized root access for member accounts enabled. Member accounts have no root user credentials. The security team must restore access to the bucket with the least privilege. Which action should the team take?",
+    "options": {
+      "A": "Assume OrganizationAccountAccessRole in the member account from the management account, and delete the bucket policy.",
+      "B": "Attach an SCP to the member account that explicitly allows s3:DeleteBucketPolicy for the security team's role.",
+      "C": "Recover the root user password of the member account, sign in to the console as root, and delete the bucket policy.",
+      "D": "Call sts:AssumeRoot for the member account with the S3UnlockBucketPolicy task policy, and delete the bucket policy."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Con centralized root access, la management account o el delegated administrator de IAM llama a sts:AssumeRoot con la task policy S3UnlockBucketPolicy. Obtiene una sesión de máximo 15 minutos limitada a esa tarea, sin crear credenciales root permanentes.",
+    "why_not": {
+      "A": "Ese role es un principal más de la cuenta, así que el Deny explícito de la bucket policy también lo bloquea.",
+      "B": "Un SCP no concede permisos y nunca anula un Deny explícito.",
+      "C": "Obliga a crear credenciales root completas, con mucho más privilegio y riesgo del necesario."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_root-user.html",
+      "https://aws.amazon.com/blogs/security/secure-root-user-access-for-member-accounts-in-aws-organizations/"
+    ]
+  },
+  {
+    "id": "D6-013",
+    "domain": 6,
+    "task": "6.1",
+    "type": "single",
+    "question": "A company wants a CI pipeline to fail when a pull request changes an IAM policy in a way that grants more access than the version on the main branch. The check must evaluate the effective meaning of the policy, not only its text, and must run before deployment. Which solution meets these requirements with the LEAST development effort?",
+    "options": {
+      "A": "Run the IAM Access Analyzer ValidatePolicy API and fail on any finding.",
+      "B": "Run the IAM Access Analyzer CheckNoNewAccess API with both policy versions.",
+      "C": "Run the IAM policy simulator for every action listed in the new policy.",
+      "D": "Run an unused access analyzer and fail when it reports new findings."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "CheckNoNewAccess usa razonamiento automático para comparar la política nueva con una de referencia y devuelve PASS o FAIL. Se invoca desde la CLI en el pipeline, sin escribir lógica propia de comparación.",
+    "why_not": {
+      "A": "ValidatePolicy revisa gramática y buenas prácticas de una sola política; no la compara con una referencia.",
+      "C": "Obliga a enumerar acciones y recursos y a programar la comparación; no analiza todas las posibilidades.",
+      "D": "Analiza permisos sin usar de identidades ya desplegadas, no una política antes del despliegue."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-custom-policy-checks.html"
+    ]
+  },
+  {
+    "id": "D6-014",
+    "domain": 6,
+    "task": "6.1",
+    "type": "multiple",
+    "question": "A company wants to guarantee that principals outside its AWS organization can never access data in the Amazon S3 buckets of its member accounts, even if a developer writes a bucket policy that allows external access. The company also wants to be told about any existing resource policy that already allows external access. AWS services such as AWS CloudTrail must continue to write to the buckets. Which combination of actions meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Create an IAM Access Analyzer unused access analyzer and review its findings in the management account.",
+      "B": "Attach an SCP that denies S3 access when aws:PrincipalOrgID does not match the ID of the organization.",
+      "C": "Attach an RCP that denies S3 access when aws:PrincipalOrgID does not match, with an exception for AWS service principals.",
+      "D": "Create an IAM Access Analyzer external access analyzer with the organization as the zone of trust.",
+      "E": "Attach a permissions boundary to every IAM role that is able to modify a bucket policy."
+    },
+    "answer": [
+      "C",
+      "D"
+    ],
+    "explanation": "El RCP limita los recursos de las cuentas miembro incluso frente a principals externos; aws:PrincipalOrgID identifica a la organización y la excepción aws:PrincipalIsAWSService mantiene la escritura de los servicios. El external access analyzer con zona de confianza de organización informa de las políticas que ya permiten acceso externo.",
+    "why_not": {
+      "A": "Busca permisos y credenciales sin usar, no acceso externo a recursos.",
+      "B": "Los SCPs solo afectan a principals de la organización; no limitan a los externos.",
+      "E": "Limita al role, pero no impide que un principal externo use una bucket policy ya abierta."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_rcps.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-resources.html"
+    ]
+  },
+  {
+    "id": "D6-015",
+    "domain": 6,
+    "task": "6.1",
+    "type": "multiple",
+    "question": "A company adopts attribute-based access control. Engineers sign in through IAM Identity Center, and each engineer has a project attribute in the corporate directory. Engineers must be able to start and stop only the Amazon EC2 instances that belong to their project. New projects must not require IAM policy changes, and engineers must not be able to gain access by changing tags. Which combination of actions meets these requirements? (Choose three.)",
+    "options": {
+      "A": "Allow the EC2 actions when aws:ResourceTag/project equals ${aws:PrincipalTag/project}.",
+      "B": "Create one permission set for each project and list the instance ARNs in its inline policy.",
+      "C": "Activate the project tag as a cost allocation tag in the management account.",
+      "D": "Allow the EC2 actions when aws:RequestTag/project equals ${aws:PrincipalTag/project}.",
+      "E": "Enable attributes for access control in IAM Identity Center and map the project attribute.",
+      "F": "Deny engineers permission to create or delete the project tag on existing instances."
+    },
+    "answer": [
+      "A",
+      "E",
+      "F"
+    ],
+    "explanation": "Identity Center envía el atributo como session tag, la política compara aws:ResourceTag/project con aws:PrincipalTag/project y, como la autorización depende de los tags, hay que impedir que los ingenieros los modifiquen. Un proyecto nuevo solo necesita el atributo y el tag.",
+    "why_not": {
+      "B": "Es RBAC con ARNs fijos: cada proyecto o instancia nueva exige cambiar políticas.",
+      "C": "Solo sirve para informes de costes; no interviene en la autorización.",
+      "D": "aws:RequestTag se refiere a tags enviados en la petición; StartInstances y StopInstances no envían tags."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/singlesignon/latest/userguide/configure-abac-policies.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_examples_ec2-start-stop-match-tags.html"
+    ]
+  },
+  {
+    "id": "D6-016",
+    "domain": 6,
+    "task": "6.1",
+    "type": "multiple",
+    "question": "A company has backup servers in its own data center. A script on each server uploads files to Amazon S3 with the access keys of an IAM user. The company already operates a private certificate authority and issues an X.509 certificate to every server. The company must replace the access keys with temporary credentials and make sure that only the backup servers can assume the role. Which combination of steps meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Create an IAM Roles Anywhere trust anchor for the existing CA and a profile that references the role.",
+      "B": "Import the server certificates into AWS Certificate Manager and associate them with the IAM role.",
+      "C": "Create an instance profile for the role and attach it to the servers by using their hostnames.",
+      "D": "Create a role that trusts rolesanywhere.amazonaws.com with conditions on the certificate subject.",
+      "E": "Create a role that trusts the IAM user and call GetSessionToken from the script on every server."
+    },
+    "answer": [
+      "A",
+      "D"
+    ],
+    "explanation": "IAM Roles Anywhere cambia un certificado X.509 por credenciales temporales. El trust anchor registra la CA existente y el profile indica qué roles se pueden asumir. La trust policy debe confiar en rolesanywhere.amazonaws.com y condicionar por atributos del certificado; sin esa condición valdría cualquier certificado de la CA.",
+    "why_not": {
+      "B": "ACM guarda certificados para servicios integrados; no los convierte en credenciales de IAM.",
+      "C": "Los instance profiles solo se asocian a instancias EC2.",
+      "E": "Seguiría dependiendo de las access keys del IAM user."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/rolesanywhere/latest/userguide/trust-model.html",
+      "https://docs.aws.amazon.com/rolesanywhere/latest/userguide/authentication-create-session.html"
+    ]
+  },
+  {
+    "id": "D6-017",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A company has 80 accounts in AWS Organizations. Every Application Load Balancer in every account must be protected by the same baseline AWS WAF rules, including load balancers and accounts that are created in the future. Application teams must be able to add their own rules. Non-compliant load balancers must be corrected automatically. Which solution meets these requirements with the LEAST operational overhead?",
+    "options": {
+      "A": "Deploy a web ACL and its associations to all accounts with a service-managed CloudFormation StackSet.",
+      "B": "Create an AWS Config organization rule that reports load balancers that have no web ACL.",
+      "C": "Create an AWS Firewall Manager policy for AWS WAF with automatic remediation enabled.",
+      "D": "Create a web ACL in the security account and share it with the other accounts by using AWS RAM."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Firewall Manager aplica una política de WAF a toda la organización, cubre recursos y cuentas nuevos y corrige con automatic remediation. Los first y last rule groups son del administrador, y los equipos añaden reglas propias entre ambos.",
+    "why_not": {
+      "A": "StackSets cubre cuentas nuevas, pero no asocia la web ACL a ALBs creados después ni corrige cambios manuales.",
+      "B": "Solo detecta; no asocia la web ACL ni corrige sin construir la remediación aparte.",
+      "D": "Una web ACL no se comparte por RAM para asociarla a ALBs de otras cuentas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/waf/latest/developerguide/fms-prereq.html",
+      "https://docs.aws.amazon.com/waf/latest/developerguide/working-with-policies.html"
+    ]
+  },
+  {
+    "id": "D6-018",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A company deploys an application in eu-west-1 behind an Application Load Balancer. An Amazon CloudFront distribution with the alternate domain name app.example.com uses the load balancer as an HTTPS origin with the domain name origin.example.com. A DevOps engineer must provide TLS certificates from AWS Certificate Manager (ACM) that renew without manual work. Which solution meets these requirements?",
+    "options": {
+      "A": "Request the CloudFront certificate in us-east-1 and the load balancer certificate in eu-west-1, both with DNS validation.",
+      "B": "Request one certificate for both names in eu-west-1 with DNS validation, and select it in both CloudFront and the load balancer.",
+      "C": "Request the CloudFront certificate in us-east-1 and the load balancer certificate in eu-west-1, both with email validation.",
+      "D": "Import third-party certificates into ACM in us-east-1 and in eu-west-1, and enable managed renewal on both of them."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "CloudFront solo usa certificados de ACM de us-east-1, mientras que el ALB los necesita en su propia Región. Con validación DNS, ACM renueva solo mientras el CNAME exista y el certificado esté en uso.",
+    "why_not": {
+      "B": "CloudFront no puede usar certificados de ACM de eu-west-1.",
+      "C": "La validación por email exige que alguien apruebe cada renovación.",
+      "D": "ACM no renueva certificados importados."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-requirements.html",
+      "https://docs.aws.amazon.com/acm/latest/userguide/dns-renewal-validation.html"
+    ]
+  },
+  {
+    "id": "D6-019",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A company must encrypt an existing unencrypted Amazon RDS for MySQL DB instance with a customer managed AWS KMS key. A short outage during a maintenance window is acceptable. The team proposes several approaches. Which approach meets the requirement?",
+    "options": {
+      "A": "Modify the DB instance to enable storage encryption with the KMS key, and apply the change during the maintenance window.",
+      "B": "Set the rds.force_ssl parameter in a custom parameter group, attach the KMS key to the group, and reboot the instance.",
+      "C": "Enable Amazon EBS encryption by default in the Region with the KMS key, and then reboot the DB instance with failover.",
+      "D": "Copy a snapshot of the DB instance with the KMS key specified, restore the copy, and redirect the application."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "El cifrado de RDS no se activa en una instancia existente. Copiar el snapshot indicando una KMS key produce una copia cifrada, y la instancia restaurada desde ella queda cifrada; después se redirige la aplicación. La ventana de mantenimiento permite parar las escrituras durante el cambio. Hoy también se puede cifrar con una read replica en la misma Region o con un blue/green deployment, que reducen la parada; ninguna de esas vías aparece entre las opciones.",
+    "why_not": {
+      "A": "No existe la opción de activar el cifrado modificando una instancia existente.",
+      "B": "Los parámetros de TLS cifran en tránsito; un parameter group no se asocia a una KMS key.",
+      "C": "El cifrado por defecto de EBS solo afecta a volúmenes nuevos de EC2 y no cambia el almacenamiento de RDS."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/Overview.Encryption.html",
+      "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_RestoreFromSnapshot.html"
+    ]
+  },
+  {
+    "id": "D6-020",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "An account shares an encrypted AMI with a second account. The AMI's snapshots are encrypted with a customer managed key in the first account, and the key policy allows the second account to use the key. In the second account, an administrator can launch an instance from the AMI manually, but instances launched by an Auto Scaling group terminate immediately with a client internal error. What should a DevOps engineer do?",
+    "options": {
+      "A": "Re-encrypt the AMI with the aws/ebs key of the first account and share it again.",
+      "B": "Create a KMS grant from the second account for the Auto Scaling service-linked role.",
+      "C": "Add kms:CreateGrant to the instance profile that is used in the launch template.",
+      "D": "Attach a policy that allows kms:Decrypt to the Auto Scaling service-linked role."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Auto Scaling lanza con su service-linked role, que no hereda los permisos del administrador. Con la key en otra cuenta, hay que crear desde la cuenta del Auto Scaling group un grant que nombre a ese role como grantee principal.",
+    "why_not": {
+      "A": "Los snapshots cifrados con la AWS managed key no se pueden compartir con otra cuenta.",
+      "C": "El instance profile actúa cuando la instancia ya corre; el fallo ocurre al crear los volúmenes.",
+      "D": "Los service-linked roles no admiten cambios en sus permisos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/autoscaling/ec2/userguide/key-policy-requirements-EBS-encryption.html"
+    ]
+  },
+  {
+    "id": "D6-021",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A data lake bucket receives millions of small objects each hour with SSE-KMS and a customer managed key. The team sees AWS KMS ThrottlingException errors and high AWS KMS charges. The company must keep using the customer managed key. Which solution addresses both problems with the LEAST change to the applications?",
+    "options": {
+      "A": "Enable S3 Bucket Keys for the bucket.",
+      "B": "Change the default encryption of the bucket to SSE-S3.",
+      "C": "Create a multi-Region replica of the key and alternate between both keys.",
+      "D": "Increase the rotation period of the key to the maximum value allowed."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "S3 Bucket Keys genera una key intermedia a nivel de bucket y reduce las llamadas de S3 a KMS, con lo que bajan el throttling y el coste. Se activa en la configuración del bucket y sigue usando la customer managed key, sin tocar las aplicaciones.",
+    "why_not": {
+      "B": "Dejaría de usar la customer managed key, que es un requisito.",
+      "C": "Repartir entre Regiones complica las escrituras, y el número de llamadas y su coste no bajan.",
+      "D": "La rotación no influye en el número de operaciones criptográficas."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/serv-side-encryption.html"
+    ]
+  },
+  {
+    "id": "D6-022",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A financial company must store audit records in Amazon S3 for 7 years. During that period, no user, including the root user of the account, may delete or overwrite the records or shorten the retention period. Which solution meets these requirements?",
+    "options": {
+      "A": "Enable S3 Object Lock with a default retention of 7 years in governance mode.",
+      "B": "Enable S3 Versioning, and attach a bucket policy that denies s3:DeleteObjectVersion to all principals.",
+      "C": "Enable S3 Object Lock with a default retention of 7 years in compliance mode.",
+      "D": "Enable S3 Versioning with MFA delete, and add a lifecycle rule that expires objects after 7 years."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "En compliance mode ninguna identidad, ni siquiera root, puede borrar una versión protegida ni acortar su retención. Una retención por defecto de 7 años la aplica a cada objeto nuevo.",
+    "why_not": {
+      "A": "Quien tenga s3:BypassGovernanceRetention puede saltarse la retención.",
+      "B": "La bucket policy se puede cambiar; no garantiza 7 años de inmutabilidad.",
+      "D": "El root user con MFA podría borrar versiones, así que no es inmutable."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html",
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock-managing.html"
+    ]
+  },
+  {
+    "id": "D6-023",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A public web application runs behind an Application Load Balancer. Attackers send thousands of requests per minute to /login from a changing set of IP addresses, and each address sends far more requests than any legitimate user. The company needs to limit only requests to /login and has no budget for additional subscriptions. Which solution meets these requirements?",
+    "options": {
+      "A": "Add an AWS WAF IP set rule that blocks the addresses that are found in the access logs.",
+      "B": "Subscribe to AWS Shield Advanced and enable automatic application layer mitigation.",
+      "C": "Use a Lambda function to add each attacking IP address to a network ACL deny rule.",
+      "D": "Add an AWS WAF rate-based rule with a scope-down statement for /login."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Una rate-based rule cuenta peticiones por IP en una ventana y bloquea a la que supera el límite, sin mantener listas. El scope-down statement la restringe a /login. No requiere suscripción.",
+    "why_not": {
+      "A": "Las IPs cambian constantemente; la lista manual siempre iría por detrás.",
+      "B": "Implica una suscripción con compromiso, que el presupuesto descarta.",
+      "C": "Las NACL tienen pocas reglas, afectan a todo el tráfico y no distinguen el path."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/waf/latest/developerguide/waf-rule-statement-type-rate-based.html"
+    ]
+  },
+  {
+    "id": "D6-024",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A company routes traffic between 30 VPCs through AWS Transit Gateway to a central inspection VPC that runs AWS Network Firewall in two Availability Zones. After the deployment, connections between instances in different Availability Zones time out intermittently, while connections within the same Availability Zone work. Firewall rules allow the traffic. What should a DevOps engineer do?",
+    "options": {
+      "A": "Enable appliance mode on the transit gateway attachment of the inspection VPC.",
+      "B": "Replace the stateful rule groups with stateless rules that forward all of the traffic.",
+      "C": "Change the stateful rule evaluation from action order to strict order in the policy.",
+      "D": "Enable DNS support and security group referencing on every spoke VPC attachment."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Sin appliance mode, el Transit Gateway puede enviar la ida y la vuelta por AZs distintas. El endpoint del firewall que recibe la respuesta no vio el inicio de la conexión y la descarta. Appliance mode en el attachment de la VPC de inspección mantiene el flujo en la misma AZ.",
+    "why_not": {
+      "B": "Enviar al motor stateful es lo que ya ocurre; el problema es la asimetría.",
+      "C": "El orden de reglas no corrige un flujo que llega partido entre dos endpoints.",
+      "D": "Afecta a resolución de nombres y referencias entre security groups, no a la simetría del routing."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/network-firewall/latest/developerguide/vpc-config-tgw-multi-az.html"
+    ]
+  },
+  {
+    "id": "D6-025",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A security team wants to reduce the risk of data exfiltration through DNS from 50 VPCs in several accounts. Queries for known malicious domains must be blocked, and DNS tunneling patterns must be detected. Workloads use the Amazon-provided DNS resolver. The solution must be managed centrally. Which solution meets these requirements?",
+    "options": {
+      "A": "Use VPC Flow Logs delivered to Amazon S3, and block domains with scheduled Athena queries.",
+      "B": "Use AWS WAF managed rules for known bad inputs, associated with each VPC's NAT gateway.",
+      "C": "Use Route 53 Resolver DNS Firewall rules, deployed through AWS Firewall Manager.",
+      "D": "Use security group rules that deny outbound port 53, deployed through AWS Firewall Manager."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Route 53 Resolver DNS Firewall filtra las consultas que pasan por el Resolver, con listas gestionadas de dominios maliciosos y reglas avanzadas para DNS tunneling y DGA. Firewall Manager lo despliega en todas las cuentas desde un punto central.",
+    "why_not": {
+      "A": "Flow logs no contienen nombres de dominio ni capturan el tráfico al DNS de Amazon, y Athena no bloquea.",
+      "B": "WAF inspecciona HTTP en recursos concretos y no se asocia a un NAT gateway.",
+      "D": "Los security groups no tienen reglas Deny ni filtran el tráfico al resolver de Amazon."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/Route53/latest/APIReference/API_route53resolver_FirewallRule.html",
+      "https://docs.aws.amazon.com/waf/latest/developerguide/working-with-policies.html"
+    ]
+  },
+  {
+    "id": "D6-026",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A company's security policy states that customer managed AWS KMS keys used by Amazon S3 must get new key material every 180 days. Applications refer to the key ARN and cannot be modified. Objects that were encrypted earlier must stay readable. The key was created in AWS KMS with symmetric key material. Which solution meets these requirements with the LEAST operational effort?",
+    "options": {
+      "A": "Create a multi-Region replica every 180 days and promote it to be the primary key.",
+      "B": "Enable automatic key rotation with a rotation period of 180 days.",
+      "C": "Create a new key every 180 days and move the key alias to the new key.",
+      "D": "Import new key material into the same key every 180 days with a scheduled Lambda function."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "La rotación automática de keys simétricas con material de KMS admite un período de 90 a 2.560 días. Conserva el key ID y el ARN y guarda el material anterior, así que los objetos antiguos se descifran sin cambios.",
+    "why_not": {
+      "A": "La réplica comparte el mismo material; promoverla no genera material nuevo.",
+      "C": "Cambia el ARN, y las aplicaciones que lo usan no se pueden modificar.",
+      "D": "No se puede importar material en una key con origen AWS_KMS, y sería más trabajo."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/kms/latest/developerguide/conditions-kms.html",
+      "https://aws.amazon.com/kms/faqs/"
+    ]
+  },
+  {
+    "id": "D6-027",
+    "domain": 6,
+    "task": "6.2",
+    "type": "single",
+    "question": "A company uses AWS Security Hub CSPM with a delegated administrator and a home Region. The team wants findings for S3 buckets that become publicly accessible to be fixed without human action in any member account. A colleague created a Security Hub automation rule for these findings, but nothing is remediated. Which solution meets the requirement?",
+    "options": {
+      "A": "Create a Security Hub custom action and associate it with the automation rule in the home Region.",
+      "B": "Edit the automation rule so that it sets the workflow status to RESOLVED when the finding is first imported.",
+      "C": "Enable cross-Region aggregation so that the automation rule can reach the buckets in the other Regions.",
+      "D": "Create an Amazon EventBridge rule for the findings that starts a cross-account Systems Manager Automation runbook."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Las automation rules solo modifican campos del finding (severidad, workflow, notas). Para actuar hace falta EventBridge: una regla sobre Security Hub Findings - Imported que lance un runbook de Systems Manager Automation con un role en la cuenta afectada.",
+    "why_not": {
+      "A": "Las custom actions las lanza una persona desde la consola y no se asocian a automation rules.",
+      "B": "Solo ocultaría el problema: marca el finding como resuelto sin cambiar el bucket.",
+      "C": "La agregación replica findings; no da a las automation rules capacidad de cambiar recursos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/securityhub/latest/userguide/automation-rules.html",
+      "https://docs.aws.amazon.com/securityhub/latest/userguide/securityhub-cwe-integration-types.html"
+    ]
+  },
+  {
+    "id": "D6-028",
+    "domain": 6,
+    "task": "6.2",
+    "type": "multiple",
+    "question": "A company must make sure that all requests to an Amazon S3 bucket use TLS and that new objects are always encrypted with one specific customer managed AWS KMS key. Some clients upload objects without any encryption headers, and those uploads must continue to work. Which combination of steps meets these requirements? (Choose three.)",
+    "options": {
+      "A": "Add a bucket policy statement that denies requests when aws:SecureTransport is false.",
+      "B": "Deny uploads when the x-amz-server-side-encryption header is missing.",
+      "C": "Set the bucket's default encryption to SSE-KMS with the required key.",
+      "D": "Deny uploads whose encryption headers are present but specify a different method or key.",
+      "E": "Turn on S3 Block Public Access for the bucket and for the whole account.",
+      "F": "Set the bucket's default encryption to SSE-S3 and enable S3 Bucket Keys for all new objects."
+    },
+    "answer": [
+      "A",
+      "C",
+      "D"
+    ],
+    "explanation": "El Deny con aws:SecureTransport false obliga a TLS. El cifrado por defecto con la key indicada cubre a los clientes sin headers. El tercer paso cierra el caso de un cliente que pide explícitamente otro cifrado u otra key, sin afectar a quien no envía headers.",
+    "why_not": {
+      "B": "Rechazaría a los clientes que no envían headers, y esas subidas deben seguir funcionando.",
+      "E": "Evita el acceso público, pero no obliga a usar TLS ni una key concreta.",
+      "F": "SSE-S3 no usa la customer managed key, y Bucket Keys solo aplica a SSE-KMS."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/AmazonS3/latest/userguide/serv-side-encryption.html",
+      "https://aws.amazon.com/blogs/mt/aws-config-auto-remediation-s3-compliance/"
+    ]
+  },
+  {
+    "id": "D6-029",
+    "domain": 6,
+    "task": "6.2",
+    "type": "multiple",
+    "question": "A company must discover personally identifiable information (PII) in the Amazon S3 buckets of all accounts in its organization, including future accounts. When an object with PII is found in a bucket that is not approved for it, the object must be moved to a quarantine bucket automatically. Which combination of steps meets these requirements with the LEAST operational overhead? (Choose two.)",
+    "options": {
+      "A": "Designate a Macie delegated administrator, and enable automated sensitive data discovery with auto-enable for new accounts.",
+      "B": "Create an EventBridge rule for Macie sensitive data findings that invokes a Lambda function to move the object.",
+      "C": "Enable GuardDuty S3 Protection for the organization, and filter for findings that contain sensitive data.",
+      "D": "Configure Macie to apply an S3 Lifecycle rule that transitions each reported object to the quarantine bucket.",
+      "E": "Run a scheduled Amazon Inspector scan on all of the buckets, and export its findings to the security account."
+    },
+    "answer": [
+      "A",
+      "B"
+    ],
+    "explanation": "Macie descubre datos sensibles en S3; con un delegated administrator y auto-enable cubre cuentas actuales y futuras. Publica sus findings en EventBridge, desde donde una regla lanza la función que mueve el objeto.",
+    "why_not": {
+      "C": "GuardDuty detecta actividad sospechosa, no clasifica el contenido de los objetos.",
+      "D": "Macie no aplica acciones, y Lifecycle cambia de clase o expira objetos, no los mueve de bucket.",
+      "E": "Inspector busca vulnerabilidades en cómputo, imágenes y código, no datos en S3."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/macie/latest/user/discovery-asdd-results-s3-findings.html",
+      "https://docs.aws.amazon.com/macie/latest/user/discovery-results-repository-s3.html"
+    ]
+  },
+  {
+    "id": "D6-030",
+    "domain": 6,
+    "task": "6.2",
+    "type": "multiple",
+    "question": "A company runs containers on Amazon ECS with AWS Fargate in private subnets without a NAT gateway. The tasks pull images from Amazon ECR and send logs to Amazon CloudWatch Logs. The security team wants to keep all of this traffic off the internet and make sure that the workloads can write data only to S3 buckets that belong to the company's organization. Which combination of steps meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Attach a security group to the S3 gateway endpoint that allows only the organization's bucket prefixes.",
+      "B": "Create gateway endpoints for ecr.api, ecr.dkr, and logs, and create an interface endpoint for DynamoDB.",
+      "C": "Use an S3 endpoint policy that limits access to buckets in the organization and allows reads from the ECR layer bucket.",
+      "D": "Use an S3 endpoint policy that denies every bucket outside the organization without any exceptions.",
+      "E": "Create interface endpoints for ecr.api, ecr.dkr, and logs, and create a gateway endpoint for S3."
+    },
+    "answer": [
+      "C",
+      "E"
+    ],
+    "explanation": "Para descargar de ECR en subnets sin salida hacen falta ecr.api, ecr.dkr y S3 (las capas están en S3), además de logs para CloudWatch. La endpoint policy de S3 con aws:ResourceOrgID limita los destinos a la organización, y debe permitir la lectura del bucket de capas de ECR, que es de AWS.",
+    "why_not": {
+      "A": "Los gateway endpoints no admiten security groups, y estos no filtran por bucket.",
+      "B": "Solo S3 y DynamoDB tienen gateway endpoints, y aquí falta el acceso a S3 para las capas.",
+      "D": "Bloquearía el bucket de AWS con las capas de ECR y las tareas no podrían arrancar."
+    },
+    "refs": [
+      "https://repost.aws/knowledge-center/ecs-image-pull-error-ecr",
+      "https://repost.aws/knowledge-center/ecs-ecr-docker-image-error"
+    ]
+  },
+  {
+    "id": "D6-031",
+    "domain": 6,
+    "task": "6.2",
+    "type": "multiple",
+    "question": "A company wants to prevent unencrypted Amazon EBS volumes in all existing and future accounts of its organization and also wants to find the unencrypted volumes that already exist. The controls must not depend on the actions of individual account owners. Which combination of steps meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Create an AWS Config aggregator in the security account to block the creation of unencrypted volumes.",
+      "B": "Deploy an organization conformance pack that includes the encrypted-volumes AWS Config rule.",
+      "C": "Ask each account owner to turn on EBS encryption by default in all of the Regions that they use.",
+      "D": "Enable Amazon Macie for the organization to report the unencrypted volumes and snapshots in each account.",
+      "E": "Attach an SCP that denies volume creation and instance launches when ec2:Encrypted is false."
+    },
+    "answer": [
+      "B",
+      "E"
+    ],
+    "explanation": "El SCP deniega crear volúmenes con ec2:Encrypted en false en todas las cuentas de la organización, incluidas las nuevas: es el control preventivo. La regla encrypted-volumes, desplegada como parte de un organization conformance pack que los miembros no pueden modificar, encuentra los volúmenes existentes.",
+    "why_not": {
+      "A": "Un aggregator solo muestra datos de configuración; no bloquea ni despliega reglas.",
+      "C": "Depende de cada propietario, algo que el enunciado prohíbe, y no cubre cuentas nuevas.",
+      "D": "Macie analiza buckets de S3, no volúmenes de EBS."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html",
+      "https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html",
+      "https://docs.aws.amazon.com/ebs/latest/userguide/ebs-encryption.html"
+    ]
+  },
+  {
+    "id": "D6-032",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "A company must record management events from all accounts in its organization, including accounts that are added later. Administrators of member accounts must not be able to stop the logging. Log files must be stored in a dedicated log archive account. Which solution meets these requirements with the LEAST operational overhead?",
+    "options": {
+      "A": "Deploy a trail to each account by using StackSets, and deliver all logs to the log archive account.",
+      "B": "Export the CloudTrail event history of each account every day to the log archive account.",
+      "C": "Create an AWS Config aggregator in the log archive account that covers the whole organization.",
+      "D": "Create a multi-Region organization trail that delivers to a bucket in the log archive account."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Un organization trail se aplica a todas las cuentas, incluidas las futuras, y las cuentas miembro no pueden modificarlo, pararlo ni borrarlo. El bucket puede estar en otra cuenta si su política permite la escritura de CloudTrail para ese trail.",
+    "why_not": {
+      "A": "Un administrador local puede parar o borrar el trail de su cuenta, y hay más piezas que mantener.",
+      "B": "Event history solo cubre 90 días, y exportarlo exige automatización propia en cada cuenta.",
+      "C": "Config registra configuración de recursos, no llamadas a la API."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/creating-an-organizational-trail-prepare.html",
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-create-and-update-an-organizational-trail-by-using-the-aws-cli.html"
+    ]
+  },
+  {
+    "id": "D6-033",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "Auditors require proof that AWS CloudTrail log files stored in Amazon S3 have not been changed or deleted since they were delivered. The company wants to use a built-in capability. Which solution meets this requirement?",
+    "options": {
+      "A": "Enable CloudTrail Insights on the trail, and report any anomaly in the write event volume.",
+      "B": "Enable log file integrity validation, and run the aws cloudtrail validate-logs command.",
+      "C": "Enable S3 server access logging on the bucket, and search the logs for DELETE requests.",
+      "D": "Enable SSE-KMS encryption on the trail, and review the Decrypt events of the KMS key."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Con log file integrity validation CloudTrail entrega cada hora un digest firmado con los hashes de los ficheros y encadenado con el anterior. El comando validate-logs comprueba la cadena y detecta ficheros modificados o borrados.",
+    "why_not": {
+      "A": "Insights detecta volúmenes anómalos de llamadas, no cambios en los ficheros de log.",
+      "C": "Esos logs son best effort y no aportan prueba criptográfica de integridad.",
+      "D": "El cifrado protege la confidencialidad; no demuestra que los ficheros no cambiaron."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/cloudtrail-log-file-validation-intro.html"
+    ]
+  },
+  {
+    "id": "D6-034",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "A security team in a company that operates only in eu-west-1 creates an Amazon EventBridge rule in eu-west-1 to send a notification whenever an IAM access key is created. The event pattern matches the CreateAccessKey event from iam.amazonaws.com, and a multi-Region trail is active. Access keys are created, but the rule is never triggered. What should a DevOps engineer do?",
+    "options": {
+      "A": "Set the rule state to ENABLED_WITH_ALL_CLOUDTRAIL_MANAGEMENT_EVENTS.",
+      "B": "Enable data events for IAM on the trail.",
+      "C": "Create the rule in us-east-1.",
+      "D": "Turn on CloudTrail Insights for the trail in eu-west-1."
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "IAM es un servicio global y sus eventos de CloudTrail llegan a EventBridge en us-east-1. La regla debe existir en esa Región; desde ahí puede notificar o reenviar a un event bus de eu-west-1.",
+    "why_not": {
+      "A": "Ese estado añade eventos read-only; CreateAccessKey es de escritura y el problema es la Región.",
+      "B": "CreateAccessKey es un management event y ya se registra; no existen data events de IAM para esto.",
+      "D": "Insights señala anomalías de volumen y no cambia a qué Región llegan los eventos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/eventbridge/latest/userguide/eb-service-event-cloudtrail-management.html"
+    ]
+  },
+  {
+    "id": "D6-035",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "An application in a private subnet cannot receive replies when it is called by clients in another subnet. VPC Flow Logs for the application's network interface show an ACCEPT record for the inbound traffic on port 443 and a REJECT record for the outbound traffic to the clients' ephemeral ports. What is the cause of the problem?",
+    "options": {
+      "A": "The network ACL of the application's subnet does not allow outbound traffic to the ephemeral ports.",
+      "B": "The route table of the application's subnet has no route to the subnet in which the clients are running.",
+      "C": "The security group of the application does not have an outbound rule for the clients' ephemeral ports.",
+      "D": "The security group of the application does not have an inbound rule for the clients' source port range."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "Los security groups son stateful: si aceptan la entrada, permiten la respuesta. Las NACL son stateless y necesitan una regla de salida para los puertos efímeros. Entrada ACCEPT con salida REJECT es la señal de una NACL que bloquea la respuesta.",
+    "why_not": {
+      "B": "Dentro de la VPC la ruta local existe siempre, y un fallo de ruta no aparecería como REJECT.",
+      "C": "El security group es stateful: la respuesta a una conexión aceptada pasa sin regla de salida.",
+      "D": "El registro de entrada es ACCEPT, así que la regla de entrada funciona."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/vpc/latest/userguide/flow-logs-records-examples.html"
+    ]
+  },
+  {
+    "id": "D6-036",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "A company sends Amazon GuardDuty findings to an incident tool through Amazon EventBridge. New findings arrive within minutes, but updates about repeated activity for an existing finding arrive hours later. The company uses a delegated GuardDuty administrator account and needs updates within 15 minutes. What should a DevOps engineer do?",
+    "options": {
+      "A": "Enable GuardDuty Runtime Monitoring so that repeated activity is reported in real time.",
+      "B": "Change the frequency for updated findings to 15 minutes in each of the member accounts.",
+      "C": "Create an EventBridge scheduled rule that archives all existing findings every 15 minutes.",
+      "D": "Change the frequency for updated findings to 15 minutes in the administrator account."
+    },
+    "answer": [
+      "D"
+    ],
+    "explanation": "Las repeticiones de un finding se agrupan y se publican cada 6 horas por defecto. Solo la cuenta administradora puede cambiar la frecuencia a 1 hora o 15 minutos, y el cambio se aplica también a los miembros.",
+    "why_not": {
+      "A": "Añade una fuente de detección; la frecuencia de publicación de repeticiones no cambia.",
+      "B": "Las cuentas miembro no pueden modificar esta frecuencia.",
+      "C": "Archivar findings pierde visibilidad y no es el mecanismo de publicación."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html"
+    ]
+  },
+  {
+    "id": "D6-037",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "A company stores container images in Amazon ECR and uses ECR basic scanning on push. A critical vulnerability in a Java library was published 3 weeks after an image was pushed, and the company did not detect it even though the image was running in production. The company wants to be notified about such vulnerabilities automatically. Which solution meets these requirements?",
+    "options": {
+      "A": "Enable ECR enhanced scanning with continuous scanning, and route Amazon Inspector findings through EventBridge.",
+      "B": "Add an Amazon Inspector SBOM scan stage to the pipeline, and fail the build on any critical vulnerability.",
+      "C": "Schedule a daily manual basic scan of every image, and send the scan completion events through EventBridge.",
+      "D": "Enable GuardDuty Runtime Monitoring for the clusters, and route its findings through EventBridge to the team."
+    },
+    "answer": [
+      "A"
+    ],
+    "explanation": "El enhanced scanning usa Amazon Inspector, analiza paquetes del sistema operativo y de lenguajes como Java, y vuelve a evaluar las imágenes cuando se publica un CVE nuevo. Sus findings llegan a EventBridge, que puede notificar.",
+    "why_not": {
+      "B": "Comprueba la imagen al construirla; no detecta un CVE publicado semanas después.",
+      "C": "El escaneo basic solo cubre paquetes del sistema operativo, así que no vería la librería Java.",
+      "D": "Detecta comportamiento malicioso en ejecución, no librerías vulnerables."
+    },
+    "refs": [
+      "https://aws.amazon.com/inspector/faqs/",
+      "https://docs.aws.amazon.com/inspector/latest/user/scanning-cicd.html"
+    ]
+  },
+  {
+    "id": "D6-038",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "GuardDuty reports that an IAM role in a company's account shows anomalous behavior. The security team needs to find out which other resources and IP addresses the role interacted with during the past several months and whether related findings exist. The team wants to avoid building queries or data pipelines. Which service should the team use?",
+    "options": {
+      "A": "Amazon Athena with CloudTrail logs in Amazon S3",
+      "B": "Amazon Inspector with hybrid scanning for the account",
+      "C": "Amazon Detective",
+      "D": "AWS Security Hub CSPM with cross-Region aggregation"
+    },
+    "answer": [
+      "C"
+    ],
+    "explanation": "Amazon Detective construye un grafo con hasta un año de datos de CloudTrail, VPC Flow Logs y findings de GuardDuty, y permite investigar entidades y findings relacionados sin escribir consultas.",
+    "why_not": {
+      "A": "Puede responder, pero hay que crear tablas y escribir las consultas.",
+      "B": "Busca vulnerabilidades de software, no actividad de roles.",
+      "D": "Agrega findings y estándares; no analiza el historial de actividad de una entidad."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/detective/latest/userguide/detective-source-data-about.html",
+      "https://docs.aws.amazon.com/detective/latest/userguide/detective-recommendations.html"
+    ]
+  },
+  {
+    "id": "D6-039",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "Several teams change AWS CloudFormation-managed resources directly in the console. A company wants to detect continuously when deployed stacks differ from their templates and to notify the operations team. The solution should use managed capabilities. Which solution meets these requirements?",
+    "options": {
+      "A": "Turn on CloudTrail Insights for write events, and send every insight about the console users to Amazon SNS.",
+      "B": "Use the cloudformation-stack-drift-detection-check AWS Config rule, and send noncompliance events to Amazon SNS.",
+      "C": "Enable termination protection and a stack policy on every stack, and send the stack events to Amazon SNS.",
+      "D": "Create a change set for every stack each night, and send a notification whenever the change set is not empty."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "La regla gestionada cloudformation-stack-drift-detection-check ejecuta drift detection y marca NON_COMPLIANT los stacks con drift. EventBridge recoge el cambio de cumplimiento y avisa por SNS, sin código propio.",
+    "why_not": {
+      "A": "Detecta volúmenes anómalos de llamadas, no diferencias entre recurso y template.",
+      "C": "Protegen frente a borrado y actualizaciones del stack; no detectan cambios hechos directamente en los recursos.",
+      "D": "Un change set compara templates y parámetros, no el estado real modificado a mano."
+    },
+    "refs": [
+      "https://aws.amazon.com/blogs/mt/implementing-an-alarm-to-automatically-detect-drift-in-aws-cloudformation-stacks/"
+    ]
+  },
+  {
+    "id": "D6-040",
+    "domain": 6,
+    "task": "6.3",
+    "type": "single",
+    "question": "A company wants to feed AWS CloudTrail events, VPC Flow Logs, and Route 53 Resolver query logs from all accounts into a third-party SIEM. The logs must be stored in the company's own Amazon S3 storage in a common open schema, and the SIEM must be told when new data arrives. The company wants to avoid writing transformation code. Which solution meets these requirements?",
+    "options": {
+      "A": "Enable AWS Security Hub CSPM, and add the SIEM as a target of its finding events.",
+      "B": "Enable Amazon Security Lake, and add the SIEM as a subscriber with data access.",
+      "C": "Enable Amazon Detective, and export the behavior graph to a bucket that the SIEM reads.",
+      "D": "Deliver all logs to Amazon Data Firehose, and convert them with a Lambda function."
+    },
+    "answer": [
+      "B"
+    ],
+    "explanation": "Security Lake recoge esas fuentes de forma nativa, las normaliza a OCSF en Parquet dentro de S3 de la propia cuenta y ofrece subscribers con data access, que reciben notificación de los objetos nuevos por SQS o HTTPS.",
+    "why_not": {
+      "A": "Security Hub CSPM maneja findings, no los logs de origen.",
+      "C": "Detective sirve para investigar; no exporta los logs en un esquema abierto.",
+      "D": "Exige escribir y mantener el código de transformación."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/security-lake/latest/userguide/internal-sources.html",
+      "https://docs.aws.amazon.com/security-lake/latest/userguide/subscriber-management.html"
+    ]
+  },
+  {
+    "id": "D6-041",
+    "domain": 6,
+    "task": "6.3",
+    "type": "multiple",
+    "question": "An Amazon EC2 instance in an Auto Scaling group is communicating with a known command and control server. The security team must stop the communication, keep evidence for a forensic investigation, and make sure that stolen role credentials cannot be used. Which combination of actions should the team take? (Choose three.)",
+    "options": {
+      "A": "Detach the instance from the Auto Scaling group, and create snapshots of its EBS volumes.",
+      "B": "Create a GuardDuty suppression rule for the finding while the investigation is active.",
+      "C": "Remove the instance profile, which immediately invalidates all credentials that it issued.",
+      "D": "Revoke the active sessions of the instance's IAM role.",
+      "E": "Terminate the instance so that the Auto Scaling group replaces it with a clean one.",
+      "F": "Apply an isolation security group, and add a network ACL rule that denies the server's address."
+    },
+    "answer": [
+      "A",
+      "D",
+      "F"
+    ],
+    "explanation": "Los snapshots conservan la evidencia y sacar la instancia del Auto Scaling group evita que la termine por fallar el health check. El security group de aislamiento junto con una regla Deny en la NACL corta también las conexiones ya rastreadas. Revocar las sesiones invalida las credenciales que se hayan copiado fuera.",
+    "why_not": {
+      "B": "Oculta el finding y las repeticiones justo cuando hacen falta.",
+      "C": "Quitar el instance profile no invalida las credenciales ya emitidas.",
+      "E": "Destruye la memoria y puede borrar los volúmenes: se pierde la evidencia."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/guardduty/latest/ug/compromised-ec2.html",
+      "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_roles_use_revoke-sessions.html",
+      "https://aws.amazon.com/blogs/security/what-to-do-when-you-suspect-a-security-event-in-your-aws-account/"
+    ]
+  },
+  {
+    "id": "D6-042",
+    "domain": 6,
+    "task": "6.3",
+    "type": "multiple",
+    "question": "A developer accidentally commits an IAM user's access key to a public repository. AWS notifies the company and attaches the AWSCompromisedKeyQuarantineV3 policy to the user. The key is used by one internal tool that can tolerate downtime. Which combination of actions should the company take first? (Choose two.)",
+    "options": {
+      "A": "Review CloudTrail events for the access key ID in all Regions, including new IAM identities.",
+      "B": "Rely on the quarantine policy, because it blocks every action that the access key could perform.",
+      "C": "Deactivate the exposed access key.",
+      "D": "Delete the commit from the repository history, and keep using the access key after the cleanup.",
+      "E": "Remove the quarantine policy so that the internal tool can keep working during the review."
+    },
+    "answer": [
+      "A",
+      "C"
+    ],
+    "explanation": "Desactivar la key la inutiliza al momento, es reversible y conserva su ID para investigar. CloudTrail por access key ID en todas las Regiones muestra qué hizo el atacante, incluidas credenciales nuevas creadas para mantener el acceso.",
+    "why_not": {
+      "B": "Solo deniega ciertas acciones de alto riesgo, no todas.",
+      "D": "La key ya fue pública y debe darse por comprometida.",
+      "E": "La cuarentena reduce el daño y no debe quitarse hasta terminar la remediación; además se tolera la parada."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/aws-managed-policy/latest/reference/AWSCompromisedKeyQuarantineV3.html",
+      "https://docs.aws.amazon.com/guardduty/latest/ug/compromised-creds.html"
+    ]
+  },
+  {
+    "id": "D6-043",
+    "domain": 6,
+    "task": "6.3",
+    "type": "multiple",
+    "question": "A company must know who downloads objects from a sensitive Amazon S3 bucket and must be alerted when more than 100 requests to the bucket are denied within 5 minutes. A trail that records management events already exists. Which combination of steps meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Create an EventBridge rule that matches AccessDenied errors and counts them over 5 minutes.",
+      "B": "Use the CloudTrail event history to list the GetObject calls that were made in the past 90 days.",
+      "C": "Enable VPC Flow Logs with a custom format that includes the object key and the principal ARN.",
+      "D": "Send the trail to CloudWatch Logs, and create a metric filter for the denied requests with an alarm.",
+      "E": "Configure the trail to log S3 data events for the bucket."
+    },
+    "answer": [
+      "D",
+      "E"
+    ],
+    "explanation": "GetObject es un data event y no se registra por defecto: hay que añadirlo al trail para ese bucket. El requisito de alerta es un conteo por ventana de tiempo, que se resuelve con un metric filter en CloudWatch Logs y una alarma.",
+    "why_not": {
+      "A": "EventBridge evalúa cada evento por separado; no cuenta ni aplica umbrales.",
+      "B": "Event history solo contiene management events, y GetObject es un data event.",
+      "C": "Flow logs solo contiene metadatos de red; no hay campos de objeto ni de principal."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-management-events-with-cloudtrail.html",
+      "https://repost.aws/knowledge-center/cloudtrail-data-management-events",
+      "https://repost.aws/knowledge-center/cloudwatch-monitor-cloudtrail-events"
+    ]
+  },
+  {
+    "id": "D6-044",
+    "domain": 6,
+    "task": "6.3",
+    "type": "multiple",
+    "question": "A company wants to detect publicly accessible Amazon S3 buckets in all accounts of its organization and correct them automatically. Member accounts must not be able to change the detection rule or the remediation. Which combination of steps meets these requirements? (Choose two.)",
+    "options": {
+      "A": "Create an AWS Config aggregator that deploys the rule and the remediation to all of the accounts.",
+      "B": "Create an IAM Access Analyzer archive rule that blocks public buckets in each member account.",
+      "C": "Use AWS Trusted Advisor to modify the bucket policies whenever its S3 permissions check fails.",
+      "D": "Define an AWS Config rule with automatic remediation that runs a Systems Manager Automation runbook.",
+      "E": "Package the rule and the remediation in an organization conformance pack."
+    },
+    "answer": [
+      "D",
+      "E"
+    ],
+    "explanation": "La regla gestionada detecta el acceso público y la remediación automática ejecuta el runbook AWS-DisableS3BucketPublicReadWrite. Desplegarlas en un organization conformance pack las lleva a todas las cuentas, donde los miembros no pueden modificarlas.",
+    "why_not": {
+      "A": "El aggregator solo reúne datos; no despliega reglas ni remediaciones.",
+      "B": "Una archive rule archiva findings que coinciden; no bloquea ni corrige.",
+      "C": "Trusted Advisor recomienda; no modifica recursos."
+    },
+    "refs": [
+      "https://docs.aws.amazon.com/config/latest/developerguide/conformance-pack-organization-apis.html",
+      "https://aws.amazon.com/blogs/mt/aws-config-auto-remediation-s3-compliance/"
+    ]
+  }
+]

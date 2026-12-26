@@ -1,0 +1,1212 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Pruebas automatizadas en pipelines de CI/CD | DOP-C02</title><link rel="stylesheet" href="assets/style.css"></head><body><button id="menu" aria-label="Abrir menú">Menú</button><nav id="nav"><a class="brand" href="index.html">DOP-C02</a><input id="q" type="search" placeholder="Buscar en todo" aria-label="Buscar"><div id="hits"></div>
+<h4>Empieza aquí</h4><a href="00a-guia-del-examen.html">Guía del examen DOP-C02</a><a href="00b-plan-y-estrategia.html">Plan de estudio y estrategia de examen</a><h4>Dominio 1: SDLC (22%)</h4><a href="01-sdlc-pipelines-cicd.html">Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="02-sdlc-testing.html" class="on" aria-current="page">Pruebas automatizadas en pipelines de CI/CD</a><a href="03-sdlc-artefactos.html">Dominio 1.3: construir y gestionar artefactos</a><a href="04a-sdlc-codedeploy.html">Dominio 1.4 (parte A): AWS CodeDeploy en profundidad</a><a href="04b-sdlc-estrategias-despliegue.html">Dominio 1.4 (parte B): estrategias de despliegue</a><h4>Dominio 2: IaC y configuración (17%)</h4><a href="05a-iac-cloudformation-fundamentos.html">CloudFormation I: templates, funciones, atributos de recurso y helper scripts</a><a href="05b-iac-cloudformation-avanzado.html">CloudFormation II: operación, gobierno, StackSets y extensibilidad</a><a href="06-iac-sam-cdk-service-catalog-appconfig.html">SAM, CDK, Service Catalog, AppConfig, OpsWorks y Terraform en AWS</a><a href="07-multicuenta-gobierno.html">Multi-cuenta y gobierno: Organizations, Control Tower y seguridad a escala</a><a href="08-automatizacion-ssm.html">Automatización a escala: Systems Manager, Config, Step Functions y Lambda</a><h4>Dominio 3: Resiliencia (15%)</h4><a href="09-resiliencia-alta-disponibilidad.html">Resiliencia y alta disponibilidad: Multi-AZ y multi-Region</a><a href="10-escalabilidad-serverless-contenedores.html">Escalabilidad: Auto Scaling, contenedores, serverless y desacoplamiento</a><a href="11-disaster-recovery-backup.html">Disaster recovery, backup y pruebas de resiliencia</a><h4>Dominio 4: Monitoreo (15%)</h4><a href="12-monitoreo-recoleccion-logs-metricas.html">Monitoreo I: recolección, agregación y almacenamiento de logs y métricas</a><a href="13a-monitoreo-analisis-alertas.html">Monitoreo II: auditoría, análisis y alertas</a><a href="13b-monitoreo-automatizacion-eventos.html">Monitoreo III: automatización a partir de eventos y métricas</a><h4>Dominio 5: Incidentes (14%)</h4><a href="14-eventos-y-arquitecturas.html">Fuentes de eventos y arquitecturas event-driven (task 5.1)</a><a href="15-respuesta-remediacion.html">Cambios de configuración y remediación automática (task 5.2)</a><a href="16-troubleshooting.html">Troubleshooting de fallos de sistemas y aplicaciones (task 5.3)</a><h4>Dominio 6: Seguridad (17%)</h4><a href="17-iam-identidad-a-escala.html">17. IAM e identidad a escala</a><a href="18-proteccion-datos-red.html">18. Protección de red y de datos</a><a href="19-auditoria-deteccion.html">19. Auditoría, detección y respuesta de seguridad</a>
+<h4>Preguntas</h4><a href="practica.html">Práctica por dominio</a><a href="simulacro-1.html">Simulacro 1</a><a href="simulacro-2.html">Simulacro 2</a></nav><main><article><h1 id="pruebas-automatizadas-en-pipelines-de-ci-cd">Pruebas automatizadas en pipelines de CI/CD</h1>
+<h2 id="1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</h2>
+<p>Este capítulo desarrolla el task statement 1.2, &quot;Integrate automated testing into CI/CD pipelines&quot;, del dominio 1 (SDLC Automation, 22%).</p>
+<p>Conocimientos que pide el exam guide:</p>
+<ul>
+<li>Tipos de pruebas: unit, integration, acceptance, user interface y security scans.</li>
+<li>Uso razonable de cada tipo en las distintas fases del pipeline.</li>
+</ul>
+<p>Habilidades que pide:</p>
+<ul>
+<li>Ejecutar builds y pruebas al crear pull requests o al hacer merge (CodeBuild).</li>
+<li>Ejecutar pruebas de carga y estrés, benchmarks de rendimiento y pruebas a escala.</li>
+<li>Medir la salud de la aplicación a partir de exit codes.</li>
+<li>Automatizar unit tests y code coverage.</li>
+<li>Invocar servicios de AWS dentro de un pipeline para probar.</li>
+</ul>
+<p>Las preguntas giran en torno a tres decisiones: <strong>dónde</strong> va cada prueba, <strong>qué servicio</strong> la ejecuta y <strong>cómo un resultado negativo detiene el pipeline</strong>. La tercera es la que más falla: un informe en rojo que no cambia el exit code no detiene nada.</p>
+<h2 id="2-piramide-de-pruebas-y-stage-de-cada-tipo">2. Pirámide de pruebas y stage de cada tipo</h2>
+<div class="dg"><pre class="mermaid">flowchart TB
+  E[&quot;&lt;b&gt;UI / end-to-end&lt;/b&gt;&lt;br/&gt;lentas, frágiles, pocas&quot;]
+  I[&quot;&lt;b&gt;Integración / API&lt;/b&gt;&lt;br/&gt;necesitan un entorno desplegado&quot;]
+  U[&quot;&lt;b&gt;Unit&lt;/b&gt;&lt;br/&gt;rápidas, aisladas, muchas&quot;]
+  L[&quot;&lt;b&gt;Lint, SAST, SCA, secretos&lt;/b&gt;&lt;br/&gt;en cada commit&quot;]:::key
+  L --&gt;|&quot;si pasa&quot;| U --&gt;|&quot;si pasa&quot;| I --&gt;|&quot;si pasa&quot;| E
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Prueba</th>
+<th>Qué valida</th>
+<th>Necesita entorno desplegado</th>
+<th>Stage natural</th>
+<th>Ejecutor habitual</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Lint y formato</td>
+<td>Estilo y sintaxis</td>
+<td>No</td>
+<td>Pull request, Build</td>
+<td>CodeBuild</td>
+</tr>
+<tr>
+<td>Unit</td>
+<td>Una función aislada, con mocks</td>
+<td>No</td>
+<td>Pull request, Build</td>
+<td>CodeBuild</td>
+</tr>
+<tr>
+<td>SAST</td>
+<td>Vulnerabilidades en el código</td>
+<td>No</td>
+<td>Pull request, Build</td>
+<td>Inspector Code Security, herramienta en CodeBuild</td>
+</tr>
+<tr>
+<td>SCA</td>
+<td>Vulnerabilidades en dependencias</td>
+<td>No</td>
+<td>Pull request, Build</td>
+<td>Inspector, herramienta en CodeBuild</td>
+</tr>
+<tr>
+<td>Validación de IaC</td>
+<td>Sintaxis y políticas de la plantilla</td>
+<td>No</td>
+<td>Pull request, Build</td>
+<td>cfn-lint, cfn-guard, cdk-nag</td>
+</tr>
+<tr>
+<td>Escaneo de imagen</td>
+<td>CVE del sistema y paquetes</td>
+<td>No</td>
+<td>Tras el build de imagen, antes del deploy</td>
+<td>ECR, InspectorScan</td>
+</tr>
+<tr>
+<td>Component</td>
+<td>Un servicio con dependencias simuladas</td>
+<td>Contenedores locales</td>
+<td>Build</td>
+<td>CodeBuild con Docker</td>
+</tr>
+<tr>
+<td>Integration</td>
+<td>Interacción real entre servicios</td>
+<td>Sí</td>
+<td>Tras desplegar en test</td>
+<td>CodeBuild, Lambda, Step Functions</td>
+</tr>
+<tr>
+<td>Acceptance</td>
+<td>Criterios de negocio</td>
+<td>Sí</td>
+<td>Staging</td>
+<td>CodeBuild, aprobación manual</td>
+</tr>
+<tr>
+<td>UI</td>
+<td>Flujos en navegador o móvil</td>
+<td>Sí</td>
+<td>Staging</td>
+<td>Device Farm, Selenium</td>
+</tr>
+<tr>
+<td>DAST</td>
+<td>Vulnerabilidades en la aplicación en ejecución</td>
+<td>Sí</td>
+<td>Staging</td>
+<td>Herramienta en CodeBuild</td>
+</tr>
+<tr>
+<td>Load y stress</td>
+<td>Capacidad y punto de ruptura</td>
+<td>Sí, parecido a producción</td>
+<td>Staging, antes de release</td>
+<td>Distributed Load Testing on AWS</td>
+</tr>
+<tr>
+<td>Chaos</td>
+<td>Resiliencia ante fallos</td>
+<td>Sí</td>
+<td>Staging; producción con controles</td>
+<td>AWS FIS</td>
+</tr>
+<tr>
+<td>Smoke</td>
+<td>Que lo básico responde</td>
+<td>Sí</td>
+<td>Justo tras cada deploy</td>
+<td>Hook de CodeDeploy, Lambda</td>
+</tr>
+<tr>
+<td>Synthetic monitoring</td>
+<td>Experiencia continua</td>
+<td>Sí</td>
+<td>Producción, permanente</td>
+<td>CloudWatch Synthetics</td>
+</tr>
+</tbody></table></div>
+<p>Principios que deciden preguntas:</p>
+<ul>
+<li><strong>Fail fast</strong>: lo barato y rápido primero. Si unit tests y pruebas de carga están en el mismo stage, sobra coste.</li>
+<li><strong>Shift left</strong>: detectar un problema en el pull request cuesta menos que en staging. &quot;As early as possible&quot; significa pull request o build.</li>
+<li><strong>SAST no necesita la aplicación en marcha; DAST sí.</strong> Un DAST antes de desplegar es una opción incorrecta.</li>
+<li><strong>Unit tests sin red.</strong> Si necesitan una base de datos, son de integración.</li>
+<li><strong>Entornos parecidos a producción</strong> para carga, creados con la misma plantilla y destruidos después.</li>
+</ul>
+<p>Diferencias que conviene fijar:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Término</th>
+<th>Pregunta que responde</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Load test</td>
+<td>¿Aguanta la carga esperada?</td>
+</tr>
+<tr>
+<td>Stress test</td>
+<td>¿Dónde se rompe y cómo se recupera?</td>
+</tr>
+<tr>
+<td>Soak test</td>
+<td>¿Se degrada con el tiempo, por ejemplo por fugas de memoria?</td>
+</tr>
+<tr>
+<td>Spike test</td>
+<td>¿Reacciona el auto scaling a un pico súbito?</td>
+</tr>
+<tr>
+<td>Benchmark</td>
+<td>¿Es más lento que la versión anterior?</td>
+</tr>
+<tr>
+<td>Smoke test</td>
+<td>¿Arranca y responde?</td>
+</tr>
+<tr>
+<td>Regression test</td>
+<td>¿Sigue funcionando lo que ya funcionaba?</td>
+</tr>
+</tbody></table></div>
+<h2 id="3-exit-codes-como-un-fallo-detiene-el-pipeline">3. Exit codes: cómo un fallo detiene el pipeline</h2>
+<p>Todo el mecanismo se apoya en una regla: exit code <code>0</code> es éxito y cualquier otro valor es fallo.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;El test runner devuelve 1&quot;] --&gt; B[&quot;Falla el comando del buildspec&quot;] --&gt; C[&quot;La fase falla (FAILED)&quot;] --&gt; D[&quot;El build falla&quot;] --&gt; E[&quot;Falla la action de CodePipeline&quot;] --&gt; F[&quot;El stage falla:&lt;br/&gt;no hay transición&quot;]:::bad
+  F --&gt;|&quot;si está configurado (V2)&quot;| G[&quot;onFailure: ROLLBACK o retry&quot;]:::ok
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Dónde</th>
+<th>Qué cuenta como fallo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Comando de CodeBuild</td>
+<td>Exit code distinto de 0</td>
+</tr>
+<tr>
+<td>Script de hook en CodeDeploy EC2</td>
+<td>Exit code distinto de 0, o superar el timeout</td>
+</tr>
+<tr>
+<td>Hook Lambda en CodeDeploy</td>
+<td><code>Failed</code> en <code>PutLifecycleEventHookExecutionStatus</code>, o no responder en 1 hora</td>
+</tr>
+<tr>
+<td>Lambda invoke en CodePipeline</td>
+<td><code>PutJobFailureResult</code>, o no responder</td>
+</tr>
+<tr>
+<td>Action de Step Functions (Standard)</td>
+<td>La ejecución termina en <code>FAILED</code>, <code>TIMED_OUT</code> o <code>ABORTED</code></td>
+</tr>
+<tr>
+<td>Health check de contenedor en ECS</td>
+<td>El comando devuelve distinto de 0</td>
+</tr>
+</tbody></table></div>
+<h3 id="3-1-formas-de-perder-un-exit-code">3.1 Formas de perder un exit code</h3>
+<pre><code class="hljs"><span class="hljs-comment"># MAL: el codigo final es el de tee, no el de npm</span>
+npm <span class="hljs-built_in">test</span> | <span class="hljs-built_in">tee</span> test.log
+
+<span class="hljs-comment"># BIEN: con bash, la tuberia devuelve el primer fallo</span>
+<span class="hljs-built_in">set</span> <span class="hljs-attr">-o</span> pipefail
+npm <span class="hljs-built_in">test</span> | <span class="hljs-built_in">tee</span> test.log</code></pre>
+<pre><code class="hljs"><span class="hljs-comment"># MAL: silencia cualquier fallo</span>
+pytest || <span class="hljs-literal">true</span>
+
+<span class="hljs-comment"># MAL: el ultimo comando del bloque es echo, que devuelve 0</span>
+pytest ; <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;done&quot;</span>
+
+<span class="hljs-comment"># BIEN: guarda el codigo, limpia y lo propaga</span>
+pytest <span class="hljs-attr">--junitxml</span>=reports/junit.xml
+rc=$?
+./cleanup.sh
+<span class="hljs-built_in">exit</span> <span class="hljs-variable">$rc</span></code></pre>
+<p>En un script <code>.sh</code> llamado desde el buildspec, usa <code>set -euo pipefail</code>. <code>pipefail</code> requiere bash: declara <code>env.shell: bash</code>.</p>
+<p>Síntoma de examen: &quot;tests fail in the logs but the pipeline continues to deploy&quot;. Causas por orden: exit code tapado, <code>on-failure: CONTINUE</code>, o publicación en <code>post_build</code> sin comprobar el resultado.</p>
+<h3 id="3-2-finally-y-post-build">3.2 <code>finally</code> y <code>post_build</code></h3>
+<ul>
+<li><code>finally</code> se ejecuta aunque fallen los comandos de la fase, y la fase <strong>sigue contando como fallida</strong>. Es el sitio para borrar recursos temporales.</li>
+<li><code>post_build</code> se ejecuta aunque falle <code>build</code>. Para actuar según el resultado, consulta <code>CODEBUILD_BUILD_SUCCEEDING</code>.</li>
+</ul>
+<pre><code class="hljs">  <span class="hljs-attr">post_build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">|
+        if [ &quot;$CODEBUILD_BUILD_SUCCEEDING&quot; = &quot;1&quot; ]; then
+          docker push &quot;$IMAGE_URI&quot;
+        else
+          echo &quot;Build con fallos: no se publica la imagen&quot;
+        fi</span></code></pre>
+<h2 id="4-pruebas-en-pull-requests">4. Pruebas en pull requests</h2>
+<p>La meta es validar el cambio <strong>antes</strong> del merge y mostrar el resultado en el propio pull request.</p>
+<h3 id="4-1-github-gitlab-o-bitbucket">4.1 GitHub, GitLab o Bitbucket</h3>
+<p>Tres opciones válidas:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Opción</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Webhook de CodeBuild con eventos <code>PULL_REQUEST_*</code></td>
+<td>Solo hay que construir y probar; es lo más simple</td>
+</tr>
+<tr>
+<td>Pipeline V2 con trigger de pull request</td>
+<td>Varias actions, entorno efímero, despliegue de prueba</td>
+</tr>
+<tr>
+<td>GitHub Actions con OIDC, o runner alojado en CodeBuild</td>
+<td>El equipo ya usa GitHub Actions</td>
+</tr>
+</tbody></table></div>
+<p>Con el webhook, <code>ReportBuildStatus</code> publica el estado en el commit, y una branch protection rule de GitHub exige que esté en verde para permitir el merge. CodeBuild por sí solo no bloquea el merge: lo bloquea el proveedor.</p>
+<p>En forks hay riesgo: el código del pull request se ejecuta con el service role del proyecto. Medidas: pull request build policy con aprobación por comentario, rol mínimo sin secretos de producción y proyecto separado para pull requests.</p>
+<h3 id="4-2-codecommit">4.2 CodeCommit</h3>
+<p>CodeCommit no tiene webhooks de CodeBuild y sus triggers no cubren pull requests. El patrón oficial usa EventBridge:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Pull request creado o actualizado&quot;] --&gt;|&quot;EventBridge: CodeCommit&lt;br/&gt;Pull Request State Change&quot;| B[&quot;CodeBuild&lt;br/&gt;sourceVersion = commit&lt;br/&gt;de la rama origen&quot;]:::key
+  B --&gt;|&quot;EventBridge: CodeBuild&lt;br/&gt;Build State Change&quot;| C[&quot;Lambda&lt;br/&gt;comenta en el pull request&lt;br/&gt;y/o aprueba&quot;]
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329</pre></div>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;source&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;aws.codecommit&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail-type&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;CodeCommit Pull Request State Change&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;resources&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;arn:aws:codecommit:us-east-1:111122223333:orders&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;detail&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;event&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;pullRequestCreated&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-string">&quot;pullRequestSourceBranchUpdated&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;destinationReference&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;refs/heads/main&quot;</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;pullRequestStatus&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-string">&quot;Open&quot;</span><span class="hljs-punctuation">]</span>
+  <span class="hljs-punctuation">}</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El input transformer del target pasa el commit a CodeBuild. Sin él, el build usa la rama por defecto y <strong>prueba el código equivocado</strong>:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;InputPathsMap&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;commit&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.detail.sourceCommit&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;pr&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;$.detail.pullRequestId&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;InputTemplate&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;{\&quot;sourceVersion\&quot;: \&quot;&lt;commit&gt;\&quot;, \&quot;environmentVariablesOverride\&quot;: [{\&quot;name\&quot;: \&quot;PR_ID\&quot;, \&quot;value\&quot;: \&quot;&lt;pr&gt;\&quot;, \&quot;type\&quot;: \&quot;PLAINTEXT\&quot;}]}&quot;</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>Para exigir que pasen las pruebas, un approval rule template pide una aprobación cuyo pool contiene el rol de la automatización. Si el build termina bien, ese rol llama a <code>UpdatePullRequestApprovalState</code>. Con <code>pullRequestSourceBranchUpdated</code> se vuelve a probar cuando hay commits nuevos.</p>
+<h3 id="4-3-entornos-efimeros">4.3 Entornos efímeros</h3>
+<p>Para probar un pull request contra infraestructura real: un stack de CloudFormation con nombre derivado del pull request, pruebas y borrado al cerrarlo. En un pipeline V2, el trigger con evento <code>CLOSED</code> puede arrancar la limpieza. Vigila las cuotas de la cuenta y los recursos con <code>DeletionPolicy: Retain</code>, que sobreviven al borrado.</p>
+<h2 id="5-informes-y-cobertura-en-codebuild">5. Informes y cobertura en CodeBuild</h2>
+<h3 id="5-1-test-reports">5.1 Test reports</h3>
+<p>La sección <code>reports</code> del buildspec indica los ficheros de resultados. CodeBuild los procesa y muestra tendencias por report group.</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Formatos</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Test</td>
+<td><code>JUNITXML</code> (por defecto), <code>CUCUMBERJSON</code>, <code>NUNITXML</code>, <code>NUNIT3XML</code>, <code>TESTNGXML</code>, <code>VISUALSTUDIOTRX</code></td>
+</tr>
+<tr>
+<td>Coverage</td>
+<td><code>JACOCOXML</code>, <code>SIMPLECOV</code>, <code>CLOVERXML</code>, <code>COBERTURAXML</code>, LCOV</td>
+</tr>
+</tbody></table></div>
+<p>Hechos clave:</p>
+<ul>
+<li>Si se indica un nombre, CodeBuild crea el report group <code>&lt;proyecto&gt;-&lt;nombre&gt;</code>. Con un ARN se usa uno existente, lo que permite compartirlo entre proyectos.</li>
+<li>Un informe caduca a los <strong>30 días</strong>. Para conservarlo más, el report group exporta los datos a S3.</li>
+<li>Un informe admite un máximo de 500 casos. Si hay más, se priorizan los fallidos y se trunca el resto.</li>
+<li>Máximo 5 report groups por proyecto.</li>
+<li>Estados: <code>GENERATING</code>, <code>SUCCEEDED</code>, <code>FAILED</code>, <code>INCOMPLETE</code>, <code>DELETING</code>. <code>INCOMPLETE</code> suele significar ruta mal puesta o permisos que faltan.</li>
+<li>Permisos del service role: <code>codebuild:CreateReportGroup</code>, <code>codebuild:CreateReport</code>, <code>codebuild:UpdateReport</code>, <code>codebuild:BatchPutTestCases</code> y <code>codebuild:BatchPutCodeCoverages</code>.</li>
+</ul>
+<p><strong>El informe muestra; el exit code decide.</strong> Lo que detiene el pipeline es el comando de prueba.</p>
+<h3 id="5-2-code-coverage">5.2 Code coverage</h3>
+<p>CodeBuild informa de line coverage y branch coverage. Para imponer un mínimo, hazlo en la herramienta, que devuelve un código distinto de cero:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Herramienta</th>
+<th>Umbral</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Jest</td>
+<td><code>coverageThreshold</code> en la configuración</td>
+</tr>
+<tr>
+<td>pytest-cov</td>
+<td><code>--cov-fail-under=80</code></td>
+</tr>
+<tr>
+<td>JaCoCo</td>
+<td>Goal <code>check</code> con reglas</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>
+<span class="hljs-attr">env:</span>
+  <span class="hljs-attr">shell:</span> <span class="hljs-string">bash</span>
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-attr">install:</span>
+    <span class="hljs-attr">runtime-versions:</span>
+      <span class="hljs-attr">python:</span> <span class="hljs-number">3.12</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">pip</span> <span class="hljs-string">install</span> <span class="hljs-string">-r</span> <span class="hljs-string">requirements-dev.txt</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">on-failure:</span> <span class="hljs-string">ABORT</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">pytest</span> <span class="hljs-string">tests/unit</span> <span class="hljs-string">--junitxml=reports/junit.xml</span> <span class="hljs-string">--cov=app</span> <span class="hljs-string">--cov-report=xml:reports/coverage.xml</span> <span class="hljs-string">--cov-fail-under=80</span>
+<span class="hljs-attr">reports:</span>
+  <span class="hljs-attr">unit:</span>
+    <span class="hljs-attr">files:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">junit.xml</span>
+    <span class="hljs-attr">base-directory:</span> <span class="hljs-string">reports</span>
+    <span class="hljs-attr">file-format:</span> <span class="hljs-string">JUNITXML</span>
+  <span class="hljs-attr">coverage:</span>
+    <span class="hljs-attr">files:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">coverage.xml</span>
+    <span class="hljs-attr">base-directory:</span> <span class="hljs-string">reports</span>
+    <span class="hljs-attr">file-format:</span> <span class="hljs-string">COBERTURAXML</span></code></pre>
+<p>Si la pregunta pide &quot;fail the build when coverage drops below 80% with the least effort&quot;, la respuesta es el umbral de la herramienta. Una Lambda que lea el informe con <code>DescribeCodeCoverages</code> funciona, pero añade código propio.</p>
+<h3 id="5-3-paralelizar-suites-largas">5.3 Paralelizar suites largas</h3>
+<ul>
+<li><strong><code>build-fanout</code></strong> con <code>codebuild-tests-run</code>: divide los ficheros de prueba entre N builds idénticos.</li>
+<li>Estrategias de sharding: <code>equal-distribution</code> reparte por orden alfabético, buena con pocos ficheros; <code>stability</code> usa hashing consistente y mantiene la asignación al añadir ficheros, recomendada en suites grandes.</li>
+<li>CodeBuild agrega los informes de cada entorno a nivel de batch.</li>
+<li><strong><code>build-matrix</code></strong>: la misma suite en varias versiones de runtime. No reparte, multiplica.</li>
+</ul>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>
+<span class="hljs-attr">batch:</span>
+  <span class="hljs-attr">fast-fail:</span> <span class="hljs-literal">false</span>
+  <span class="hljs-attr">build-fanout:</span>
+    <span class="hljs-attr">parallelism:</span> <span class="hljs-number">5</span>
+    <span class="hljs-attr">ignore-failure:</span> <span class="hljs-literal">false</span>
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-attr">install:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">npm</span> <span class="hljs-string">ci</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">|
+        codebuild-tests-run \
+          --test-command &#x27;npx jest --runInBand --coverage&#x27; \
+          --files-search &quot;codebuild-glob-search &#x27;**/*.test.js&#x27;&quot; \
+          --sharding-strategy &#x27;stability&#x27;
+</span><span class="hljs-attr">reports:</span>
+  <span class="hljs-attr">unit:</span>
+    <span class="hljs-attr">files:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">&#x27;**/junit.xml&#x27;</span>
+    <span class="hljs-attr">file-format:</span> <span class="hljs-string">JUNITXML</span></code></pre>
+<p>&quot;The suite takes 50 minutes and must finish in 10&quot; apunta a fan-out. Aumentar el cómputo solo ayuda si las pruebas usan varios núcleos.</p>
+<h2 id="6-pruebas-de-integracion">6. Pruebas de integración</h2>
+<p>Van después de desplegar en un entorno de prueba y antes de promocionar.</p>
+<p>Opciones para ejecutarlas:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Ejecutor</th>
+<th>Ventajas</th>
+<th>Límites</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>CodeBuild</td>
+<td>Cualquier runtime, VPC, informes, hasta 36 horas</td>
+<td>Arranque en frío</td>
+</tr>
+<tr>
+<td>Lambda invoke</td>
+<td>Rápida y barata para comprobaciones simples</td>
+<td>15 minutos por invocación; hay que notificar el resultado</td>
+</tr>
+<tr>
+<td>Step Functions</td>
+<td>Varios pasos, paralelo, reintentos, esperas largas</td>
+<td>Hay que definir la máquina de estados</td>
+</tr>
+<tr>
+<td>Commands action</td>
+<td>Un comando sin crear proyecto</td>
+<td>55 minutos</td>
+</tr>
+</tbody></table></div>
+<p>Datos de conexión: la action de CloudFormation expone los outputs del stack como variables, así que la action de pruebas recibe la URL sin tener que adivinarla.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;IntegrationTests&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;actionTypeId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Test&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;owner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;provider&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;CodeBuild&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;configuration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;ProjectName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders-integration&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;EnvironmentVariables&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;[{\&quot;name\&quot;:\&quot;API_URL\&quot;,\&quot;value\&quot;:\&quot;#{DeployTest.ApiUrl}\&quot;,\&quot;type\&quot;:\&quot;PLAINTEXT\&quot;}]&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;inputArtifacts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SourceOutput&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;runOrder&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><code>DeployTest</code> es el <code>namespace</code> de la action de despliegue. El <code>runOrder</code> 2 garantiza que se ejecute después de ella.</p>
+<p>Pruebas contra recursos privados: CodeBuild en la VPC, en subnets privadas, con el security group de la base de datos abierto al suyo. Datos de prueba: snapshot anonimizado o datos sintéticos, nunca producción en claro.</p>
+<h2 id="7-lambda-y-step-functions-como-acciones-de-prueba">7. Lambda y Step Functions como acciones de prueba</h2>
+<h3 id="7-1-lambda">7.1 Lambda</h3>
+<p>Sirve para smoke tests y validaciones puntuales. La función debe llamar a <code>PutJobSuccessResult</code> o <code>PutJobFailureResult</code>. Si prueba un endpoint interno, va en la VPC, y entonces necesita NAT o un VPC endpoint de CodePipeline para enviar el resultado. Si no lo tiene, la prueba pasa y la action se queda colgada.</p>
+<h3 id="7-2-step-functions">7.2 Step Functions</h3>
+<p>La action <code>StepFunctions</code> arranca una máquina de estados y, si es <strong>Standard</strong>, espera el resultado. Con <strong>Express</strong> la action termina con éxito en cuanto arranca la ejecución, aunque esta falle después, así que no sirve como gate.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SystemTests&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;actionTypeId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Invoke&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;owner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;provider&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;StepFunctions&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;configuration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;StateMachineArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:states:us-east-1:111122223333:stateMachine:system-tests&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ExecutionNamePrefix&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;InputType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Literal&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Input&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;{\&quot;environment\&quot;:\&quot;staging\&quot;}&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;runOrder&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p><code>InputType: FilePath</code> toma la entrada de un fichero del artefacto. El service role del pipeline necesita <code>states:StartExecution</code>, <code>states:DescribeExecution</code> y <code>states:DescribeStateMachine</code>. Timeout de la action: 7 días.</p>
+<p>Elige Step Functions cuando el enunciado mencione varios pasos, ejecución paralela, reintentos, esperas o más de 15 minutos.</p>
+<h2 id="8-pruebas-de-ui-y-device-farm">8. Pruebas de UI y Device Farm</h2>
+<p>AWS Device Farm ofrece dos productos distintos:</p>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Producto</th>
+<th>Qué prueba</th>
+<th>Dónde corre el código de prueba</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Mobile device testing</td>
+<td>Apps iOS y Android, o web móvil, en <strong>dispositivos reales</strong></td>
+<td>En Device Farm</td>
+</tr>
+<tr>
+<td>Desktop browser testing</td>
+<td>Web en navegadores de escritorio con Selenium</td>
+<td>En tu máquina o en CodeBuild; Device Farm aporta los navegadores</td>
+</tr>
+</tbody></table></div>
+<p>Para móvil hay una action nativa en CodePipeline:</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;MobileUITests&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;actionTypeId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Test&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;owner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;provider&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;DeviceFarm&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;configuration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;ProjectId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;EXAMPLE-PROJECT-ID&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;DevicePoolArn&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;arn:aws:devicefarm:us-west-2:111122223333:devicepool:EXAMPLE&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;AppType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Android&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;App&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;app-release.apk&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;TestType&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;APPIUM_PYTHON&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;Test&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;tests.zip&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;TestSpec&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;testspec.yml&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;inputArtifacts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;BuildOutput&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;runOrder&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">1</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El <strong>device pool</strong> define en qué dispositivos se ejecuta. Los frameworks incluyen Appium, Android Instrumentation, XCTest y XCTest UI; la prueba integrada de fuzzing no requiere escribir código. Los resultados incluyen vídeo, logs y capturas.</p>
+<p>Para escritorio, CodeBuild pide una URL temporal con <code>create-test-grid-url</code> y la pasa a Selenium como remote WebDriver. No hay action nativa.</p>
+<p>Distinciones de examen:</p>
+<ul>
+<li>&quot;Real devices&quot;, &quot;different manufacturers and OS versions&quot;: Device Farm.</li>
+<li>&quot;Continuously check the login flow in production&quot;: CloudWatch Synthetics.</li>
+<li>&quot;Headless browser tests on each commit&quot;, sin requisito de dispositivos: CodeBuild con un navegador headless, más simple.</li>
+</ul>
+<h2 id="9-cloudwatch-synthetics-en-el-pipeline">9. CloudWatch Synthetics en el pipeline</h2>
+<p>Un <strong>canary</strong> es un script (Node.js con Puppeteer o Playwright, Python con Selenium) que se ejecuta según un schedule y publica métricas como <code>SuccessPercent</code> y <code>Duration</code>, además de capturas, HAR y logs en S3.</p>
+<p>Blueprints: heartbeat monitoring, API canary, broken link checker, visual monitoring, canary recorder y GUI workflow builder. <strong>Visual monitoring</strong> compara capturas con una línea base y detecta cambios de aspecto que un test funcional no ve.</p>
+<p>Tres maneras de usarlo como gate:</p>
+<ol>
+<li><strong>Condition on success en V2</strong>: regla <code>CloudWatchAlarm</code> sobre una alarma de <code>SuccessPercent</code>, con <code>WaitTime</code> y resultado Rollback. Es lo que menos código propio exige.</li>
+<li><strong>Alarma en el deployment group de CodeDeploy</strong>: el despliegue se detiene y revierte si la alarma salta durante el cambio de tráfico.</li>
+<li><strong>Ejecución bajo demanda</strong>: un canary con <code>rate(0 minute)</code> corre una sola vez al arrancarlo. CodeBuild llama a <code>start-canary</code> y consulta <code>get-canary-runs</code>.</li>
+</ol>
+<pre><code class="hljs"><span class="hljs-built_in">set</span> <span class="hljs-attr">-euo</span> pipefail
+NAME=orders-checkout-smoke
+aws synthetics start-canary <span class="hljs-attr">--name</span> <span class="hljs-string">&quot;<span class="hljs-variable">$NAME</span>&quot;</span>
+STATE=RUNNING
+<span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> $(<span class="hljs-built_in">seq</span> 1 30); <span class="hljs-keyword">do</span>
+  <span class="hljs-built_in">sleep</span> 10
+  STATE=$(aws synthetics get-canary-runs <span class="hljs-attr">--name</span> <span class="hljs-string">&quot;<span class="hljs-variable">$NAME</span>&quot;</span> <span class="hljs-attr">--max-results</span> 1 \
+    <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;CanaryRuns[0].Status.State&#x27;</span> <span class="hljs-attr">--output</span> text)
+  [ <span class="hljs-string">&quot;<span class="hljs-variable">$STATE</span>&quot;</span> != <span class="hljs-string">&quot;RUNNING&quot;</span> ] &amp;&amp; [ <span class="hljs-string">&quot;<span class="hljs-variable">$STATE</span>&quot;</span> != <span class="hljs-string">&quot;None&quot;</span> ] &amp;&amp; <span class="hljs-built_in">break</span>
+<span class="hljs-keyword">done</span>
+[ <span class="hljs-string">&quot;<span class="hljs-variable">$STATE</span>&quot;</span> = <span class="hljs-string">&quot;PASSED&quot;</span> ]    <span class="hljs-comment"># exit code distinto de 0 si no paso</span></code></pre>
+<p>Si el canary ya tiene ejecuciones anteriores, compara el ID de la ejecución para no leer un resultado viejo.</p>
+<p>Un canary que accede a un endpoint privado va en la VPC. Necesita salida hacia S3 y CloudWatch, por NAT o por VPC endpoints. Para actualizar un canary sin riesgo existe el <strong>dry run</strong>, que prueba la versión nueva antes de aplicarla.</p>
+<h2 id="10-pruebas-de-carga-y-rendimiento">10. Pruebas de carga y rendimiento</h2>
+<h3 id="10-1-a-escala">10.1 A escala</h3>
+<p>Un solo proyecto de CodeBuild con JMeter vale para cargas modestas, pero queda limitado por la CPU y la red de un host. Para carga grande o distribuida, AWS ofrece la solución <strong>Distributed Load Testing on AWS</strong>: ejecuta contenedores en Fargate, admite JMeter, k6, Locust o un endpoint HTTP simple, permite varias Regions y tiene consola y API. No es un servicio, sino una solución que se despliega con CloudFormation.</p>
+<p>Desde el pipeline se inicia por API con una action de Step Functions, que arranca la prueba, espera y compara los resultados con los umbrales.</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  A[&quot;Deploy en staging&quot;] --&gt; B[&quot;Step Functions:&lt;br/&gt;iniciar prueba&quot;] --&gt; W[&quot;Wait&quot;] --&gt; Q[&quot;Consultar estado&quot;] --&gt; C{&quot;p95 &lt; 300 ms y&lt;br/&gt;errores &lt; 1%&quot;}
+  C --&gt;|&quot;sí&quot;| S[&quot;Succeed&quot;]:::ok --&gt; AP[&quot;Aprobación&quot;] --&gt; P[&quot;Producción&quot;]
+  C --&gt;|&quot;no&quot;| F[&quot;Fail&quot;]:::bad --&gt; X[&quot;El stage falla&quot;]
+  classDef ok fill:#d9efe0,stroke:#1c6b3c,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<h3 id="10-2-disenar-una-prueba-util">10.2 Diseñar una prueba útil</h3>
+<ul>
+<li>Entorno con la misma configuración de escalado y tipos de instancia que producción. Un entorno reducido no predice nada.</li>
+<li>Métricas a mirar: latencia p95 o p99, tasa de errores, saturación, <code>Throttles</code> de Lambda, conexiones de base de datos y eventos de escalado. La media esconde la cola.</li>
+<li>Comprueba las cuotas antes: concurrencia de Lambda, límites de API Gateway, IP libres en la subnet.</li>
+<li>El generador no debe ser el cuello de botella: vigila su CPU y su red.</li>
+<li>Las pruebas de red desde EC2 están sujetas a la Amazon EC2 Testing Policy. Si superan sus límites, hay que solicitarlo con el formulario Simulated Event, con al menos 14 días laborables. Las simulaciones de DDoS tienen una política propia y no son pruebas de carga.</li>
+<li><strong>Benchmark</strong>: guarda el resultado de cada versión y falla si empeora más de un porcentaje. Un umbral fijo no detecta la degradación gradual.</li>
+</ul>
+<h3 id="10-3-produccion-sin-riesgo">10.3 Producción sin riesgo</h3>
+<p>Dos técnicas complementan la prueba previa: canary o linear deployment con alarmas, que expone a una parte del tráfico, y feature flags con AppConfig, que se desactivan sin redesplegar.</p>
+<h2 id="11-security-scans">11. Security scans</h2>
+<h3 id="11-1-que-herramienta-en-cada-punto">11.1 Qué herramienta en cada punto</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Tipo</th>
+<th>Qué analiza</th>
+<th>Opciones en AWS</th>
+<th>Cuándo</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>SAST</td>
+<td>Código fuente</td>
+<td>Amazon Inspector Code Security; herramientas de terceros en CodeBuild</td>
+<td>Pull request, build</td>
+</tr>
+<tr>
+<td>SCA</td>
+<td>Dependencias</td>
+<td>Amazon Inspector Code Security, InspectorScan, SBOM</td>
+<td>Pull request, build</td>
+</tr>
+<tr>
+<td>Secretos</td>
+<td>Credenciales en el repositorio</td>
+<td>Herramienta en CodeBuild o pre-commit</td>
+<td>Pre-commit, pull request</td>
+</tr>
+<tr>
+<td>IaC</td>
+<td>Plantillas</td>
+<td>cfn-lint, cfn-guard, cdk-nag, Inspector Code Security</td>
+<td>Pull request, build</td>
+</tr>
+<tr>
+<td>Imagen</td>
+<td>CVE del sistema y paquetes</td>
+<td>ECR basic o enhanced scanning, InspectorScan</td>
+<td>Tras el build, y continuo</td>
+</tr>
+<tr>
+<td>DAST</td>
+<td>Aplicación en ejecución</td>
+<td>Herramienta como OWASP ZAP en CodeBuild</td>
+<td>Staging</td>
+</tr>
+<tr>
+<td>Runtime</td>
+<td>Instancias, Lambda, imágenes en uso</td>
+<td>Inspector, GuardDuty</td>
+<td>Producción</td>
+</tr>
+</tbody></table></div>
+<h3 id="11-2-codeguru-estado-actual">11.2 CodeGuru: estado actual</h3>
+<ul>
+<li><strong>CodeGuru Reviewer</strong> daba recomendaciones sobre Java y Python en pull requests. Desde el 7 de noviembre de 2025 no admite nuevas asociaciones de repositorio; las existentes continúan.</li>
+<li><strong>CodeGuru Security</strong> hacía SAST y se retiró el 20 de noviembre de 2025.</li>
+<li>Hoy la vía de AWS para SAST, SCA e IaC es <strong>Amazon Inspector Code Security</strong>, que se conecta a GitHub y GitLab y publica hallazgos en los pull requests.</li>
+</ul>
+<p>En el examen, &quot;detect hardcoded secrets and code defects in pull requests&quot; con CodeGuru Reviewer como única opción razonable sigue siendo la respuesta esperable en preguntas antiguas. <strong>CodeGuru Profiler</strong> es otra cosa: analiza el rendimiento en ejecución, no vulnerabilidades.</p>
+<h3 id="11-3-inspectorscan-en-codepipeline">11.3 InspectorScan en CodePipeline</h3>
+<p>La action <code>InspectorScan</code> analiza el código fuente o una imagen de ECR y genera un SBOM. Falla si se superan los umbrales por severidad.</p>
+<pre><code class="hljs"><span class="hljs-punctuation">{</span>
+  <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ScanImage&quot;</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;actionTypeId&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;category&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;Invoke&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;owner&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;AWS&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;provider&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;InspectorScan&quot;</span><span class="hljs-punctuation">,</span> <span class="hljs-attr">&quot;version&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;1&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;configuration&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">{</span>
+    <span class="hljs-attr">&quot;InspectorRunMode&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ECRImageScan&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ECRRepositoryName&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;orders&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;ImageTag&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;#{BuildVars.IMAGE_TAG}&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;CriticalThreshold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;0&quot;</span><span class="hljs-punctuation">,</span>
+    <span class="hljs-attr">&quot;HighThreshold&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;0&quot;</span>
+  <span class="hljs-punctuation">}</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;inputArtifacts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;SourceOutput&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;outputArtifacts&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-punctuation">[</span><span class="hljs-punctuation">{</span> <span class="hljs-attr">&quot;name&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-string">&quot;ScanOutput&quot;</span> <span class="hljs-punctuation">}</span><span class="hljs-punctuation">]</span><span class="hljs-punctuation">,</span>
+  <span class="hljs-attr">&quot;runOrder&quot;</span><span class="hljs-punctuation">:</span> <span class="hljs-number">2</span>
+<span class="hljs-punctuation">}</span></code></pre>
+<p>El service role del pipeline necesita <code>inspector-scan:ScanSbom</code>, lectura en ECR y permisos de logs. Expone la variable <code>HighestScannedSeverity</code>. Es la opción de menor esfuerzo para &quot;block deployment when the image has critical vulnerabilities&quot; con CodePipeline. Con Jenkins, TeamCity o GitHub Actions hay plugins de Inspector equivalentes.</p>
+<h3 id="11-4-ecr-scanning">11.4 ECR scanning</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th></th>
+<th>Basic</th>
+<th>Enhanced</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Motor</td>
+<td>Escaneo nativo de ECR</td>
+<td>Amazon Inspector</td>
+</tr>
+<tr>
+<td>Cobertura</td>
+<td>Paquetes del sistema operativo</td>
+<td>Sistema operativo y lenguajes (npm, pip, Maven...)</td>
+</tr>
+<tr>
+<td>Cuándo</td>
+<td>Manual o al hacer push</td>
+<td>Al hacer push o <strong>continuo</strong></td>
+</tr>
+<tr>
+<td>Consulta</td>
+<td><code>DescribeImageScanFindings</code></td>
+<td>Lo mismo, más Inspector, Security Hub y EventBridge</td>
+</tr>
+</tbody></table></div>
+<p>Dos ideas que se preguntan mucho:</p>
+<ul>
+<li><strong>El escaneo no bloquea el push ni el pull.</strong> Para impedir el despliegue hay que consultar el resultado en el pipeline y fallar.</li>
+<li>Escanear solo en el push no detecta los CVE publicados después. &quot;Alert when a new vulnerability affects images already in the registry&quot; exige enhanced con escaneo continuo, más EventBridge.</li>
+</ul>
+<p>Con basic scanning, un gate en CodeBuild:</p>
+<pre><code class="hljs"><span class="hljs-built_in">set</span> <span class="hljs-attr">-euo</span> pipefail
+aws ecr <span class="hljs-built_in">wait</span> image-scan-complete <span class="hljs-attr">--repository-name</span> orders <span class="hljs-attr">--image-id</span> imageTag=<span class="hljs-string">&quot;<span class="hljs-variable">$IMAGE_TAG</span>&quot;</span>
+CRITICAL=$(aws ecr describe-image-scan-findings \
+  <span class="hljs-attr">--repository-name</span> orders <span class="hljs-attr">--image-id</span> imageTag=<span class="hljs-string">&quot;<span class="hljs-variable">$IMAGE_TAG</span>&quot;</span> \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;imageScanFindings.findingSeverityCounts.CRITICAL&#x27;</span> <span class="hljs-attr">--output</span> text)
+<span class="hljs-keyword">if</span> [ <span class="hljs-string">&quot;<span class="hljs-variable">$CRITICAL</span>&quot;</span> != <span class="hljs-string">&quot;None&quot;</span> ] &amp;&amp; [ <span class="hljs-string">&quot;<span class="hljs-variable">$CRITICAL</span>&quot;</span> <span class="hljs-attr">-gt</span> 0 ]; <span class="hljs-keyword">then</span>
+  <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;Vulnerabilidades criticas: <span class="hljs-variable">$CRITICAL</span>&quot;</span>
+  <span class="hljs-built_in">exit</span> 1
+<span class="hljs-keyword">fi</span></code></pre>
+<p>Con enhanced scanning, Inspector emite <code>Inspector2 Scan</code> al terminar el escaneo inicial, con los recuentos por severidad, y <code>Inspector2 Finding</code> por cada hallazgo.</p>
+<h3 id="11-5-validacion-de-infraestructura-como-codigo">11.5 Validación de infraestructura como código</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Herramienta</th>
+<th>Qué hace</th>
+<th>Qué no hace</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>aws cloudformation validate-template</code></td>
+<td>Sintaxis básica de la plantilla</td>
+<td>No comprueba valores ni políticas</td>
+</tr>
+<tr>
+<td>cfn-lint</td>
+<td>Esquema de recursos, propiedades y valores válidos</td>
+<td>No impone reglas propias de la empresa por defecto</td>
+</tr>
+<tr>
+<td>cfn-guard</td>
+<td>Policy as code con reglas propias sobre JSON o YAML</td>
+<td>No sustituye al linter</td>
+</tr>
+<tr>
+<td>cdk-nag</td>
+<td>Reglas sobre constructs mediante CDK Aspects, durante <code>cdk synth</code></td>
+<td>Solo aplicaciones CDK</td>
+</tr>
+<tr>
+<td>Pruebas unitarias de CDK (<code>assertions</code>)</td>
+<td>Que la plantilla generada contiene lo esperado</td>
+<td>No despliega</td>
+</tr>
+<tr>
+<td>Change set</td>
+<td>Qué recursos cambiarán o se reemplazarán</td>
+<td>No garantiza que el despliegue tenga éxito</td>
+</tr>
+<tr>
+<td>CloudFormation Hooks</td>
+<td>Evalúa recursos <strong>al desplegar</strong> y puede bloquear</td>
+<td>Actúa tarde: después del pipeline</td>
+</tr>
+</tbody></table></div>
+<pre><code class="hljs"># rules/s3.guard
+let buckets = Resources.*[ Type == 'AWS::S3::Bucket' ]
+
+rule s3_encrypted when %buckets !empty {
+  %buckets.Properties.BucketEncryption exists
+    &lt;&lt;Todos los buckets deben declarar cifrado&gt;&gt;
+}</code></pre>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.2</span>
+<span class="hljs-attr">phases:</span>
+  <span class="hljs-attr">install:</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">pip</span> <span class="hljs-string">install</span> <span class="hljs-string">cfn-lint</span>
+  <span class="hljs-attr">build:</span>
+    <span class="hljs-attr">on-failure:</span> <span class="hljs-string">ABORT</span>
+    <span class="hljs-attr">commands:</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">cfn-lint</span> <span class="hljs-string">templates/**/*.yaml</span>
+      <span class="hljs-bullet">-</span> <span class="hljs-string">cfn-guard</span> <span class="hljs-string">validate</span> <span class="hljs-string">--rules</span> <span class="hljs-string">rules/</span> <span class="hljs-string">--data</span> <span class="hljs-string">templates/</span></code></pre>
+<p>El ejemplo supone que <code>cfn-guard</code> ya está en la imagen de build. AWS publica una imagen de contenedor con la herramienta.</p>
+<p>Prevención en varias capas: cfn-guard en el pipeline da respuesta rápida al desarrollador; los Guard Hooks de CloudFormation cubren los despliegues que no pasan por el pipeline; AWS Config detecta lo que ya existe. &quot;Prevent non-compliant resources <strong>regardless of how the stack is deployed</strong>&quot; pide Hooks, no un paso en CodeBuild.</p>
+<h2 id="12-pruebas-de-resiliencia-con-aws-fis">12. Pruebas de resiliencia con AWS FIS</h2>
+<p>AWS Fault Injection Service ejecuta experimentos controlados: parar instancias, añadir latencia, simular pérdida de una AZ, estresar CPU o fallar un nodo.</p>
+<p>Un <strong>experiment template</strong> contiene:</p>
+<ul>
+<li><strong>Actions</strong>: qué fallo se inyecta y durante cuánto.</li>
+<li><strong>Targets</strong>: qué recursos, por ARN, tags o filtros.</li>
+<li><strong>Stop conditions</strong>: alarmas de CloudWatch que detienen el experimento. Una vez detenido no se puede reanudar.</li>
+<li><strong>Rol de IAM</strong> que FIS asume.</li>
+<li>Logs, opcionalmente.</li>
+</ul>
+<p>No hay una action nativa de FIS en CodePipeline. Se integra con Step Functions, Lambda o CodeBuild:</p>
+<pre><code class="hljs"><span class="hljs-built_in">set</span> <span class="hljs-attr">-euo</span> pipefail
+ID=$(aws fis start-experiment <span class="hljs-attr">--experiment-template-id</span> <span class="hljs-string">&quot;<span class="hljs-variable">$TEMPLATE_ID</span>&quot;</span> \
+  <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;experiment.id&#x27;</span> <span class="hljs-attr">--output</span> text)
+<span class="hljs-keyword">while</span> <span class="hljs-literal">true</span>; <span class="hljs-keyword">do</span>
+  STATUS=$(aws fis get-experiment <span class="hljs-attr">--id</span> <span class="hljs-string">&quot;<span class="hljs-variable">$ID</span>&quot;</span> <span class="hljs-attr">--query</span> <span class="hljs-string">&#x27;experiment.state.status&#x27;</span> <span class="hljs-attr">--output</span> text)
+  <span class="hljs-keyword">case</span> <span class="hljs-string">&quot;<span class="hljs-variable">$STATUS</span>&quot;</span> <span class="hljs-keyword">in</span>
+    completed) <span class="hljs-built_in">break</span> ;;
+    stopped|failed|cancelled) <span class="hljs-built_in">echo</span> <span class="hljs-string">&quot;Experimento: <span class="hljs-variable">$STATUS</span>&quot;</span>; <span class="hljs-built_in">exit</span> 1 ;;
+    *) <span class="hljs-built_in">sleep</span> 15 ;;
+  <span class="hljs-keyword">esac</span>
+<span class="hljs-keyword">done</span></code></pre>
+<p><code>completed</code> solo indica que el fallo se inyectó, <strong>no</strong> que la aplicación lo soportara. El veredicto sale de la stop condition (si la alarma salta, el estado es <code>stopped</code>) o de una comprobación posterior del estado estable.</p>
+<p>Orden recomendado: definir el estado estable, formular la hipótesis, probar en staging con carga, y solo entonces en producción con radio de impacto pequeño y stop conditions.</p>
+<h2 id="13-pruebas-en-hooks-de-codedeploy">13. Pruebas en hooks de CodeDeploy</h2>
+<p>Son el último punto automático antes de que el tráfico llegue a la versión nueva.</p>
+<h3 id="13-1-ec2-y-on-premises">13.1 EC2 y on-premises</h3>
+<p>Orden en un despliegue in-place sin load balancer:</p>
+<div class="dg"><pre class="mermaid">flowchart LR
+  subgraph P1[&quot;Preparar&quot;]
+    direction TB
+    A[&quot;ApplicationStop&quot;] --&gt; B[&quot;DownloadBundle&quot;] --&gt; C[&quot;BeforeInstall&quot;]
+  end
+  subgraph P2[&quot;Instalar&quot;]
+    direction TB
+    D[&quot;Install&quot;] --&gt; E[&quot;AfterInstall&quot;]
+  end
+  subgraph P3[&quot;Arrancar y validar&quot;]
+    direction TB
+    F[&quot;ApplicationStart&quot;] --&gt; G[&quot;ValidateService&quot;]
+  end
+  P1 --&gt; P2 --&gt; P3</pre></div>
+<p>Con load balancer se añaden <code>BeforeBlockTraffic</code>, <code>BlockTraffic</code> y <code>AfterBlockTraffic</code> al principio, y <code>BeforeAllowTraffic</code>, <code>AllowTraffic</code> y <code>AfterAllowTraffic</code> al final. No se pueden asociar scripts a <code>DownloadBundle</code>, <code>Install</code>, <code>BlockTraffic</code> ni <code>AllowTraffic</code>.</p>
+<pre><code class="hljs"><span class="hljs-attr">version:</span> <span class="hljs-number">0.0</span>
+<span class="hljs-attr">os:</span> <span class="hljs-string">linux</span>
+<span class="hljs-attr">files:</span>
+  <span class="hljs-bullet">-</span> <span class="hljs-attr">source:</span> <span class="hljs-string">/app</span>
+    <span class="hljs-attr">destination:</span> <span class="hljs-string">/opt/orders</span>
+<span class="hljs-attr">hooks:</span>
+  <span class="hljs-attr">ApplicationStart:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">location:</span> <span class="hljs-string">scripts/start.sh</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-number">120</span>
+      <span class="hljs-attr">runas:</span> <span class="hljs-string">root</span>
+  <span class="hljs-attr">ValidateService:</span>
+    <span class="hljs-bullet">-</span> <span class="hljs-attr">location:</span> <span class="hljs-string">scripts/smoke.sh</span>
+      <span class="hljs-attr">timeout:</span> <span class="hljs-number">180</span>
+      <span class="hljs-attr">runas:</span> <span class="hljs-string">ec2-user</span></code></pre>
+<pre><code class="hljs"><span class="hljs-meta">#!/bin/bash</span>
+<span class="hljs-comment"># scripts/smoke.sh</span>
+<span class="hljs-keyword">for</span> i <span class="hljs-keyword">in</span> $(<span class="hljs-built_in">seq</span> 1 20); <span class="hljs-keyword">do</span>
+  curl <span class="hljs-attr">-fsS</span> <span class="hljs-attr">--max-time</span> 3 http://localhost:8080/health &amp;&amp; <span class="hljs-built_in">exit</span> 0
+  <span class="hljs-built_in">sleep</span> 5
+<span class="hljs-keyword">done</span>
+<span class="hljs-built_in">exit</span> 1</code></pre>
+<p><code>curl -f</code> es importante: sin él, un HTTP 500 devuelve exit code 0. El timeout por script es de 3.600 segundos por defecto, que es también el máximo por evento. <code>ApplicationStop</code> ejecuta el script de la <strong>revisión anterior</strong>, por lo que un script defectuoso ya instalado puede hacer fallar el despliegue siguiente.</p>
+<h3 id="13-2-ecs">13.2 ECS</h3>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Hook</th>
+<th>Uso para pruebas</th>
+</tr>
+</thead>
+<tbody><tr>
+<td><code>BeforeInstall</code></td>
+<td>Antes de crear el task set nuevo</td>
+</tr>
+<tr>
+<td><code>AfterInstall</code></td>
+<td>Task set creado, sin tráfico</td>
+</tr>
+<tr>
+<td><code>AfterAllowTestTraffic</code></td>
+<td><strong>Pruebas contra el test listener</strong>, antes de que lleguen usuarios</td>
+</tr>
+<tr>
+<td><code>BeforeAllowTraffic</code></td>
+<td>Última validación</td>
+</tr>
+<tr>
+<td><code>AfterAllowTraffic</code></td>
+<td>Comprobación con tráfico real</td>
+</tr>
+</tbody></table></div>
+<p>&quot;Validate the new ECS version before any production traffic&quot; es <code>AfterAllowTestTraffic</code> con un test listener en otro puerto.</p>
+<h3 id="13-3-lambda">13.3 Lambda</h3>
+<p>Solo dos: <code>BeforeAllowTraffic</code> y <code>AfterAllowTraffic</code>. En SAM se configuran con <code>DeploymentPreference</code>:</p>
+<pre><code class="hljs"><span class="hljs-attr">Resources:</span>
+  <span class="hljs-attr">OrdersFunction:</span>
+    <span class="hljs-attr">Type:</span> <span class="hljs-string">AWS::Serverless::Function</span>
+    <span class="hljs-attr">Properties:</span>
+      <span class="hljs-attr">Handler:</span> <span class="hljs-string">app.handler</span>
+      <span class="hljs-attr">Runtime:</span> <span class="hljs-string">python3.12</span>
+      <span class="hljs-attr">CodeUri:</span> <span class="hljs-string">src/</span>
+      <span class="hljs-attr">AutoPublishAlias:</span> <span class="hljs-string">live</span>
+      <span class="hljs-attr">DeploymentPreference:</span>
+        <span class="hljs-attr">Type:</span> <span class="hljs-string">Canary10Percent5Minutes</span>
+        <span class="hljs-attr">Alarms:</span>
+          <span class="hljs-bullet">-</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">OrdersErrorsAlarm</span>
+        <span class="hljs-attr">Hooks:</span>
+          <span class="hljs-attr">PreTraffic:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PreTrafficCheck</span>
+          <span class="hljs-attr">PostTraffic:</span> <span class="hljs-type">!Ref</span> <span class="hljs-string">PostTrafficCheck</span></code></pre>
+<p>La función de un hook de ECS o Lambda debe informar del resultado:</p>
+<pre><code class="hljs"><span class="hljs-keyword">import</span> os
+<span class="hljs-keyword">import</span> boto3
+
+codedeploy = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;codedeploy&quot;</span>)
+lam = boto3.<span class="hljs-title function_ invoke__">client</span>(<span class="hljs-string">&quot;lambda&quot;</span>)
+
+
+<span class="hljs-keyword">def</span> <span class="hljs-title function_">handler</span>(<span class="hljs-params">event, context</span>):
+    status = <span class="hljs-string">&quot;Failed&quot;</span>
+    <span class="hljs-keyword">try</span>:
+        resp = lam.<span class="hljs-title function_ invoke__">invoke</span>(
+            FunctionName=os.<span class="hljs-property">enviro</span>n[<span class="hljs-string">&quot;NEW_VERSION&quot;</span>],
+            Payload=<span class="hljs-string">b&#x27;{&quot;action&quot;:&quot;healthcheck&quot;}&#x27;</span>,
+        )
+        <span class="hljs-keyword">if</span> <span class="hljs-string">&quot;FunctionError&quot;</span> <span class="hljs-keyword">not</span> <span class="hljs-keyword">in</span> resp:
+            status = <span class="hljs-string">&quot;Succeeded&quot;</span>
+    <span class="hljs-keyword">finally</span>:
+        codedeploy.<span class="hljs-title function_ invoke__">put_lifecycle_event_hook_execution_status</span>(
+            deploymentId=event[<span class="hljs-string">&quot;DeploymentId&quot;</span>],
+            lifecycleEventHookExecutionId=event[<span class="hljs-string">&quot;LifecycleEventHookExecutionId&quot;</span>],
+            status=status,
+        )</code></pre>
+<p>Necesita <code>codedeploy:PutLifecycleEventHookExecutionStatus</code>. Si no responde en una hora, el despliegue falla. No confundas esta API con <code>PutJobSuccessResult</code>, que es de CodePipeline.</p>
+<h2 id="14-gates-automaticos-y-aprobaciones">14. Gates automáticos y aprobaciones</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Gate</th>
+<th>Decide</th>
+<th>Úsalo cuando</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Exit code de una prueba</td>
+<td>La herramienta</td>
+<td>El criterio es objetivo</td>
+</tr>
+<tr>
+<td>Umbral de InspectorScan</td>
+<td>Severidad de vulnerabilidades</td>
+<td>Seguridad en el pipeline</td>
+</tr>
+<tr>
+<td>Stage condition con alarma</td>
+<td>Métrica durante un tiempo</td>
+<td>Vigilar tras desplegar y revertir</td>
+</tr>
+<tr>
+<td>Hook de CodeDeploy</td>
+<td>Script o Lambda</td>
+<td>Antes de cambiar el tráfico</td>
+</tr>
+<tr>
+<td>Alarma en deployment group</td>
+<td>Métrica durante el cambio de tráfico</td>
+<td>Rollback automático de CodeDeploy</td>
+</tr>
+<tr>
+<td>Regla <code>LambdaInvoke</code></td>
+<td>Lógica propia</td>
+<td>Consultar un sistema externo</td>
+</tr>
+<tr>
+<td>Manual approval</td>
+<td>Una persona</td>
+<td>Requisito de negocio o normativo</td>
+</tr>
+</tbody></table></div>
+<p>Una aprobación manual no es una prueba. Si el enunciado pide &quot;without manual intervention&quot;, descártala. Si dice &quot;a QA manager must review the test results&quot;, combina la action de prueba, la aprobación con la URL del informe y SNS.</p>
+<p>Un pipeline completo:</p>
+<div class="dg"><pre class="mermaid">flowchart TB
+  S[&quot;&lt;b&gt;Source&lt;/b&gt;&quot;] --&gt; B[&quot;&lt;b&gt;Build&lt;/b&gt;&lt;br/&gt;lint, unit + coverage, SAST/SCA,&lt;br/&gt;cfn-lint/guard, imagen, InspectorScan&quot;] --&gt; T[&quot;&lt;b&gt;Test&lt;/b&gt;&lt;br/&gt;deploy test, integración (CodeBuild)&quot;] --&gt; G[&quot;&lt;b&gt;Staging&lt;/b&gt;&lt;br/&gt;deploy, UI (Device Farm), carga&lt;br/&gt;(Step Functions), DAST, FIS&quot;] --&gt; A[&quot;&lt;b&gt;Approve&lt;/b&gt;&lt;br/&gt;manual, con enlace a los informes&quot;]:::key --&gt; P[&quot;&lt;b&gt;Prod&lt;/b&gt;&lt;br/&gt;CodeDeploy canary + hooks + alarmas&quot;]
+  P --&gt;|&quot;onSuccess: CloudWatchAlarm&lt;br/&gt;sobre canary de Synthetics&quot;| R[&quot;ROLLBACK&quot;]:::bad
+  classDef key fill:#fde8d0,stroke:#9a4a00,color:#1d2329
+  classDef bad fill:#f8dada,stroke:#a82a2a,color:#1d2329</pre></div>
+<h2 id="15-tablas-de-decision">15. Tablas de decisión</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Si el escenario dice</th>
+<th>Elige</th>
+<th>Por qué no la alternativa</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Probar cada pull request de GitHub, mínimo esfuerzo</td>
+<td>Webhook de CodeBuild con filtros <code>PULL_REQUEST_*</code></td>
+<td>Lambda y API Gateway propios: más piezas</td>
+</tr>
+<tr>
+<td>Probar cada pull request de CodeCommit</td>
+<td>EventBridge hacia CodeBuild</td>
+<td>Los triggers del repositorio no ven pull requests</td>
+</tr>
+<tr>
+<td>Impedir el merge si fallan las pruebas en GitHub</td>
+<td><code>ReportBuildStatus</code> y branch protection</td>
+<td>CodeBuild solo informa</td>
+</tr>
+<tr>
+<td>Suite lenta, ficheros independientes</td>
+<td><code>build-fanout</code></td>
+<td><code>build-matrix</code> repite la suite entera</td>
+</tr>
+<tr>
+<td>Probar en varias versiones de runtime</td>
+<td><code>build-matrix</code></td>
+<td><code>build-fanout</code> no varía el entorno</td>
+</tr>
+<tr>
+<td>App móvil en dispositivos reales</td>
+<td>Device Farm</td>
+<td>Emuladores en CodeBuild: no son reales</td>
+</tr>
+<tr>
+<td>Vigilar un flujo de usuario 24x7</td>
+<td>CloudWatch Synthetics</td>
+<td>Device Farm no monitoriza</td>
+</tr>
+<tr>
+<td>Cambios visuales no deseados</td>
+<td>Visual monitoring de Synthetics</td>
+<td>Un heartbeat solo mira disponibilidad</td>
+</tr>
+<tr>
+<td>Miles de usuarios desde varias Regions</td>
+<td>Distributed Load Testing on AWS</td>
+<td>Un solo build de CodeBuild se satura</td>
+</tr>
+<tr>
+<td>Bloquear imágenes con CVE críticos en CodePipeline</td>
+<td>InspectorScan con umbral</td>
+<td>Scan on push solo informa</td>
+</tr>
+<tr>
+<td>Detectar CVE nuevos en imágenes ya publicadas</td>
+<td>Enhanced scanning continuo y EventBridge</td>
+<td>Basic scan on push</td>
+</tr>
+<tr>
+<td>Reglas propias sobre plantillas antes de desplegar</td>
+<td>cfn-guard</td>
+<td>cfn-lint mira esquema, no políticas</td>
+</tr>
+<tr>
+<td>Aplicarlas sea cual sea la vía de despliegue</td>
+<td>CloudFormation Hooks</td>
+<td>Un paso del pipeline se puede esquivar</td>
+</tr>
+<tr>
+<td>Orquestar pruebas de 40 minutos con ramas</td>
+<td>Step Functions Standard</td>
+<td>Una Lambda se queda en 15 minutos</td>
+</tr>
+<tr>
+<td>Validar ECS antes del tráfico real</td>
+<td><code>AfterAllowTestTraffic</code></td>
+<td><code>AfterAllowTraffic</code> llega tarde</td>
+</tr>
+<tr>
+<td>Comprobar que la aplicación aguanta la pérdida de una AZ</td>
+<td>AWS FIS</td>
+<td>Una prueba de carga no inyecta fallos</td>
+</tr>
+</tbody></table></div>
+<h2 id="16-trampas-tipicas">16. Trampas típicas</h2>
+<ol>
+<li><strong>Creer que un test report fallido detiene el build.</strong> Lo detiene el exit code.</li>
+<li><strong><code>comando | tee</code></strong> sin <code>pipefail</code>.</li>
+<li><strong>DAST antes de desplegar</strong>, o SAST contra producción.</li>
+<li><strong>Informes &quot;guardados para siempre&quot;.</strong> Caducan a los 30 días si no se exportan a S3.</li>
+<li><strong>Scan on push como barrera.</strong> No impide nada por sí mismo.</li>
+<li><strong>Probar el pull request de CodeCommit sin <code>sourceVersion</code>.</strong> Se construye la rama por defecto.</li>
+<li><strong>Hook de CodeDeploy que devuelve éxito con <code>return</code>.</strong> Debe llamar a <code>PutLifecycleEventHookExecutionStatus</code>.</li>
+<li><strong>Express workflow como gate.</strong> La action no espera el resultado.</li>
+<li><strong>FIS <code>completed</code> igual a &quot;aplicación resiliente&quot;.</strong> Hace falta una alarma o una comprobación.</li>
+<li><strong>Prueba de carga contra un entorno reducido</strong> y extrapolar.</li>
+<li><strong><code>ValidateService</code> en ECS o Lambda.</strong> Solo existe en EC2 y on-premises.</li>
+<li><strong>Aprobación manual cuando piden automatización completa.</strong></li>
+<li><strong>CodeGuru Profiler para vulnerabilidades.</strong> Es de rendimiento.</li>
+<li><strong>Desktop browser testing como action nativa.</strong> La action de Device Farm es para aplicaciones y web en dispositivos.</li>
+</ol>
+<h2 id="17-troubleshooting">17. Troubleshooting</h2>
+<div class="tw"><table>
+<thead>
+<tr>
+<th>Síntoma</th>
+<th>Causa</th>
+<th>Solución</th>
+</tr>
+</thead>
+<tbody><tr>
+<td>Pruebas en rojo, pipeline en verde</td>
+<td>Exit code tapado por tubería, <code>|| true</code> o <code>CONTINUE</code></td>
+<td><code>set -o pipefail</code>, quitar el silenciador</td>
+</tr>
+<tr>
+<td>Imagen publicada pese a fallar las pruebas</td>
+<td>Push en <code>post_build</code> sin condición</td>
+<td><code>CODEBUILD_BUILD_SUCCEEDING</code> u <code>on-failure: ABORT</code></td>
+</tr>
+<tr>
+<td>No aparece el informe o queda <code>INCOMPLETE</code></td>
+<td>Ruta o formato mal, faltan permisos <code>codebuild:*Report*</code></td>
+<td>Revisar <code>base-directory</code>, <code>file-format</code> y el rol</td>
+</tr>
+<tr>
+<td>El informe muestra menos casos de los ejecutados</td>
+<td>Límite de 500 casos por informe</td>
+<td>Dividir en varios informes</td>
+</tr>
+<tr>
+<td>Las pruebas de integración no conectan con RDS</td>
+<td>CodeBuild fuera de la VPC o security group cerrado</td>
+<td>Configurar VPC y regla de entrada</td>
+</tr>
+<tr>
+<td>En la VPC, fallan las descargas</td>
+<td>Sin NAT ni endpoints</td>
+<td>Subnet privada con NAT</td>
+</tr>
+<tr>
+<td>El build de pull request prueba código antiguo</td>
+<td>Falta <code>sourceVersion</code> en el target</td>
+<td>Input transformer con <code>$.detail.sourceCommit</code></td>
+</tr>
+<tr>
+<td>Despliegue de Lambda parado una hora y fallido</td>
+<td>El hook no informa del estado</td>
+<td>Llamar a la API y dar el permiso</td>
+</tr>
+<tr>
+<td><code>ValidateService</code> pasa con la aplicación rota</td>
+<td><code>curl</code> sin <code>-f</code></td>
+<td>Usar <code>curl -f</code> y reintentos con límite</td>
+</tr>
+<tr>
+<td>Falla <code>ApplicationStop</code> en cada despliegue</td>
+<td>Script defectuoso de la revisión anterior</td>
+<td>Corregir en la instancia, o <code>--ignore-application-stop-failures</code></td>
+</tr>
+<tr>
+<td>El canary falla solo en la VPC</td>
+<td>Sin acceso a S3 o CloudWatch</td>
+<td>NAT o VPC endpoints</td>
+</tr>
+<tr>
+<td>Pruebas intermitentes</td>
+<td>Dependencia de orden, datos compartidos o tiempos</td>
+<td>Aislar datos; reintentar solo como medida temporal</td>
+</tr>
+<tr>
+<td>La prueba de carga no pasa de cierto nivel</td>
+<td>Generador saturado o cuota alcanzada</td>
+<td>Más tareas; revisar cuotas</td>
+</tr>
+</tbody></table></div>
+<h2 id="18-laboratorio-opcional">18. Laboratorio opcional</h2>
+<p><strong>Coste</strong>: CodeBuild por minuto y Synthetics por ejecución. Device Farm, FIS y las pruebas de carga cuestan más: no los incluyas si solo quieres practicar lo básico.</p>
+<ol>
+<li>Crea un repositorio con una función Python, tres unit tests y el buildspec de la sección 5.2.</li>
+<li>Crea el proyecto de CodeBuild y comprueba los dos informes.</li>
+<li>Baja la cobertura del 80% y confirma que falla el build.</li>
+<li>Cambia el comando a <code>pytest ... | tee out.log</code>: observa el falso verde. Añade <code>set -o pipefail</code>.</li>
+<li>Mueve un <code>echo publicado</code> a <code>post_build</code>, rompe un test y comprueba que se ejecuta. Protégelo con <code>CODEBUILD_BUILD_SUCCEEDING</code>.</li>
+<li>Añade cfn-lint sobre una plantilla con una propiedad mal escrita.</li>
+<li>Crea un canary heartbeat con <code>rate(0 minute)</code> y ejecútalo con el script de la sección 9.</li>
+</ol>
+<p>Limpieza:</p>
+<pre><code class="hljs">aws synthetics delete-canary <span class="hljs-attr">--name</span> orders-checkout-smoke <span class="hljs-attr">--delete-lambda</span>
+aws codebuild delete-project <span class="hljs-attr">--name</span> lab-tests
+aws codebuild list-report-groups
+aws codebuild delete-report-group <span class="hljs-attr">--arn</span> <span class="hljs-string">&quot;<span class="hljs-variable">$REPORT_GROUP_ARN</span>&quot;</span> <span class="hljs-attr">--delete-reports</span></code></pre>
+<p>Borra también el bucket de resultados del canary, los log groups y los roles creados.</p>
+<h2 id="19-repaso-rapido">19. Repaso rápido</h2>
+<ul>
+<li>Exit code 0 es éxito; distinto de 0 falla la fase, el build, la action y el stage.</li>
+<li>Unit, SAST y SCA van en pull request o build. Integración, UI, DAST y carga van tras desplegar.</li>
+<li>Reports: 30 días, 500 casos, 5 grupos por proyecto; exportar a S3 para conservar.</li>
+<li>Formato por defecto: <code>JUNITXML</code>. Cobertura: JaCoCo, SimpleCov, Clover, Cobertura y LCOV.</li>
+<li>La cobertura mínima se impone en la herramienta de pruebas.</li>
+<li><code>build-fanout</code> reparte; <code>build-matrix</code> combina; <code>build-graph</code> ordena.</li>
+<li>Pull requests: webhook en GitHub, EventBridge en CodeCommit.</li>
+<li>Lambda en pipeline: <code>PutJobSuccessResult</code>. Lambda en hook de CodeDeploy: <code>PutLifecycleEventHookExecutionStatus</code>.</li>
+<li>Hooks de Lambda: <code>BeforeAllowTraffic</code> y <code>AfterAllowTraffic</code>. ECS añade <code>AfterAllowTestTraffic</code>. EC2 tiene <code>ValidateService</code>.</li>
+<li>Timeout de hooks: 3.600 segundos por evento en EC2; 1 hora en Lambda y ECS.</li>
+<li>Step Functions: Standard como gate, hasta 7 días.</li>
+<li>Device Farm: móviles reales con action nativa; navegadores de escritorio con Selenium desde CodeBuild.</li>
+<li>Synthetics: <code>SuccessPercent</code>; <code>rate(0 minute)</code> para una sola ejecución.</li>
+<li>ECR basic: sistema operativo. Enhanced: también lenguajes, continuo, con Inspector.</li>
+<li>InspectorScan: umbrales por severidad que hacen fallar la action.</li>
+<li>cfn-lint valida esquema; cfn-guard, políticas; cdk-nag, aplicaciones CDK; Hooks, en el despliegue.</li>
+<li>FIS: stop conditions con alarmas de CloudWatch; un experimento detenido no se reanuda.</li>
+<li>CodeGuru Reviewer sin nuevas asociaciones; CodeGuru Security retirado.</li>
+</ul>
+<h2 id="20-fuentes">20. Fuentes</h2>
+<ul>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/build-spec-ref.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/build-env-ref-env-vars.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/test-reporting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/test-reporting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/test-report.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/test-report.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/code-coverage-report.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/code-coverage-report.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test-enable.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test-enable.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test-splitting.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/parallel-test-splitting.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/batch-build-buildspec.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/batch-build-buildspec.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/github-webhook.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/github-webhook.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/pull-request-build-policy.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codebuild/latest/userguide/limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codebuild/latest/userguide/limits.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/devops/automated-code-review-on-pull-requests-using-aws-codecommit-and-aws-codebuild/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/devops/automated-code-review-on-pull-requests-using-aws-codecommit-and-aws-codebuild/</a></li>
+<li><a href="https://docs.aws.amazon.com/codecommit/latest/userguide/monitoring-events.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codecommit/latest/userguide/monitoring-events.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-DeviceFarm.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-DeviceFarm.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-StepFunctions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-StepFunctions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-InspectorScan.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/action-reference-InspectorScan.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-invoke-lambda-function.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/actions-invoke-lambda-function.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-conditions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/stage-conditions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/rule-reference-CloudWatchAlarm.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/rule-reference-CloudWatchAlarm.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codepipeline/latest/userguide/limits.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codedeploy/latest/userguide/reference-appspec-file-structure-hooks.html</a></li>
+<li><a href="https://docs.aws.amazon.com/devicefarm/latest/testgrid/getting-started.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/devicefarm/latest/testgrid/getting-started.html</a></li>
+<li><a href="https://aws.amazon.com/device-farm/faqs/" target="_blank" rel="noopener">https://aws.amazon.com/device-farm/faqs/</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_Blueprints.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/CloudWatch_Synthetics_Canaries_Blueprints.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/performing-safe-canary-upgrades.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/performing-safe-canary-upgrades.html</a></li>
+<li><a href="https://docs.aws.amazon.com/aws-sdk-php/v3/api/api-synthetics-2017-10-11.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/aws-sdk-php/v3/api/api-synthetics-2017-10-11.html</a></li>
+<li><a href="https://docs.aws.amazon.com/solutions/latest/distributed-load-testing-on-aws/create-test-scenario.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/solutions/latest/distributed-load-testing-on-aws/create-test-scenario.html</a></li>
+<li><a href="https://docs.aws.amazon.com/solutions/latest/distributed-load-testing-on-aws/design-considerations.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/solutions/latest/distributed-load-testing-on-aws/design-considerations.html</a></li>
+<li><a href="https://aws.amazon.com/ec2/testing/" target="_blank" rel="noopener">https://aws.amazon.com/ec2/testing/</a></li>
+<li><a href="https://repost.aws/knowledge-center/penetration-testing" target="_blank" rel="noopener">https://repost.aws/knowledge-center/penetration-testing</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/scanning-cicd.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/scanning-cicd.html</a></li>
+<li><a href="https://docs.aws.amazon.com/inspector/latest/user/eventbridge-integration.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/inspector/latest/user/eventbridge-integration.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/security/shifting-vulnerability-detection-left-with-amazon-inspector-code-security-capabilities/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/security/shifting-vulnerability-detection-left-with-amazon-inspector-code-security-capabilities/</a></li>
+<li><a href="https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AmazonECR/latest/userguide/image-scanning.html</a></li>
+<li><a href="https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-guard.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/cloudformation-guard.html</a></li>
+<li><a href="https://aws.amazon.com/blogs/devops/integrating-aws-cloudformation-guard/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/devops/integrating-aws-cloudformation-guard/</a></li>
+<li><a href="https://aws.amazon.com/blogs/mt/accelerating-development-with-aws-cdk-plugin-cfnguardvalidator/" target="_blank" rel="noopener">https://aws.amazon.com/blogs/mt/accelerating-development-with-aws-cdk-plugin-cfnguardvalidator/</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/what-is.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/fis/latest/userguide/what-is.html</a></li>
+<li><a href="https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/fis/latest/userguide/stop-conditions.html</a></li>
+<li><a href="https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/codeguru-reviewer-availability-change.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/codeguru/latest/reviewer-ug/codeguru-reviewer-availability-change.html</a></li>
+<li><a href="https://docs.aws.amazon.com/cli/v1/reference/codeguru-security/index.html" target="_blank" rel="noopener">https://docs.aws.amazon.com/cli/v1/reference/codeguru-security/index.html</a></li>
+</ul>
+</article><label class="done"><input type="checkbox" data-done="02-sdlc-testing"> Capítulo estudiado</label><div class="pn"><a href="01-sdlc-pipelines-cicd.html">Anterior: Pipelines de CI/CD: CodePipeline, CodeBuild y repositorios</a><a href="03-sdlc-artefactos.html">Siguiente: Dominio 1.3: construir y gestionar artefactos</a></div></main><aside><h4>En este capítulo</h4><a class="d2" href="#1-que-cubre-y-por-que-importa">1. Qué cubre y por qué importa</a><a class="d2" href="#2-piramide-de-pruebas-y-stage-de-cada-tipo">2. Pirámide de pruebas y stage de cada tipo</a><a class="d2" href="#3-exit-codes-como-un-fallo-detiene-el-pipeline">3. Exit codes: cómo un fallo detiene el pipeline</a><a class="d3" href="#3-1-formas-de-perder-un-exit-code">3.1 Formas de perder un exit code</a><a class="d3" href="#3-2-finally-y-post-build">3.2 finally y post_build</a><a class="d2" href="#4-pruebas-en-pull-requests">4. Pruebas en pull requests</a><a class="d3" href="#4-1-github-gitlab-o-bitbucket">4.1 GitHub, GitLab o Bitbucket</a><a class="d3" href="#4-2-codecommit">4.2 CodeCommit</a><a class="d3" href="#4-3-entornos-efimeros">4.3 Entornos efímeros</a><a class="d2" href="#5-informes-y-cobertura-en-codebuild">5. Informes y cobertura en CodeBuild</a><a class="d3" href="#5-1-test-reports">5.1 Test reports</a><a class="d3" href="#5-2-code-coverage">5.2 Code coverage</a><a class="d3" href="#5-3-paralelizar-suites-largas">5.3 Paralelizar suites largas</a><a class="d2" href="#6-pruebas-de-integracion">6. Pruebas de integración</a><a class="d2" href="#7-lambda-y-step-functions-como-acciones-de-prueba">7. Lambda y Step Functions como acciones de prueba</a><a class="d3" href="#7-1-lambda">7.1 Lambda</a><a class="d3" href="#7-2-step-functions">7.2 Step Functions</a><a class="d2" href="#8-pruebas-de-ui-y-device-farm">8. Pruebas de UI y Device Farm</a><a class="d2" href="#9-cloudwatch-synthetics-en-el-pipeline">9. CloudWatch Synthetics en el pipeline</a><a class="d2" href="#10-pruebas-de-carga-y-rendimiento">10. Pruebas de carga y rendimiento</a><a class="d3" href="#10-1-a-escala">10.1 A escala</a><a class="d3" href="#10-2-disenar-una-prueba-util">10.2 Diseñar una prueba útil</a><a class="d3" href="#10-3-produccion-sin-riesgo">10.3 Producción sin riesgo</a><a class="d2" href="#11-security-scans">11. Security scans</a><a class="d3" href="#11-1-que-herramienta-en-cada-punto">11.1 Qué herramienta en cada punto</a><a class="d3" href="#11-2-codeguru-estado-actual">11.2 CodeGuru: estado actual</a><a class="d3" href="#11-3-inspectorscan-en-codepipeline">11.3 InspectorScan en CodePipeline</a><a class="d3" href="#11-4-ecr-scanning">11.4 ECR scanning</a><a class="d3" href="#11-5-validacion-de-infraestructura-como-codigo">11.5 Validación de infraestructura como código</a><a class="d2" href="#12-pruebas-de-resiliencia-con-aws-fis">12. Pruebas de resiliencia con AWS FIS</a><a class="d2" href="#13-pruebas-en-hooks-de-codedeploy">13. Pruebas en hooks de CodeDeploy</a><a class="d3" href="#13-1-ec2-y-on-premises">13.1 EC2 y on-premises</a><a class="d3" href="#13-2-ecs">13.2 ECS</a><a class="d3" href="#13-3-lambda">13.3 Lambda</a><a class="d2" href="#14-gates-automaticos-y-aprobaciones">14. Gates automáticos y aprobaciones</a><a class="d2" href="#15-tablas-de-decision">15. Tablas de decisión</a><a class="d2" href="#16-trampas-tipicas">16. Trampas típicas</a><a class="d2" href="#17-troubleshooting">17. Troubleshooting</a><a class="d2" href="#18-laboratorio-opcional">18. Laboratorio opcional</a><a class="d2" href="#19-repaso-rapido">19. Repaso rápido</a><a class="d2" href="#20-fuentes">20. Fuentes</a></aside><script src="assets/search.js"></script><script src="assets/app.js"></script><script src="assets/mermaid.min.js"></script><script src="assets/diagramas.js"></script></body></html>
