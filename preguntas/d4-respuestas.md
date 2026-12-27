@@ -244,7 +244,7 @@ Los consumidores compartidos se reparten 2 MB/s y cinco llamadas `GetRecords` po
 
 ## D4-024: B
 
-Una cola de disco creciente con IOPS planas en el valor aprovisionado indica que el almacenamiento está saturado. En gp3 las IOPS se pueden aumentar de forma independiente del tamaño.
+Una cola de disco creciente con IOPS planas en el valor aprovisionado indica que el almacenamiento está saturado. En gp3 las IOPS se pueden aumentar de forma independiente del tamaño, pero en RDS para PostgreSQL, MySQL, MariaDB y Db2 solo a partir de 400 GiB (base de 12.000 IOPS). Por debajo de ese tamaño quedan fijas en 3.000, y habría que ampliar el almacenamiento o cambiar a io2.
 
 - **A:** La CPU está al 25 %, así que el cómputo no es el cuello de botella.
 - **C:** Las conexiones están lejos del máximo, y el proxy no aumenta las IOPS.

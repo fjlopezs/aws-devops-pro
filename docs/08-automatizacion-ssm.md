@@ -1114,7 +1114,7 @@ flowchart TB
 |---|---|---|
 | Ejecutar un script una vez en 500 instancias, por lotes | Run Command con `max-concurrency` y `max-errors` | State Manager es para estado continuo |
 | El agente debe estar en todas las instancias, también en las que se creen | State Manager | Run Command solo alcanza a las que existen |
-| Parchear los domingos de 2 a 6, sin empezar nada en la última hora | Maintenance window con cutoff de 1 hora | State Manager no tiene corte |
+| Parchear los domingos de 2 a 6, sin empezar nada en la última hora | Maintenance window con cutoff de 1 hora | State Manager admite `Duration`, que cancela lo que siga en curso, pero no un cutoff que impida empezar tareas |
 | Parchear toda la organización con una sola configuración | Patch policy de Quick Setup | Patch groups exigen configurar cada cuenta |
 | Sacar el nodo del ALB, parchear y devolverlo | `AWS-RunPatchBaselineWithHooks` o un runbook | `AWS-RunPatchBaseline` no tiene hooks |
 | Operadores que ejecutan una tarea sin permisos directos | Runbook de Automation con `assumeRole` | Dar permisos de EC2 incumple least privilege |

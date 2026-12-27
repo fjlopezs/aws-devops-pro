@@ -504,7 +504,7 @@ Trampa: una política por número de imágenes puede borrar una imagen que todav
 
 `Inspector2 Scan` (origen `aws.inspector2`) resume el escaneo inicial con el número de hallazgos por severidad, lo que lo hace adecuado para una puerta en el pipeline. `Inspector2 Finding` se emite por cada hallazgo.
 
-Al activar enhanced scanning, Inspector descubre las imágenes subidas en los últimos 14 días; las más antiguas no se analizan hasta que se vuelven a subir o se ajusta la configuración.
+Al activar enhanced scanning, Inspector descubre las imágenes subidas en los últimos 7 días (14 en las activaciones anteriores al 15 de octubre de 2026); las más antiguas no se analizan hasta que se vuelven a subir o se ajusta la configuración.
 
 Palabras clave: "vulnerabilidades en dependencias de Python/Node/Java" o "reescanear cuando aparezca un CVE nuevo" significan **enhanced**. "Sin coste, solo SO" significa **basic**.
 

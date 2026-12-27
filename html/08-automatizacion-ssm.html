@@ -1403,7 +1403,7 @@ DDB = boto3.<span class="hljs-title function_ invoke__">client</span>(<span clas
 <tr>
 <td>Parchear los domingos de 2 a 6, sin empezar nada en la última hora</td>
 <td>Maintenance window con cutoff de 1 hora</td>
-<td>State Manager no tiene corte</td>
+<td>State Manager admite <code>Duration</code>, que cancela lo que siga en curso, pero no un cutoff que impida empezar tareas</td>
 </tr>
 <tr>
 <td>Parchear toda la organización con una sola configuración</td>

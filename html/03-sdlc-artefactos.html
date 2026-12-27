@@ -640,7 +640,7 @@ aws codeartifact put-package-origin-configuration \
 </tr>
 </tbody></table></div>
 <p><code>Inspector2 Scan</code> (origen <code>aws.inspector2</code>) resume el escaneo inicial con el número de hallazgos por severidad, lo que lo hace adecuado para una puerta en el pipeline. <code>Inspector2 Finding</code> se emite por cada hallazgo.</p>
-<p>Al activar enhanced scanning, Inspector descubre las imágenes subidas en los últimos 14 días; las más antiguas no se analizan hasta que se vuelven a subir o se ajusta la configuración.</p>
+<p>Al activar enhanced scanning, Inspector descubre las imágenes subidas en los últimos 7 días (14 en las activaciones anteriores al 15 de octubre de 2026); las más antiguas no se analizan hasta que se vuelven a subir o se ajusta la configuración.</p>
 <p>Palabras clave: &quot;vulnerabilidades en dependencias de Python/Node/Java&quot; o &quot;reescanear cuando aparezca un CVE nuevo&quot; significan <strong>enhanced</strong>. &quot;Sin coste, solo SO&quot; significa <strong>basic</strong>.</p>
 <p>Escanear no bloquea. Ni basic ni enhanced impiden el push ni el despliegue. Para bloquear hay que construir una puerta:</p>
 <div class="dg"><pre class="mermaid">flowchart TB

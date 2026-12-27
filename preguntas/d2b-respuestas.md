@@ -99,7 +99,7 @@ El external ID resuelve el problema del **confused deputy**: el proveedor asigna
 
 Firewall Manager aplica policies de WAF en toda la organización, incluye recursos y cuentas nuevos y corrige automáticamente las desviaciones. Sus requisitos son Organizations con all features, un administrador designado y Config habilitado, que aquí ya está.
 
-- **A:** Depende de que cada plantilla incluya el web ACL: no cubre balanceadores creados por otras vías y no restaura una asociación eliminada.
+- **A:** Un web ACL no se puede compartir con AWS RAM ni asociar a recursos de otra cuenta. Además, depende de que cada plantilla lo incluya: no cubre balanceadores creados por otras vías y no restaura una asociación eliminada.
 - **B:** Detecta y notifica, pero la corrección sería manual.
 - **C:** Exige mantener la lista de balanceadores y no cubre los que se creen después.
 
@@ -294,7 +294,7 @@ Las APIs `Describe*` devuelven resultados paginados: sin paginador solo se proce
 
 La maintenance window limita el horario, y el cutoff de 1 hora impide iniciar tareas en la última hora. `AWS-RunPatchBaselineWithHooks` ejecuta documentos antes de instalar y después del reinicio, lo que permite retirar y devolver el nodo al ALB. La concurrencia del 10% y el umbral de errores controlan el despliegue.
 
-- **A:** State Manager no tiene duration ni cutoff, por lo que no impide iniciar tareas en la última hora.
+- **A:** La association fija cuándo empieza, pero no un cutoff que impida iniciar tareas en la última hora. State Manager admite un `Duration` (de 1 a 24 horas, solo con `ApplyOnlyAtCronInterval`) que cancela las ejecuciones al agotarse, pero eso no es un cutoff y aquí ni siquiera se configura.
 - **D:** Ese documento no tiene hooks para sacar y devolver el nodo al balanceador, y `NoReboot` lo deja no conforme.
 - **E:** El retraso de aprobación decide qué parches se aprueban, no cuántos nodos se parchean a la vez.
 
