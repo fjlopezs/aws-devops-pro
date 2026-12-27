@@ -6,6 +6,7 @@ Contrastado con documentación oficial el 2026-12-26.
 - Leer en línea: <https://fjlopezs.github.io/aws-devops-pro/>
 - Leer en HTML: abrir `html/index.html` en el navegador. No necesita servidor.
 - Leer en Markdown: `docs/`, en orden numérico. Empezar por `00a` y `00b`.
+- Vídeos por capítulo: `videos/`. Generados con IA; leer antes [`videos/DISCLAIMER.md`](videos/DISCLAIMER.md), con los errores conocidos.
 - Preguntas en Markdown: `preguntas/*.md`, con las respuestas en `*-respuestas.md`.
 
 ## Fuentes de verdad
