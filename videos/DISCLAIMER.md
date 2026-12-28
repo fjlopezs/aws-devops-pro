@@ -33,8 +33,12 @@ Estos vídeos se generaron con inteligencia artificial (Gemini Notebook) a parti
 | 13b | [Automatización con eventos y métricas](13b-automatizacion-eventos.mp4) | 6:21 | 2 |
 | 14 | [Eventos y arquitecturas](14-eventos.mp4) | 7:53 | 4 |
 | 15 | [Remediación automática](15-remediacion.mp4) | 6:37 | Ninguno |
+| 16 | [Troubleshooting](16-troubleshooting.mp4) | 8:45 | 1 |
+| 17 | [IAM e identidad a escala](17-iam.mp4) | 9:33 | 4 |
+| 18 | [Protección de red y datos](18-proteccion-datos-red.mp4) | 9:48 | 5 |
+| 19 | [Auditoría y detección](19-auditoria-deteccion.mp4) | 8:36 | 1 |
 
-Pendientes de generar: 16 (troubleshooting), 17 (IAM), 18 (protección de red y datos) y 19 (auditoría y detección). Los capítulos 00a y 00b no tienen vídeo porque son la guía del examen y el plan de estudio.
+Los capítulos 00a y 00b no tienen vídeo porque son la guía del examen y el plan de estudio.
 
 ## Problemas conocidos
 
@@ -53,12 +57,16 @@ Pendientes de generar: 16 (troubleshooting), 17 (IAM), 18 (protección de red y 
 | Escalabilidad | 4:29 | El visibility timeout debe ser exactamente seis veces el timeout de la función | Es **al menos** seis veces |
 | Disaster recovery | 7:09 | Vault Lock en governance se salta con el permiso «bypass governance retention» | Ese permiso es de S3 Object Lock. En AWS Backup es `backup:DeleteBackupVaultLockConfiguration` |
 | Logs y métricas | 7:06 | Kinesis Data Streams obliga a gestionar shards | Solo en modo provisioned. En modo on-demand escala solo |
-| Análisis y alertas | 4:25 y 8:42 | `HTTPCode_ELB_5XX` significa que el problema está en el balanceador | La respuesta la genera el balanceador, pero la causa suele estar en los targets: 502 si cierran la conexión, 503 si no hay ninguno sano y 504 si tardan demasiado |
+| Análisis y alertas | 4:25 y 8:42 | `HTTPCode_ELB_5XX` significa que el problema está en el balanceador | La respuesta la genera el balanceador, pero la causa suele estar en los targets: 502 si cierran la conexión, 503 si no hay ninguno registrado o en uso y 504 si tardan demasiado |
 | Análisis y alertas | 7:33 | El task execution role solo sirve para descargar la imagen | También envía logs con `awslogs` y lee los secretos de la task definition |
 | Automatización | 3:12 y 3:30 | El Auto Scaling group solo reemplaza una instancia si el health check es de tipo ELB | Con el tipo EC2, el de por defecto, también reemplaza las que fallan los status checks. El tipo ELB hace falta para detectar una aplicación caída |
 | Eventos | 1:26 | EventBridge no notifica a endpoints genéricos | Puede llamar a endpoints HTTP externos con API destinations |
 | Eventos | 2:48 | La función Lambda devuelve `ReportBatchItemFailures` | `ReportBatchItemFailures` se activa en el event source mapping. La función devuelve `batchItemFailures` con los mensajes fallidos |
 | Eventos | 3:33 | Una cola SQS cifrada exige una customer managed key para recibir mensajes de S3, SNS o EventBridge | Solo si usa SSE-KMS. Con SSE-SQS no hay que configurar ninguna clave |
+| IAM | 5:54 | En un `Deny` para exigir MFA, `Bool` puede bloquear llamadas de servicios de AWS | El riesgo es el contrario: con `Bool`, una petición firmada con access keys largas no trae la clave `aws:MultiFactorAuthPresent`, el `Deny` no se aplica y pasa sin MFA. `BoolIfExists` sí la deniega |
+| IAM | 6:15 | Las sesiones se revocan con una API | No hay una API para anular credenciales temporales. Se añade al role un `Deny` con `aws:TokenIssueTime`, que es lo que hace el botón Revoke active sessions |
+| Protección | 5:51 | Para cifrar un EBS o un RDS existente hay que copiar el snapshot; «no hay atajos» | Es válido, pero no el único camino. En EBS se puede crear un volumen cifrado desde un snapshot sin cifrar. En RDS también se puede restaurar con `KmsKeyId`, usar una read replica cifrada o un blue/green deployment |
+| Auditoría | 5:51 | Para aislar una instancia sin perder evidencia basta con separarla del Auto Scaling group, cambiar el security group y revocar sesiones | Falta preservar la evidencia: snapshots de EBS, y la memoria si hace falta, antes de reconstruir. Además avisa de que cambiar el security group no corta las conexiones establecidas, pero no dice cómo cortarlas: con un `Deny` en la NACL |
 
 ### Simplificaciones: falta contexto, sobre todo en la diapositiva
 
@@ -78,6 +86,13 @@ Pendientes de generar: 16 (troubleshooting), 17 (IAM), 18 (protección de red y 
 | Análisis y alertas | 2:33 | Las composite alarms sí ejecutan acciones: SNS, Lambda y Systems Manager. No pueden ejecutar acciones de EC2 ni de Auto Scaling |
 | Automatización | 1:30 | CloudTrail solo es necesario para eventos de llamadas de API. Los eventos propios de cada servicio llegan a EventBridge sin un trail |
 | Eventos | 6:48 | Los 2 MB/s de salida por shard se comparten entre consumidores, salvo con enhanced fan-out. La entrada también está limitada a 1.000 registros por segundo |
+| Troubleshooting | 6:39 | Un VPC endpoint no sirve para cualquier API externa: solo para servicios de AWS o de terceros publicados con PrivateLink. Para el resto hace falta NAT |
+| IAM | 0:51 | El 17 % corresponde a todo el dominio 6 (seguridad y compliance), no solo a IAM |
+| IAM | 7:45 | Cambiar el bucket a una customer managed key solo afecta a los objetos nuevos. Los que ya usan `aws/s3` hay que volver a cifrarlos, por ejemplo copiándolos sobre sí mismos |
+| Protección | 2:39 | El certificado de ACM en us-east-1 es el que ven los usuarios de CloudFront. El de un ALB de origen va en la Region del ALB |
+| Protección | 3:39 | La key policy puede delegar en IAM: la que se crea por defecto habilita las políticas IAM de la cuenta. Sin esa delegación, IAM no basta |
+| Protección | 5:18 | S3 replication no aprovecha las multi-Region keys: las trata como keys independientes, descifra y vuelve a cifrar. Sirven sobre todo para datos que cifra la propia aplicación (client-side encryption) |
+| Protección | 6:15 | En S3 no hay que activar el cifrado por defecto: desde enero de 2023 todo objeto nuevo se cifra al menos con SSE-S3 |
 
 ### Defectos generales
 
