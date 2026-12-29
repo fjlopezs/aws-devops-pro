@@ -281,7 +281,7 @@ El estado forzado dura hasta la siguiente evaluación.
 
 | Servicio y métrica | Estadística | Qué diagnostica |
 |---|---|---|
-| ALB `HTTPCode_ELB_5XX_Count` | Sum | El error lo generó **el balanceador**: sin targets sanos (503), target cerró la conexión (502), timeout (504) |
+| ALB `HTTPCode_ELB_5XX_Count` | Sum | El error lo generó **el balanceador**: sin targets registrados o en uso (503), target cerró la conexión (502), timeout (504) |
 | ALB `HTTPCode_Target_5XX_Count` | Sum | El error lo generó **la aplicación** |
 | ALB `TargetResponseTime` | p95, p99 | Latencia del backend |
 | ALB `UnHealthyHostCount`, `HealthyHostCount` | Maximum, Minimum | Targets que fallan. Es por target group y por AZ |
