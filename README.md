@@ -13,6 +13,7 @@ Contrastado con documentación oficial el 2026-12-26.
 
 - `docs/*.md`: capítulos.
 - `preguntas/*.json`: bancos de preguntas.
+- `videos/DISCLAIMER.md`: lista de vídeos y sus problemas conocidos. La web los muestra en cada capítulo.
 
 `html/` y `preguntas/*.md` se generan a partir de ellos. No editarlos a mano.
 
